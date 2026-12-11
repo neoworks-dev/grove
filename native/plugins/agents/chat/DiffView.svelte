@@ -17,12 +17,14 @@
     diff: DiffComponent;
     /** Lines to show before "… N more lines"; all (up to a cap) when absent. */
     limit?: number;
+    /** Whether the path and counts head the diff; a work row says them on its own line. */
+    header?: boolean;
   }
 
   /** The most lines drawn in the chat. */
   const CAP = 400;
 
-  let { diff, limit }: Props = $props();
+  let { diff, limit, header = true }: Props = $props();
   const p = palette;
   const colors = $derived(diffColors(p));
 
@@ -70,11 +72,13 @@
 <View
   style={{ background: p.surface, radius: 6, overflow: "hidden" }}
 >
-  <View style={{ direction: "row", gap: p.space.m, paddingX: p.space.l, paddingY: p.space.s, align: "baseline" }}>
-    <Text style={{ fontWeight: "bold", flex: 1, minWidth: 0, truncate: true }}>{diff.path ?? "diff"}</Text>
-    <Text style={{ color: p.success }}>+{stats.added}</Text>
-    <Text style={{ color: p.danger }}>−{stats.removed}</Text>
-  </View>
+  {#if header}
+    <View style={{ direction: "row", gap: p.space.m, paddingX: p.space.l, paddingY: p.space.s, align: "baseline" }}>
+      <Text style={{ fontWeight: "bold", flex: 1, minWidth: 0, truncate: true }}>{diff.path ?? "diff"}</Text>
+      <Text style={{ color: p.success }}>+{stats.added}</Text>
+      <Text style={{ color: p.danger }}>−{stats.removed}</Text>
+    </View>
+  {/if}
   {#each clipped.shown as line}
     {#if line.kind === "hunk"}
       <View style={{ paddingX: p.space.l, paddingY: 2 }}>

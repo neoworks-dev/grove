@@ -4,12 +4,15 @@
   // following the end as the agent writes. Thoughts only show once they are switched on.
   import { untrack } from "svelte";
   import { window } from "@neoworks/svelte-gpui";
-  import { Image, List, Text, View } from "@neoworks/svelte-gpui/ui";
-  import type { Layout } from "@neoworks/svelte-gpui/ui";
+  import { Button, Icon, Image, List, Text, View } from "@neoworks/svelte-gpui/ui";
+  import type { Layout, ScrollPosition, WheelEvent } from "@neoworks/svelte-gpui/ui";
+  import arrowDown from "@phosphor-icons/core/regular/arrow-down.svg";
   import type { ViewItem } from "@suite/protocol/types";
+  import type { FileIconSource } from "../../explorer/fileIcons";
   import type { ChatSession } from "../chatSession";
   import { palette } from "../palette";
-  import { provideChat, provideColumn } from "./context";
+  import { provideChat, provideColumn, provideIcons } from "./context";
+  import { Follow } from "./follow";
   import FallbackItem from "./FallbackItem.svelte";
   import FoldRow from "./FoldRow.svelte";
   import MessageRow from "./MessageRow.svelte";
@@ -27,14 +30,19 @@
     session: ChatSession;
     /** What an empty chat says. */
     emptyText?: string;
+    /** Where the changed files take their icons from; without it they have none. */
+    icons?: FileIconSource;
   }
 
-  let { session, emptyText = "What to do first? Ask about this codebase, or start writing code." }: Props = $props();
+  let { session, emptyText = "What to do first? Ask about this codebase, or start writing code.", icons }: Props = $props();
 
   const p = palette;
+  /** The size of the button back to the end. */
+  const END_BUTTON = 32;
 
   // The pane shows one session for its whole life: another session gets a new Chat.
   provideChat(untrack(() => session));
+  provideIcons(untrack(() => icons));
 
   // What the rows are laid out in: the chat's own width, which is not the window's once the pane
   // shares it. Until the pane has been laid out, the window's width stands in.
@@ -79,6 +87,71 @@
   // The list is built anew when the window's width changes: a List that is resized keeps stale row
   // heights, so rows overlap (svelte-gpui #31). Until that is fixed, a resize returns the chat to its end.
   const width = $derived(window.size.width);
+
+  let list = $state<{ scrollToIndex(index: number, options: { align: "end" }): void }>();
+
+  // `stickToEnd` follows new rows only once the list is at its end, which a session that has just
+  // been opened often is not, its rows taller than guessed. `follow` decides by what the user did
+  // instead: the chat follows until they scroll up, and again once they are back at the end. Each
+  // change of the rows goes to the end, and once more after the new rows are measured.
+  const follow = new Follow();
+  /** Scrolled up from the end: the button back to it shows. `follow` itself is not reactive. */
+  let away = $state(false);
+  let startedAt: number | undefined;
+  $effect(() => {
+    const count = rows.length;
+    if (count === 0) {
+      return;
+    }
+    if (startedAt !== width) {
+      startedAt = width;
+      follow.reset();
+      untrack(noticeFollow);
+    }
+    if (!follow.following) {
+      return;
+    }
+    toLastRow();
+    const frame = requestAnimationFrame(() => {
+      if (follow.following) {
+        toLastRow();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  /** Shows the button back to the end once the chat no longer follows it. */
+  function noticeFollow(): void {
+    away = !follow.following;
+  }
+
+  /** Scrolls the last row into view. */
+  function toLastRow(): void {
+    if (list === undefined) {
+      return;
+    }
+    list.scrollToIndex(rows.length - 1, { align: "end" });
+  }
+
+  /** The list scrolled, by the user or as it grew. */
+  function scrolled(position: ScrollPosition): void {
+    follow.scrolled(position.y, position.maxY, Date.now());
+    noticeFollow();
+  }
+
+  /** The user turned the wheel over the chat. */
+  function wheeled(event: WheelEvent): void {
+    follow.touched(Date.now(), event.dy);
+    noticeFollow();
+  }
+
+  /** Back to the end of the chat, following it again. */
+  function toEnd(): void {
+    follow.reset();
+    noticeFollow();
+    toLastRow();
+    requestAnimationFrame(toLastRow);
+  }
 </script>
 
 {#snippet itemRow(item: ViewItem)}
@@ -97,9 +170,9 @@
     <Text style={{ color: p.muted, textAlign: "center", maxWidth: 260 }}>{emptyText}</Text>
   </View>
 {:else}
-  <View style={{ flex: 1, minHeight: 0 }} onresize={measured}>
+  <View style={{ flex: 1, minHeight: 0 }} onresize={measured} onwheel={wheeled}>
     {#key width}
-      <List items={rows} key={(entry: Row) => entry.key} stickToEnd style={{ flex: 1, minHeight: 0, paddingTop: p.space.l }}>
+      <List bind:this={list} items={rows} key={(entry: Row) => entry.key} stickToEnd onscroll={scrolled} style={{ flex: 1, minHeight: 0, paddingTop: p.space.l }}>
         {#snippet row(entry: Row)}
           {#if entry.kind === "item"}
             {@render itemRow(entry.item)}
@@ -119,5 +192,27 @@
         {/snippet}
       </List>
     {/key}
+    {#if away}
+      <!-- Scrolled up: a button at the chat's foot back to the end. -->
+      <Button
+        onpress={toEnd}
+        style={{
+          position: "absolute",
+          bottom: 12,
+          left: Math.max(0, ((paneWidth ?? 0) - END_BUTTON) / 2),
+          size: END_BUTTON,
+          radius: END_BUTTON / 2,
+          align: "center",
+          justify: "center",
+          background: p.elevated,
+          borderWidth: 1,
+          borderColor: p.border,
+          color: p.fg,
+        }}
+        hover={{ background: p.hover }}
+      >
+        <Icon svg={arrowDown} size={16} />
+      </Button>
+    {/if}
   </View>
 {/if}

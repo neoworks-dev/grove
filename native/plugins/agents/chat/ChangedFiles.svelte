@@ -1,11 +1,13 @@
 <script lang="ts">
   // The files a turn changed, on a card under its last reply: how many and how much, then a row
-  // per file (its path, the directory muted in front of the name, and its changes) that shows how
+  // per file (its icon, its path with the directory muted in front of the name, and its changes) that shows how
   // it changed in a diff tab. Ported from neo-gui (neoworks-harness apps/gui,
   // transcript/ChangedFiles.svelte).
   import { Text, View } from "@neoworks/svelte-gpui/ui";
+  import FileIconView from "../../explorer/FileIconView.svelte";
+  import { iconForFile } from "../../explorer/fileIcons";
   import { palette } from "../palette";
-  import { useChat } from "./context";
+  import { useChat, useIcons } from "./context";
   import { count } from "./format";
   import { proseColor, softBorder } from "./layout";
   import type { FileChange } from "./work";
@@ -14,6 +16,7 @@
 
   const p = palette;
   const chat = useChat();
+  const icons = useIcons();
 
   const added = $derived(files.reduce((sum, file) => sum + file.added, 0));
   const removed = $derived(files.reduce((sum, file) => sum + file.removed, 0));
@@ -49,6 +52,9 @@
         hover={{ background: p.hover }}
         style={{ direction: "row", align: "center", gap: 8, paddingX: 6, paddingY: 4, radius: p.radius.s, cursor: "pointer" }}
       >
+        {#if icons !== undefined}
+          <FileIconView icon={iconForFile(icons.iconSet(), where.name)} size={14} fallbackColor={p.muted} />
+        {/if}
         <Text style={{ ...mono, flex: 1, minWidth: 0, truncate: true, color: proseColor(p) }}><Text style={{ color: p.muted }}>{where.directory}</Text>{where.name}</Text>
         <Text style={{ ...mono, fontSize: 11 }}><Text style={{ color: p.success }}>+{file.added}</Text>{" "}<Text style={{ color: p.danger }}>−{file.removed}</Text></Text>
       </View>

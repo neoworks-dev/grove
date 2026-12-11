@@ -5,6 +5,7 @@
   // Ported from neo-gui (neoworks-harness apps/gui, transcript/Detail.svelte).
   import { Button, Scroll, Text, View } from "@neoworks/svelte-gpui/ui";
   import { palette } from "../palette";
+  import Command from "./Command.svelte";
   import Component from "./Component.svelte";
   import { hasButtons, hasDoc, imagesOf } from "./components";
   import { useChat } from "./context";
@@ -77,7 +78,9 @@
 
 <View style={{ paddingLeft: DETAIL_INDENT, paddingY: 4, gap: 6 }}>
   {#if entry.kind === "command"}
-    <Text pre style={{ ...mono, lineHeight: 17, color: p.fg }}><Text style={{ color: p.muted }}>{"$ "}</Text>{entry.command ?? ""}</Text>
+    <View>
+      <Command command={entry.command ?? ""} />
+    </View>
     {#if output.text.trim() !== ""}
       {@render block(output.text, 320, p.muted, output.hidden)}
     {:else}
@@ -108,7 +111,7 @@
         {/if}
       </View>
       {#if file.diff}
-        <DiffView diff={file.diff} limit={diffLimit()} />
+        <DiffView diff={file.diff} limit={diffLimit()} header={false} />
       {/if}
     {/each}
   {:else if entry.kind === "plan"}

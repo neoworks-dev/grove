@@ -1,58 +1,40 @@
 <script lang="ts">
-  // The line a folded turn, or a run of settled calls, is reduced to. Pressing it shows what it
-  // hides.
-  import { Text, View } from "@neoworks/svelte-gpui/ui";
+  // "Worked for 3m 43s ⌄": the header of a finished turn's work. The work shows under it until it
+  // is pressed, and hides until pressed again; what was closed is kept for the turn while the app
+  // runs. Ported from neo-gui (neoworks-harness apps/gui, transcript/FoldRow.svelte).
+  import { Icon, Text, View } from "@neoworks/svelte-gpui/ui";
+  import caretDown from "@phosphor-icons/core/regular/caret-down.svg";
+  import caretRight from "@phosphor-icons/core/regular/caret-right.svg";
   import { palette } from "../palette";
+  import { useChat } from "./context";
   import ItemFrame from "./ItemFrame.svelte";
-  import Tallies from "./Tallies.svelte";
-  import type { Tally } from "./turns";
+  import { softBorder } from "./layout";
   import { chatView } from "./viewState";
 
-  interface Props {
-    /** What opening it is remembered under. */
-    foldKey: string;
-    open: boolean;
-    tallies: readonly Tally[];
-    /** The messages a folded turn hid, none for a run. */
-    messages?: number;
-    /** How many steps the fold hides, said when there is neither a call nor a message to name. */
-    steps?: number;
-  }
-
-  let { foldKey, open, tallies, messages = 0, steps = 0 }: Props = $props();
+  let { foldKey, open, label }: { foldKey: string; open: boolean; label: string } = $props();
 
   const p = palette;
-
-  /** `1 message` or `3 messages`. */
-  function messageLabel(count: number): string {
-    if (count === 1) {
-      return "1 message";
-    }
-    return `${count} messages`;
-  }
-
-  /** `1 step` or `4 steps`. */
-  function stepLabel(count: number): string {
-    if (count === 1) {
-      return "1 step";
-    }
-    return `${count} steps`;
-  }
+  const chat = useChat();
 </script>
 
-<ItemFrame>
+<ItemFrame gap={12}>
   <View
-    onpress={() => chatView.toggleOpened(foldKey)}
-    style={{ direction: "row", align: "center", gap: p.space.m, paddingX: p.space.l, cursor: "pointer" }}
+    onpress={() => chatView.toggleOpened(`${chat.sessionId}/${foldKey}`)}
+    hover={{ color: p.fg }}
+    style={{
+      direction: "row",
+      align: "center",
+      gap: 4,
+      paddingX: 4,
+      paddingBottom: 8,
+      borderBottomWidth: 1,
+      borderColor: softBorder(p),
+      fontSize: p.text.body,
+      color: p.muted,
+      cursor: "pointer",
+    }}
   >
-    <Text style={{ width: 10, color: p.muted, fontFamily: "mono", fontSize: p.text.code, shrink: 0 }}>{open ? "⌄" : "›"}</Text>
-    <Text style={{ color: p.success, fontSize: p.text.code, shrink: 0 }}>●</Text>
-    <Tallies {tallies} />
-    {#if messages > 0}
-      <Text style={{ fontFamily: "mono", fontSize: p.text.code, color: p.muted, shrink: 0 }}>{messageLabel(messages)}</Text>
-    {/if}
-    {#if tallies.length === 0 && messages === 0}
-      <Text style={{ fontFamily: "mono", fontSize: p.text.code, color: p.muted, shrink: 0 }}>{stepLabel(steps)}</Text>
-    {/if}
+    <Text>{label}</Text>
+    <Icon svg={open ? caretDown : caretRight} size={14} />
   </View>
 </ItemFrame>

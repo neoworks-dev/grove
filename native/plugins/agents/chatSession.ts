@@ -19,6 +19,7 @@ import { editQuestionOf, type EditQuestion } from "./editQuestions";
 import type { Prompt } from "./prompt";
 import type { Touches } from "./files";
 import type { ChatClient } from "./suiteClient";
+import type { Timeline } from "./chat/timeline";
 
 /** How often the output files of background commands are read. */
 const BACKGROUND_POLL_MS = 1000;
@@ -42,6 +43,8 @@ export interface ChatOptions {
   openDiff?: (path: string, texts?: { oldText: string; newText: string }) => void;
   /** Shows an edit the agent asks about as a diff in the editor; returns the function that takes it away again. */
   showEditQuestion?: (question: EditQuestion) => () => void;
+  /** The name this Grove goes by with the daemon, so messages typed here need no app label. */
+  appName?: () => string;
 }
 
 export class ChatSession {
@@ -202,6 +205,12 @@ export class ChatSession {
   callOf(ref: string): CallFacts | undefined {
     this.changes.track();
     return this.facts.calls.byRef.get(ref);
+  }
+
+  /** When each chat item happened, how each turn ended and what each tool call was, from the events. Reactive. */
+  timeline(): Timeline {
+    this.changes.track();
+    return this.facts.timeline;
   }
 
   /** The file changes the session's tool calls made, in the order the calls came. Reactive. */
@@ -504,6 +513,17 @@ export class ChatSession {
   /** Reports that a button was pressed in the item `ref`; `args` carries a note for the agent. */
   async action(ref: string, action: string, args?: unknown): Promise<void> {
     await this.guard(this.client.action(this.sessionId, ref, action, args));
+  }
+
+  /** The app a user message came from, when it is another app than this Grove; undefined for one typed here. */
+  messageSource(label: string | undefined): string | undefined {
+    if (label === undefined || label === "") {
+      return undefined;
+    }
+    if (this.options.appName !== undefined && label === this.options.appName()) {
+      return undefined;
+    }
+    return label;
   }
 
   /** The directory the session works in, or an empty text while it is not known. */

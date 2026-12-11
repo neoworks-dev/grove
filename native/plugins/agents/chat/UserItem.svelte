@@ -11,8 +11,9 @@
 
 <script lang="ts">
   // The user's message in a bubble at the right, as wide as its text up to 80% of the column. A
-  // long one is cut to a few lines until "Show full message" is pressed. Under it, while the
-  // pointer is over the message, when it was sent and a button to copy it.
+  // long one is cut to a few lines until "Show full message" is pressed. Under it, the app it
+  // came from when that is not this Grove, and, while the pointer is over the message, when it was
+  // sent and a button to copy it.
   //
   // The bubble gets a definite width: text in a box that sizes to its content is measured on one
   // line and keeps that height after it wraps, which the list then trusts and overlaps the next
@@ -56,6 +57,8 @@
   const openKey = $derived(`${chat.sessionId}/message:${item.ref}`);
   const cut = $derived(long && !chatView.isOpened(openKey));
   const sent = $derived(chat.timeline().stamps.get(item.ref)?.first);
+  /** The app the message came from ("photo-editor", "browser"); none for one typed in this Grove. */
+  const source = $derived(chat.messageSource(item.label));
   let hover = $state(false);
 
   /** The longest of the message's lines, or undefined for a message that is not plain lines. */
@@ -115,11 +118,16 @@
         </View>
       {/if}
     </View>
-    <View style={{ direction: "row", justify: "end", align: "center", gap: 4, paddingRight: 4, minHeight: 22, opacity: hover ? 1 : 0, color: p.muted }}>
-      {#if sent !== undefined}
-        <Text style={{ fontSize: 12 }}>{clockTime(sent)}</Text>
+    <View style={{ direction: "row", justify: "end", align: "center", gap: 6, paddingRight: 4, minHeight: 22 }}>
+      {#if source !== undefined}
+        <Text style={{ color: p.muted, fontSize: 12 }}>{source}</Text>
       {/if}
-      <CopyButton {text} size={22} />
+      <View style={{ direction: "row", align: "center", gap: 4, opacity: hover ? 1 : 0, color: p.muted }}>
+        {#if sent !== undefined}
+          <Text style={{ fontSize: 12 }}>{clockTime(sent)}</Text>
+        {/if}
+        <CopyButton {text} size={22} />
+      </View>
     </View>
   </View>
 </ItemFrame>

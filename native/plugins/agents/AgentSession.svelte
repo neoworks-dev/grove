@@ -173,7 +173,7 @@
             onback={() => (viewedAgent = null)}
           />
         {:else}
-          <Chat session={chat} />
+          <Chat session={chat} {icons} />
           {#if secretRequest !== undefined}
             <SecretPrompt request={secretRequest} onanswer={(value) => agents.answerSecret(secretRequest.id, value)} />
           {/if}

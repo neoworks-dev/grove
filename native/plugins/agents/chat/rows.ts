@@ -10,6 +10,7 @@ import type { Block, ViewItem } from "@suite/protocol/types";
 import { imagesOf } from "./components";
 import { duration } from "./format";
 import type { Timeline, TurnInfo } from "./timeline";
+import { turnFilesOf, type TurnFiles } from "./turnFiles";
 import { classify, isAllowedPermission, isPlanCall, type WorkEntry } from "./work";
 
 export type Row =
@@ -28,6 +29,8 @@ export type Row =
   | { kind: "fold"; key: string; foldKey: string; open: boolean; label: string }
   /** The note that the user stopped a turn. */
   | { kind: "stopped"; key: string; label: string }
+  /** The files a turn changed, as the daemon lists them when it ends. */
+  | { kind: "files"; key: string; ref: string; list: TurnFiles }
   /** The running turn's bar. */
   | { kind: "working"; key: string };
 
@@ -56,7 +59,11 @@ export const GROUP_MIN = 3;
 export const READS_MIN = 2;
 
 /** One item of a turn, as the rows will draw it. */
-type Part = { type: "message"; item: ViewItem } | { type: "notice"; item: ViewItem } | { type: "work"; item: ViewItem; entry: WorkEntry };
+type Part =
+  | { type: "message"; item: ViewItem }
+  | { type: "notice"; item: ViewItem }
+  | { type: "files"; item: ViewItem; list: TurnFiles }
+  | { type: "work"; item: ViewItem; entry: WorkEntry };
 
 interface Turn {
   user?: ViewItem;
@@ -131,6 +138,11 @@ function partsOf(turn: Turn, active: boolean, input: RowsInput): Part[] {
       return;
     }
     if (item.kind !== "tool" && item.kind !== "thought") {
+      return;
+    }
+    const list = turnFilesOf(item);
+    if (list !== undefined) {
+      parts.push({ type: "files", item, list });
       return;
     }
     const writing = active && index === turn.body.length - 1;
@@ -214,6 +226,10 @@ function bodyRows(parts: readonly Part[], input: RowsInput, turn: Turn): Row[] {
       rows.push(noticeRow(part.item, info));
       continue;
     }
+    if (part.type === "files") {
+      rows.push({ kind: "files", key: part.item.ref, ref: part.item.ref, list: part.list });
+      continue;
+    }
     const stamp = input.timeline.stamps.get(part.item.ref);
     let at: number | undefined;
     if (stamp !== undefined) {
@@ -261,6 +277,11 @@ function turnFailed(info: TurnInfo | undefined, parts: readonly Part[]): boolean
   return parts.some((part) => part.type === "work" && part.entry.failed && part.entry.kind !== "question");
 }
 
+/** Whether a part stays in view when its turn folds: a notice, and the list of files the turn changed. */
+function staysInView(part: Part): boolean {
+  return part.type === "notice" || part.type === "files";
+}
+
 /** The rows of one turn: its message, then its work folded when it is done, then the reply. */
 function turnRows(turn: Turn, active: boolean, input: RowsInput): Row[] {
   const rows: Row[] = [];
@@ -280,7 +301,7 @@ function turnRows(turn: Turn, active: boolean, input: RowsInput): Row[] {
   const foldable = !active && !turnFailed(turnInfo(turn, input.timeline), parts);
   let hidden: Part[] = [];
   if (foldable) {
-    hidden = parts.slice(0, cut).filter((part) => part.type !== "notice");
+    hidden = parts.slice(0, cut).filter((part) => !staysInView(part));
   }
   if (hidden.length === 0 || turn.user === undefined) {
     return [...rows, ...bodyRows(parts, input, turn)];
@@ -288,8 +309,8 @@ function turnRows(turn: Turn, active: boolean, input: RowsInput): Row[] {
   const foldKey = `fold:${turn.user.ref}`;
   const open = input.isOpen(foldKey);
   rows.push({ kind: "fold", key: foldKey, foldKey, open, label: workedLabel(turn, hidden, input) });
-  // What stays in view: notices before the reply, then the reply and what follows it.
-  const rest = parts.filter((part, index) => part.type === "notice" || index >= cut);
+  // What stays in view: notices and file lists before the reply, then the reply and what follows it.
+  const rest = parts.filter((part, index) => staysInView(part) || index >= cut);
   if (open) {
     rows.push(...bodyRows(hidden, input, turn));
   }

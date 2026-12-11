@@ -47,6 +47,19 @@ test("content that shrinks pulls the window up to the end, which still follows",
   expect(follow.following).toBe(true);
 });
 
+test("the list settling after the chat scrolled itself to the end does not let go", () => {
+  const follow = new Follow();
+  follow.scrolled(1000, 1000, 0);
+  // The chat scrolls to its last row by guessed heights, then the list settles a little higher.
+  follow.scrolledItself(5000);
+  follow.scrolled(1200, 1300, 5010);
+  follow.scrolled(1100, 1300, 5050);
+  expect(follow.following).toBe(true);
+  // Long after, a move up with the content as tall is the scrollbar again.
+  follow.scrolled(600, 1300, 9000);
+  expect(follow.following).toBe(false);
+});
+
 test("reset follows again", () => {
   const follow = new Follow();
   follow.touched(0, -50);

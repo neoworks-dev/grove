@@ -16,6 +16,15 @@ export class Follow {
   private lastY = 0;
   private lastMaxY = 0;
   private inputAt = Number.NEGATIVE_INFINITY;
+  private selfAt = Number.NEGATIVE_INFINITY;
+
+  /**
+   * The chat scrolled itself to its end. The list lands where its guessed row heights put it and
+   * then settles at the measured ones, moving up with the content as tall: not the user's doing.
+   */
+  scrolledItself(now: number): void {
+    this.selfAt = now;
+  }
 
   /** The user turned the wheel over the list. An upward turn lets go at once. */
   touched(now: number, deltaY = 0): void {
@@ -34,7 +43,10 @@ export class Follow {
   scrolled(y: number, maxY: number, now: number): void {
     const moved = y < this.lastY - 1;
     const sameContent = Math.abs(maxY - this.lastMaxY) < 1;
-    const byUser = now - this.inputAt <= INPUT_MS || sameContent;
+    const touched = now - this.inputAt <= INPUT_MS;
+    // Right after the chat scrolled itself, a list settling at its measured heights moves too.
+    const settling = now - this.selfAt <= INPUT_MS;
+    const byUser = touched || (sameContent && !settling);
     if (maxY - y <= NEAR_END) {
       this.following = true;
     } else if (moved && byUser) {
@@ -50,5 +62,6 @@ export class Follow {
     this.lastY = 0;
     this.lastMaxY = 0;
     this.inputAt = Number.NEGATIVE_INFINITY;
+    this.selfAt = Number.NEGATIVE_INFINITY;
   }
 }

@@ -656,6 +656,7 @@ export class AgentsService extends Service {
       openFile: (path) => this.openFile(path),
       openDiff: (path, texts) => this.openDiff(path, texts),
       directory: () => this.sessionInfo(sessionId)?.cwd,
+      appName: () => this.appName,
     });
     chat.start();
     return chat;
@@ -1087,6 +1088,7 @@ export class AgentsService extends Service {
         directory: () => this.sessionInfo(sessionId)?.cwd,
         waiting: () => this.sessionInfo(sessionId)?.waiting,
         listFiles: (directory) => this.openers.listFiles(directory),
+        appName: () => this.appName,
       });
       entry.chat.start();
     }

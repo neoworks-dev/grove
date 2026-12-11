@@ -8,9 +8,10 @@
   import type { Layout, ScrollPosition, WheelEvent } from "@neoworks/svelte-gpui/ui";
   import arrowDown from "@phosphor-icons/core/regular/arrow-down.svg";
   import type { ViewItem } from "@suite/protocol/types";
+  import type { FileIconSource } from "../../explorer/fileIcons";
   import type { ChatSession } from "../chatSession";
   import { palette } from "../palette";
-  import { provideChat, provideColumn } from "./context";
+  import { provideChat, provideColumn, provideIcons } from "./context";
   import { Follow } from "./follow";
   import FallbackItem from "./FallbackItem.svelte";
   import FoldRow from "./FoldRow.svelte";
@@ -19,6 +20,7 @@
   import ProseRow from "./ProseRow.svelte";
   import { buildRows, isAppNotice, splitMessages, type Row } from "./rows";
   import StoppedRow from "./StoppedRow.svelte";
+  import TurnFilesRow from "./TurnFilesRow.svelte";
   import UserItem from "./UserItem.svelte";
   import { chatView } from "./viewState";
   import WorkingBar from "./WorkingBar.svelte";
@@ -29,9 +31,11 @@
     session: ChatSession;
     /** What an empty chat says. */
     emptyText?: string;
+    /** Where the list of a turn's changed files takes its icons from; without it there are none. */
+    icons?: FileIconSource;
   }
 
-  let { session, emptyText = "What to do first? Ask about this codebase, or start writing code." }: Props = $props();
+  let { session, emptyText = "What to do first? Ask about this codebase, or start writing code.", icons }: Props = $props();
 
   const p = palette;
   /** The size of the button back to the end. */
@@ -39,6 +43,7 @@
 
   // The pane shows one session for its whole life: another session gets a new Chat.
   provideChat(untrack(() => session));
+  provideIcons(untrack(() => icons));
 
   // What the rows are laid out in: the chat's own width, which is not the window's once the pane
   // shares it. Until the pane has been laid out, the window's width stands in.
@@ -126,6 +131,7 @@
     if (list === undefined) {
       return;
     }
+    follow.scrolledItself(Date.now());
     list.scrollToIndex(rows.length - 1, { align: "end" });
   }
 
@@ -182,6 +188,8 @@
             <FoldRow foldKey={entry.foldKey} open={entry.open} label={entry.label} />
           {:else if entry.kind === "stopped"}
             <StoppedRow label={entry.label} />
+          {:else if entry.kind === "files"}
+            <TurnFilesRow itemRef={entry.ref} list={entry.list} />
           {:else}
             <WorkingBar {tokens} />
           {/if}

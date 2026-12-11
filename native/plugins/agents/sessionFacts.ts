@@ -11,6 +11,7 @@ import { applyPlan, type PlanList } from "./plan";
 import { applyStatusEvent, initialStatus, type SessionStatus } from "./status";
 import type { OfferedCommand } from "./slashCommands";
 import { applyAgentEvent, type AgentRow } from "./subagents";
+import { applyRecord, emptyTimeline, refOf, type Timeline } from "./chat/timeline";
 
 export class SessionFacts {
   status: SessionStatus = initialStatus();
@@ -28,6 +29,8 @@ export class SessionFacts {
   background: Background = noBackground();
   /** The edits the agent asks about that wait for an answer, by request id. */
   editQuestions: EditQuestions = new Map();
+  /** When each chat item happened, how each turn ended, and what each tool call was. */
+  timeline: Timeline = emptyTimeline();
   private lastSeq = 0;
 
   /**
@@ -59,7 +62,31 @@ export class SessionFacts {
       this.todos = record.event.items;
     }
     const after = [this.status, this.plans, this.touches, this.agents, this.calls, this.settingNotices, this.harnessCommands, this.todos, this.background, this.editQuestions];
-    return before.some((value, index) => value !== after[index]);
+    const timelineChanged = this.applyTimeline(record);
+    return timelineChanged || before.some((value, index) => value !== after[index]);
+  }
+
+  /**
+   * Folds an event into the timeline when it says something the timeline keeps. Its maps are
+   * changed in place, as a session has thousands of events, and the new object around them is
+   * what tells readers it changed.
+   */
+  private applyTimeline(record: SessionEventRecord): boolean {
+    const event = record.event;
+    const turnEvent = event.type === "user_message" || event.type === "turn_ended";
+    const ref = refOf(event, record.seq);
+    if (!turnEvent && ref === undefined) {
+      return false;
+    }
+    // A streamed chunk of a reply or thought only stamps when it was written: the view's own patch
+    // redraws the chat, so the stamp is kept in place without a change of its own.
+    const chunk = event.type === "agent_message_chunk" || event.type === "agent_thought_chunk";
+    if (chunk) {
+      applyRecord(this.timeline, record);
+      return false;
+    }
+    this.timeline = { ...applyRecord(this.timeline, record) };
+    return true;
   }
 
   /** Forgets everything, as when the log starts over. */
@@ -74,6 +101,7 @@ export class SessionFacts {
     this.todos = [];
     this.background = noBackground();
     this.editQuestions = new Map();
+    this.timeline = emptyTimeline();
     this.lastSeq = 0;
   }
 }

@@ -1,6 +1,6 @@
 // Small questions about view components that the chat's drawing code asks over and over. Plain
 // TypeScript so they can be tested without a window.
-import type { Component, Space, Tone } from "@suite/protocol/types";
+import type { Block, Component, Space, Tone } from "@suite/protocol/types";
 import type { Palette } from "../palette";
 
 /** Whether the component is, or contains, a button: such an item is a question to answer. */
@@ -55,4 +55,107 @@ export function lineHeightOf(size: number): number {
 /** Collapses whitespace and line breaks, for the one-line forms. */
 export function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
+}
+
+/** The pictures in a component, in order: what a read of an image file brought back. */
+export function imagesOf(component: Component): Extract<Component, { type: "image" }>[] {
+  switch (component.type) {
+    case "image":
+      return [component];
+    case "card":
+    case "row":
+    case "stack":
+      return component.children.flatMap(imagesOf);
+    default:
+      return [];
+  }
+}
+
+/** Markdown blocks as plain text, for copying and one-line previews: blocks apart by a blank line. */
+export function blocksText(blocks: readonly Block[]): string {
+  return blocks.map(blockText).join("\n\n");
+}
+
+/** One list's items as plain text lines, each with its marker. */
+function listText(block: Extract<Block, { type: "list" }>): string {
+  let start = 1;
+  if (block.start !== undefined) {
+    start = block.start;
+  }
+  const lines = block.items.map((item, index) => {
+    let marker = "-";
+    if (block.ordered) {
+      marker = `${start + index}.`;
+    }
+    return `${marker} ${blocksText(item.blocks)}`;
+  });
+  return lines.join("\n");
+}
+
+/** One markdown block as plain text. */
+function blockText(block: Block): string {
+  switch (block.type) {
+    case "paragraph":
+    case "heading":
+      return block.spans.map((span) => span.text).join("");
+    case "code_block":
+      return block.code.replace(/\n+$/, "");
+    case "quote":
+      return blocksText(block.blocks)
+        .split("\n")
+        .map((line) => `> ${line}`)
+        .join("\n");
+    case "list":
+      return listText(block);
+    case "rule":
+      return "---";
+    case "table_block":
+      return [block.header, ...block.rows]
+        .map((row) => row.map((cell) => cell.spans.map((span) => span.text).join("")).join(" | "))
+        .join("\n");
+    default:
+      // A drawn UI has no text of its own to copy.
+      return "";
+  }
+}
+
+/** What a component says as plain text: its texts, code and key-value lines, one per line. */
+export function componentText(component: Component): string {
+  switch (component.type) {
+    case "text":
+      return blocksText(component.blocks);
+    case "code":
+      return component.code.replace(/\n+$/, "");
+    case "card":
+    case "row":
+    case "stack":
+      return component.children
+        .map(componentText)
+        .filter((text) => text !== "")
+        .join("\n");
+    case "kv":
+      return component.items.map((item) => `${item.key}: ${item.value}`).join("\n");
+    default:
+      return "";
+  }
+}
+
+/**
+ * The lines of a message as plain text, for measuring how wide it wants to be: the text of each
+ * paragraph and heading, split at line breaks. Undefined for anything but plain paragraphs and
+ * headings (lists, code, quotes), which take the full width they are given.
+ */
+export function plainLines(component: Component): string[] | undefined {
+  if (component.type !== "text") {
+    return undefined;
+  }
+  const lines: string[] = [];
+  for (const block of component.blocks) {
+    if (block.type !== "paragraph" && block.type !== "heading") {
+      return undefined;
+    }
+    const text = block.spans.map((span) => span.text).join("");
+    lines.push(...text.split("\n"));
+  }
+  return lines;
 }

@@ -19,6 +19,7 @@ import { editQuestionOf, type EditQuestion } from "./editQuestions";
 import type { Prompt } from "./prompt";
 import type { Touches } from "./files";
 import type { ChatClient } from "./suiteClient";
+import type { Timeline } from "./chat/timeline";
 
 /** How often the output files of background commands are read. */
 const BACKGROUND_POLL_MS = 1000;
@@ -202,6 +203,12 @@ export class ChatSession {
   callOf(ref: string): CallFacts | undefined {
     this.changes.track();
     return this.facts.calls.byRef.get(ref);
+  }
+
+  /** When each chat item happened, how each turn ended and what each tool call was, from the events. Reactive. */
+  timeline(): Timeline {
+    this.changes.track();
+    return this.facts.timeline;
   }
 
   /** The file changes the session's tool calls made, in the order the calls came. Reactive. */

@@ -481,17 +481,6 @@ export function mergeChanges(changes: readonly FileChange[]): FileChange[] {
   return [...byPath.values()];
 }
 
-/** Every file the entries of a turn changed, in the order they were first touched. */
-export function changedFiles(entries: readonly WorkEntry[]): FileChange[] {
-  const all: FileChange[] = [];
-  for (const entry of entries) {
-    if (entry.kind === "edit" && !entry.failed && entry.files !== undefined) {
-      all.push(...entry.files);
-    }
-  }
-  return mergeChanges(all).filter((change) => change.diff !== undefined);
-}
-
 const EXIT_CODE = /\bexit(?:ed)?(?:\s+with)?(?:\s+(?:status|code))?[\s:=]+(-?\d+)\b/gi;
 
 /** The exit status a command's result mentions: a `kv` line, or `Exit code 1` in its output. */

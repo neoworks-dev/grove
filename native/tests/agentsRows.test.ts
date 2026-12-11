@@ -125,8 +125,6 @@ test("a run with a call still going stays open, each on its own", () => {
 test("a running turn is never folded", () => {
   const list = rows([user(1), bash("a"), agent("end")], { running: true });
   expect(kinds(list)).toEqual(["item", "work", "message", "working"]);
-  const message = list[2];
-  expect(message?.kind === "message" && message.final).toBe(false);
 });
 
 test("a finished turn folds its work under one row, closed", () => {
@@ -139,7 +137,7 @@ test("a finished turn folds its work under one row, closed", () => {
   const list = rows([user(1), bash("a"), agent("mid"), bash("b"), agent("end")], { timeline: timelineOf(events) });
   expect(kinds(list)).toEqual(["item", "fold", "message"]);
   expect(list[1]).toMatchObject({ kind: "fold", open: false, label: "Worked for 3s" });
-  expect(list[2]).toMatchObject({ kind: "message", final: true });
+  expect(list[2]).toMatchObject({ kind: "message", key: "m-end" });
 });
 
 test("an open fold shows its rows in place", () => {
@@ -161,7 +159,6 @@ test("the duration comes from the first and last item when the turn's end is unk
 test("a turn with a failed call is not folded", () => {
   const list = rows([user(1), bash("a", "failed"), agent("end")]);
   expect(kinds(list)).toEqual(["item", "work", "message"]);
-  expect(list[2]).toMatchObject({ final: true });
 });
 
 test("a refused or failed turn is not folded", () => {
@@ -197,14 +194,6 @@ test("notices stay in view when their turn folds", () => {
   expect(kinds(list)).toEqual(["item", "fold", "item", "message"]);
 });
 
-test("the final reply carries the files the turn changed", () => {
-  const list = rows([user(1), edit("a", "a.ts"), edit("b", "a.ts"), edit("c", "b.ts"), agent("end")]);
-  const message = list.at(-1);
-  expect(message?.kind === "message" && message.changes.map((file) => [file.path, file.added])).toEqual([
-    ["a.ts", 2],
-    ["b.ts", 1],
-  ]);
-});
 
 test("a plan is a row of its own, and the call that wrote it is dropped", () => {
   const plan: ViewItem = { ref: "plan", kind: "tool", label: "Plan", state: "running", component: text("x") };

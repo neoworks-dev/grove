@@ -1,8 +1,8 @@
 // The chat's items as the rows the list draws. A turn is a user's message and what the agent did
 // for it. While it runs, its items show as they come, consecutive tool calls merged into groups.
 // When it is done, everything between the message and the agent's last reply folds under a
-// "Worked for 3m 43s" row, closed unless opened; a turn that failed or was stopped never folds,
-// and the last reply comes with the files the turn changed. Ported from neo-gui
+// "Worked for 3m 43s" row; a turn that failed or was stopped never folds. The files a turn
+// changed are the daemon's own item at its end, with a Revert per file. Ported from neo-gui
 // (neoworks-harness apps/gui, transcript/rows.ts). Plain functions, so they are tested without a
 // window.
 
@@ -10,16 +10,16 @@ import type { Block, ViewItem } from "@suite/protocol/types";
 import { imagesOf } from "./components";
 import { duration } from "./format";
 import type { Timeline, TurnInfo } from "./timeline";
-import { changedFiles, classify, isAllowedPermission, isPlanCall, type FileChange, type WorkEntry } from "./work";
+import { classify, isAllowedPermission, isPlanCall, type WorkEntry } from "./work";
 
 export type Row =
   /** An item drawn as it is: the user's message, a notice. */
   | { kind: "item"; key: string; item: ViewItem }
   /**
-   * The agent's reply; the last of a finished turn is `final`, with the files the turn changed.
-   * `split`: its text is drawn by the `prose` rows before it, and this row is what goes under it.
+   * The agent's reply, with when it was last written to. `split`: its text is drawn by the `prose`
+   * rows before it, and this row is what goes under it.
    */
-  | { kind: "message"; key: string; item: ViewItem; final: boolean; changes: FileChange[]; at?: number; split?: boolean }
+  | { kind: "message"; key: string; item: ViewItem; at?: number; split?: boolean }
   /** One top-level block of a reply's text (splitMessages), so the list builds only those in view. */
   | { kind: "prose"; key: string; ref: string; block: Block; first: boolean; label?: string }
   /** Consecutive tool calls (and thoughts) of one turn. */
@@ -54,9 +54,6 @@ const ALONE: ReadonlySet<WorkEntry["kind"]> = new Set(["question", "plan", "edit
 export const GROUP_MIN = 3;
 /** Reads alone fold sooner, into "Read 2 files": a file the agent looked at says little on its own. */
 export const READS_MIN = 2;
-
-const NONE: FileChange[] = [];
-const NO_ENTRIES: WorkEntry[] = [];
 
 /** One item of a turn, as the rows will draw it. */
 type Part = { type: "message"; item: ViewItem } | { type: "notice"; item: ViewItem } | { type: "work"; item: ViewItem; entry: WorkEntry };
@@ -203,32 +200,27 @@ function noticeRow(item: ViewItem, info: TurnInfo | undefined): Row {
 }
 
 /** The rows of parts that are drawn in place, tool calls merged into groups. */
-function bodyRows(parts: readonly Part[], finalAt: number, changes: FileChange[], input: RowsInput, turn: Turn): Row[] {
+function bodyRows(parts: readonly Part[], input: RowsInput, turn: Turn): Row[] {
   const rows: Row[] = [];
   const grouper = new WorkGrouper(rows);
   const info = turnInfo(turn, input.timeline);
-  parts.forEach((part, index) => {
+  for (const part of parts) {
     if (part.type === "work") {
       grouper.add(part);
-      return;
+      continue;
     }
     grouper.flush();
     if (part.type === "notice") {
       rows.push(noticeRow(part.item, info));
-      return;
-    }
-    const final = index === finalAt;
-    let finalChanges = NONE;
-    if (final) {
-      finalChanges = changes;
+      continue;
     }
     const stamp = input.timeline.stamps.get(part.item.ref);
     let at: number | undefined;
     if (stamp !== undefined) {
       at = stamp.last;
     }
-    rows.push({ kind: "message", key: part.item.ref, item: part.item, final, changes: finalChanges, at });
-  });
+    rows.push({ kind: "message", key: part.item.ref, item: part.item, at });
+  }
   grouper.flush();
   return rows;
 }
@@ -241,17 +233,6 @@ function lastMessage(parts: readonly Part[]): number {
     }
   }
   return -1;
-}
-
-/** The work entries among the parts. */
-function entriesOf(parts: readonly Part[]): WorkEntry[] {
-  const entries: WorkEntry[] = [];
-  for (const part of parts) {
-    if (part.type === "work") {
-      entries.push(part.entry);
-    }
-  }
-  return entries;
 }
 
 /** "Worked for 3m 43s": from the turn's first item to its last, as far as the events say. */
@@ -287,14 +268,10 @@ function turnRows(turn: Turn, active: boolean, input: RowsInput): Row[] {
     rows.push({ kind: "item", key: turn.user.ref, item: turn.user });
   }
   const parts = partsOf(turn, active, input);
-  // A finished turn's last reply stands out; while it runs nothing is last yet.
+  // A finished turn's work folds up to its last reply; while it runs nothing is last yet.
   let finalAt = -1;
   if (!active) {
     finalAt = lastMessage(parts);
-  }
-  let changes = changedFiles(NO_ENTRIES);
-  if (finalAt >= 0) {
-    changes = changedFiles(entriesOf(parts));
   }
   let cut = parts.length;
   if (finalAt >= 0) {
@@ -306,18 +283,17 @@ function turnRows(turn: Turn, active: boolean, input: RowsInput): Row[] {
     hidden = parts.slice(0, cut).filter((part) => part.type !== "notice");
   }
   if (hidden.length === 0 || turn.user === undefined) {
-    return [...rows, ...bodyRows(parts, finalAt, changes, input, turn)];
+    return [...rows, ...bodyRows(parts, input, turn)];
   }
   const foldKey = `fold:${turn.user.ref}`;
   const open = input.isOpen(foldKey);
   rows.push({ kind: "fold", key: foldKey, foldKey, open, label: workedLabel(turn, hidden, input) });
   // What stays in view: notices before the reply, then the reply and what follows it.
   const rest = parts.filter((part, index) => part.type === "notice" || index >= cut);
-  const restFinal = rest.findIndex((part) => part === parts[finalAt]);
   if (open) {
-    rows.push(...bodyRows(hidden, -1, NONE, input, turn));
+    rows.push(...bodyRows(hidden, input, turn));
   }
-  rows.push(...bodyRows(rest, restFinal, changes, input, turn));
+  rows.push(...bodyRows(rest, input, turn));
   return rows;
 }
 

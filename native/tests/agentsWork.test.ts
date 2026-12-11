@@ -5,7 +5,6 @@ import type { Component, DiffLine, ViewItem } from "@suite/protocol/types";
 import { blocksText, componentText } from "../plugins/agents/chat/components";
 import { clockTime, count, duration, tailLines } from "../plugins/agents/chat/format";
 import {
-  changedFiles,
   classify,
   groupLabel,
   groupSummary,
@@ -315,20 +314,4 @@ test("the end of a long output is what is kept", () => {
   expect(tailLines(output, 20)).toEqual({ text: output, hidden: 0 });
   expect(tailLines(output, 3)).toEqual({ text: "l7\nl8\nl9", hidden: 7 });
   expect(tailLines(output, 9)).toEqual({ text: output, hidden: 0 });
-});
-
-test("a turn's changed files add up across its edits, with one diff each", () => {
-  const entries = made(["edit", "a.ts"], ["command"], ["edit", "a.ts"], ["edit", "b.ts"]);
-  for (const candidate of entries) {
-    if (candidate.files !== undefined) {
-      candidate.files = candidate.files.map((file) => ({ ...file, diff: { type: "diff", path: file.path, lines: lines(1, 0) } }));
-    }
-  }
-  const files = changedFiles(entries);
-  expect(files.map((file) => [file.path, file.added, file.removed])).toEqual([
-    ["a.ts", 2, 0],
-    ["b.ts", 1, 0],
-  ]);
-  expect(files[0]?.diff?.lines).toHaveLength(4);
-  expect(changedFiles(made(["edit", "a.ts"]))).toEqual([]);
 });

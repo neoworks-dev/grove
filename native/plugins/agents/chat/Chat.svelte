@@ -8,10 +8,9 @@
   import type { Layout, ScrollPosition, WheelEvent } from "@neoworks/svelte-gpui/ui";
   import arrowDown from "@phosphor-icons/core/regular/arrow-down.svg";
   import type { ViewItem } from "@suite/protocol/types";
-  import type { FileIconSource } from "../../explorer/fileIcons";
   import type { ChatSession } from "../chatSession";
   import { palette } from "../palette";
-  import { provideChat, provideColumn, provideIcons } from "./context";
+  import { provideChat, provideColumn } from "./context";
   import { Follow } from "./follow";
   import FallbackItem from "./FallbackItem.svelte";
   import FoldRow from "./FoldRow.svelte";
@@ -30,11 +29,9 @@
     session: ChatSession;
     /** What an empty chat says. */
     emptyText?: string;
-    /** Where the changed files take their icons from; without it they have none. */
-    icons?: FileIconSource;
   }
 
-  let { session, emptyText = "What to do first? Ask about this codebase, or start writing code.", icons }: Props = $props();
+  let { session, emptyText = "What to do first? Ask about this codebase, or start writing code." }: Props = $props();
 
   const p = palette;
   /** The size of the button back to the end. */
@@ -42,7 +39,6 @@
 
   // The pane shows one session for its whole life: another session gets a new Chat.
   provideChat(untrack(() => session));
-  provideIcons(untrack(() => icons));
 
   // What the rows are laid out in: the chat's own width, which is not the window's once the pane
   // shares it. Until the pane has been laid out, the window's width stands in.
@@ -179,7 +175,7 @@
           {:else if entry.kind === "prose"}
             <ProseRow replyRef={entry.ref} block={entry.block} first={entry.first} label={entry.label} />
           {:else if entry.kind === "message"}
-            <MessageRow item={entry.item} final={entry.final} changes={entry.changes} at={entry.at} split={entry.split} />
+            <MessageRow item={entry.item} at={entry.at} split={entry.split} />
           {:else if entry.kind === "work"}
             <WorkRow key={entry.key} entries={entry.entries} live={entry.live} />
           {:else if entry.kind === "fold"}

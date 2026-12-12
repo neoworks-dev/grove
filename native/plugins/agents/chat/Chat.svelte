@@ -188,10 +188,8 @@
             <FoldRow foldKey={entry.foldKey} open={entry.open} label={entry.label} />
           {:else if entry.kind === "stopped"}
             <StoppedRow label={entry.label} />
-          {:else if entry.kind === "files"}
-            <TurnFilesRow itemRef={entry.ref} list={entry.list} />
           {:else}
-            <WorkingBar {tokens} />
+            <TurnFilesRow itemRef={entry.ref} list={entry.list} />
           {/if}
         {/snippet}
       </List>
@@ -219,4 +217,8 @@
       </Button>
     {/if}
   </View>
+{/if}
+{#if session.running()}
+  <!-- Under the transcript, not in it, so it stays just above the composer however short the chat is. -->
+  <WorkingBar {tokens} />
 {/if}

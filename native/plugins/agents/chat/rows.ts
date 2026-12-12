@@ -30,9 +30,7 @@ export type Row =
   /** The note that the user stopped a turn. */
   | { kind: "stopped"; key: string; label: string }
   /** The files a turn changed, as the daemon lists them when it ends. */
-  | { kind: "files"; key: string; ref: string; list: TurnFiles }
-  /** The running turn's bar. */
-  | { kind: "working"; key: string };
+  | { kind: "files"; key: string; ref: string; list: TurnFiles };
 
 export type RowKind = Row["kind"];
 
@@ -326,9 +324,6 @@ export function buildRows(input: RowsInput): Row[] {
     const active = input.running && index === turns.length - 1;
     rows.push(...turnRows(turn, active, input));
   });
-  if (input.running) {
-    rows.push({ kind: "working", key: "working" });
-  }
   return rows;
 }
 

@@ -119,12 +119,16 @@ test("a read that brought a picture back stands alone, so the picture shows", ()
 test("a run with a call still going stays open, each on its own", () => {
   const list = rows([user(1), read("a"), read("b"), read("c", "running")], { running: true });
   expect(work(list)).toEqual([["read"], ["read"], ["read"]]);
-  expect(kinds(list).at(-1)).toBe("working");
 });
 
 test("a running turn is never folded", () => {
   const list = rows([user(1), bash("a"), agent("end")], { running: true });
-  expect(kinds(list)).toEqual(["item", "work", "message", "working"]);
+  expect(kinds(list)).toEqual(["item", "work", "message"]);
+});
+
+test("the working line is not a row: the chat draws it above the composer", () => {
+  const list = rows([user(1), bash("a")], { running: true });
+  expect(kinds(list).at(-1)).toBe("work");
 });
 
 test("a finished turn folds its work under one row, closed", () => {
@@ -199,7 +203,7 @@ test("a plan is a row of its own, and the call that wrote it is dropped", () => 
   const plan: ViewItem = { ref: "plan", kind: "tool", label: "Plan", state: "running", component: text("x") };
   const call: ViewItem = { ref: "c-todo", kind: "tool", label: "update todos", state: "done", component: text("ok") };
   const list = rows([user(1), bash("a"), call, plan, bash("b")], { running: true });
-  expect(kinds(list)).toEqual(["item", "work", "work", "work", "working"]);
+  expect(kinds(list)).toEqual(["item", "work", "work", "work"]);
   const middle = list[2];
   expect(middle?.kind === "work" && middle.entries[0]?.kind).toBe("plan");
 });
@@ -213,7 +217,7 @@ test("a question is a row of its own and splits a group", () => {
     component: { type: "button", label: "Allow", action: "neo.permit" },
   };
   const list = rows([user(1), bash("a"), question, bash("b")], { running: true });
-  expect(kinds(list)).toEqual(["item", "work", "work", "work", "working"]);
+  expect(kinds(list)).toEqual(["item", "work", "work", "work"]);
 });
 
 test("an allowed permission is dropped, a denied one stays", () => {
@@ -235,7 +239,7 @@ test("each turn is folded on its own, keys stay put as a turn grows", () => {
   const first = [user(1), bash("a"), agent("one")];
   const second = [user(4), bash("b")];
   const list = rows([...first, ...second], { running: true });
-  expect(kinds(list)).toEqual(["item", "fold", "message", "item", "work", "working"]);
+  expect(kinds(list)).toEqual(["item", "fold", "message", "item", "work"]);
   const keys = list.map((row) => row.key);
   expect(new Set(keys).size).toBe(keys.length);
   const grown = rows([...first, ...second, bash("c")], { running: true });
@@ -280,7 +284,6 @@ test("a reply of text becomes a row per block and then its own row, the rest sta
     ["prose", "m-long/2"],
     ["message", "m-long"],
     ["message", "m-card"],
-    ["working", "working"],
   ]);
   expect(split[1]).toMatchObject({ first: true, label: "claude", ref: "m-long" });
   expect(split[2]).toMatchObject({ first: false });

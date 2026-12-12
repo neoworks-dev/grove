@@ -35,6 +35,19 @@
     return rows[0];
   }
 
+  /**
+   * Takes a press on the card so it stops there. Without it, a press on something that has no
+   * press handler of its own, such as a text field, reaches the scrim and closes the page.
+   */
+  function keepOpen(): void {}
+
+  /**
+   * Takes a button going down anywhere on the page so it stops at the scrim. The panes below
+   * focus themselves on `down`, and the agent pane then pulls the keyboard into its composer,
+   * away from the field that was clicked.
+   */
+  function keepFromPanes(): void {}
+
   /** Enables or disables a row; a refusal is already in the log, so the switch just stays put. */
   function enable(rowId: string, enabled: boolean): void {
     void settings.setEnabled(rowId, enabled).catch(() => undefined);
@@ -45,6 +58,7 @@
   <View
     style={{ position: "absolute", inset: 0, align: "center", justify: "center", background: colors.scrim }}
     onpress={() => view.close()}
+    ondown={keepFromPanes}
   >
     <View
       style={{
@@ -60,6 +74,7 @@
         color: colors.text,
         shadow: { y: 24, blur: 64, color: "#000000aa" },
       }}
+      onpress={keepOpen}
     >
       <View style={{ direction: "row", align: "center", height: 44, shrink: 0, paddingX: 16, borderBottomWidth: 1, borderColor: colors.line }}>
         <Text style={{ flex: 1, fontSize: fontSize.sm, fontWeight: "semibold", color: colors.text }}>Settings</Text>

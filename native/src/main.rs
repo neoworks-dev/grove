@@ -25,6 +25,7 @@ mod clipboard;
 mod data;
 mod diff;
 mod extensions;
+mod fonts;
 mod gh;
 mod git;
 mod highlight;
@@ -75,6 +76,7 @@ fn main() {
     let commands = ripgrep::register(commands);
     let commands = background::register(commands);
     let commands = clipboard::register(commands);
+    let commands = fonts::register(commands);
     let commands = highlight::register(commands);
     let commands = diff::register(commands, documents.clone());
     let terminals = Terminals::new(commands.emitter());

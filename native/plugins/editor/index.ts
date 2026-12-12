@@ -7,6 +7,7 @@ import { invoke } from "@neoworks/svelte-gpui";
 import { gpuiDocumentHost } from "@neoworks/svelte-gpui-editor";
 import type { Context } from "@neoworks/extension-system";
 import { KeyPriority } from "../../kernel/keymap";
+import { setInstalledFonts } from "../theme/fonts";
 import { defineSettings, setting } from "../../kernel/settings";
 import ConfirmClose from "./ConfirmClose.svelte";
 import EditorFileStatus from "./EditorFileStatus.svelte";
@@ -131,6 +132,7 @@ export const editor = {
       { id: "file.open", menuId: "file", label: "Open File…", group: "1-open", order: 0, commandId: "file.open", accelerator: "Ctrl O" },
     ]);
     openStartFile(ctx, service);
+    loadInstalledFonts(ctx);
   },
 };
 
@@ -284,4 +286,11 @@ function openStartFile(ctx: Context, service: EditorService): void {
     void invoke<string>("initial_file").then((path) => service.open(path));
     return () => {};
   }, "editor.startFile");
+}
+
+/** Asks the host which monospace fonts are installed, for the editor font setting's choices. */
+function loadInstalledFonts(ctx: Context): void {
+  invoke<string[]>("monospace_fonts")
+    .then(setInstalledFonts)
+    .catch((error) => ctx.logger.warn(`editor: could not list the installed fonts: ${String(error)}`));
 }

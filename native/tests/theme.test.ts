@@ -134,6 +134,16 @@ describe("editor theme", () => {
     expect(activeEditorTheme().selection).toBe("#ff000040");
   });
 
+  test("the editor draws in the shell's bundled monospace font", async () => {
+    // The host's `mono` alias, at the commit package.json pins; the editor needs the real name.
+    const styleSource = "../node_modules/@neoworks/svelte-gpui/host/src/style/mod.rs";
+    const source = await Bun.file(new URL(styleSource, import.meta.url)).text();
+    const mono = source.match(/pub const MONO: &str = "([^"]+)"/)?.[1];
+    await themed();
+    expect(mono).toBeDefined();
+    expect(activeEditorTheme().fontFamily).toBe(mono as string);
+  });
+
   test("every syntax colour names a highlight the editor core knows", async () => {
     // editor-core comes with svelte-gpui, at the commit package.json pins.
     const highlightSource = "../node_modules/@neoworks/svelte-gpui/packages/svelte-gpui-editor/editor-core/src/syntax/highlight.rs";

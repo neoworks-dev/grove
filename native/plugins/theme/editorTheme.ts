@@ -12,6 +12,16 @@ import type { ThemeTokens } from "./palette";
 
 export type { EditorTheme, SyntaxStyle } from "@neoworks/svelte-gpui-editor";
 
+/**
+ * The family the shell's `mono` font stands for (`MONO` in svelte-gpui's `host/src/style/mod.rs`),
+ * which the host bundles. The editor takes a real family name rather than the alias; left to
+ * itself it draws in DejaVu Sans Mono, which is spaced wider than the code everywhere else.
+ */
+export const EDITOR_FONT_FAMILY = "JetBrainsMono Nerd Font Mono";
+
+/** The editor's text size in pixels, the one it draws at by default. */
+export const EDITOR_FONT_SIZE = 14;
+
 /** Syntax colours on a dark surface. */
 export const DARK_SYNTAX: Record<string, SyntaxStyle> = {
   keyword: "#a78bfa",
@@ -117,6 +127,8 @@ export function editorThemeFor(tokens: ThemeTokens, scheme: "dark" | "light"): E
     jumpLabel: tokens.pink,
     jumpLabelText: tokens.inverse,
     jumpMatch: `${tokens.blue}59`,
+    fontFamily: EDITOR_FONT_FAMILY,
+    fontSize: EDITOR_FONT_SIZE,
     syntax: scheme === "dark" ? DARK_SYNTAX : LIGHT_SYNTAX,
   };
 }

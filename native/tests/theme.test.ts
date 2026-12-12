@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { Context } from "@neoworks/extension-system";
 import { activeScheme } from "../plugins/theme/active";
-import { DARK_SYNTAX, LIGHT_SYNTAX, activeEditorTheme } from "../plugins/theme/editorTheme";
+import { bootKernel } from "../kernel/boot";
+import { theme } from "../plugins/theme";
+import { DARK_SYNTAX, EDITOR_FONT_FAMILY, LIGHT_SYNTAX, activeEditorTheme } from "../plugins/theme/editorTheme";
+import { setInstalledFonts } from "../plugins/theme/fonts";
+import { Disk } from "./support/fakeExtensionDisk";
 import { CORE_THEMES, NEOWORKS_DARK, NEOWORKS_LIGHT } from "../plugins/theme/palette";
 import { ThemeService } from "../plugins/theme/service";
 import { DARK_ANSI, LIGHT_ANSI, activeTerminalTheme } from "../plugins/theme/terminalTheme";
@@ -132,6 +136,38 @@ describe("editor theme", () => {
     context.theme.setAccent("#ff0000");
     expect(activeEditorTheme().cursor).toBe("#ff0000");
     expect(activeEditorTheme().selection).toBe("#ff000040");
+  });
+
+  test("the editor draws in the shell's bundled monospace font", async () => {
+    // The host's `mono` alias, at the commit package.json pins; the editor needs the real name.
+    const styleSource = "../node_modules/@neoworks/svelte-gpui/host/src/style/mod.rs";
+    const source = await Bun.file(new URL(styleSource, import.meta.url)).text();
+    const mono = source.match(/pub const MONO: &str = "([^"]+)"/)?.[1];
+    await themed();
+    expect(mono).toBeDefined();
+    expect(activeEditorTheme().fontFamily).toBe(mono as string);
+  });
+
+  test("the editor font settings choose the font every editor draws in, live", async () => {
+    const disk = new Disk();
+    const kernel = await bootKernel({
+      catalog: { theme } as never,
+      coreRows: [{ id: "theme", plugin: "theme" }] as never,
+      files: disk.profileFiles(),
+      extensions: { files: disk.extensionFiles(), modules: {} },
+    });
+    await kernel.loaded;
+    expect(activeEditorTheme().fontFamily).toBe(EDITOR_FONT_FAMILY);
+
+    setInstalledFonts(["Fira Code", EDITOR_FONT_FAMILY]);
+    const field = kernel.settings.entries().find((entry) => entry.rowId === "theme")!.schema!.fields.editorFont;
+    const choices = kernel.settings.optionsOf(field as never).map((option) => option.value);
+    expect(choices).toEqual([EDITOR_FONT_FAMILY, "Fira Code"]);
+
+    await kernel.settings.set("theme", "editorFont", "Fira Code");
+    await kernel.settings.set("theme", "editorFontSize", 16);
+    expect(activeEditorTheme().fontFamily).toBe("Fira Code");
+    expect(activeEditorTheme().fontSize).toBe(16);
   });
 
   test("every syntax colour names a highlight the editor core knows", async () => {

@@ -7,10 +7,21 @@
 // and types apart.
 
 import type { EditorTheme, SyntaxStyle } from "@neoworks/svelte-gpui-editor";
+import { createChangeSignal } from "../../kernel/reactive";
 import { activeScheme, activeTokens } from "./active";
 import type { ThemeTokens } from "./palette";
 
 export type { EditorTheme, SyntaxStyle } from "@neoworks/svelte-gpui-editor";
+
+/**
+ * The family the shell's `mono` font stands for (`MONO` in svelte-gpui's `host/src/style/mod.rs`),
+ * which the host bundles. The editor takes a real family name rather than the alias; left to
+ * itself it draws in DejaVu Sans Mono, which is spaced wider than the code everywhere else.
+ */
+export const EDITOR_FONT_FAMILY = "JetBrainsMono Nerd Font Mono";
+
+/** The editor's text size in pixels, the one it draws at by default. */
+export const EDITOR_FONT_SIZE = 14;
 
 /** Syntax colours on a dark surface. */
 export const DARK_SYNTAX: Record<string, SyntaxStyle> = {
@@ -92,8 +103,43 @@ export const LIGHT_SYNTAX: Record<string, SyntaxStyle> = {
   "text.literal": "#15803d",
 };
 
-/** The editor's colours for a theme's tokens and scheme. */
-export function editorThemeFor(tokens: ThemeTokens, scheme: "dark" | "light"): EditorTheme {
+/** The font the editor's text is drawn in: a family and a size in pixels. */
+export interface EditorFont {
+  family: string;
+  size: number;
+}
+
+/** The editor's own font, used until the editor font settings say otherwise. */
+export const DEFAULT_EDITOR_FONT: EditorFont = { family: EDITOR_FONT_FAMILY, size: EDITOR_FONT_SIZE };
+
+let currentFont: EditorFont = DEFAULT_EDITOR_FONT;
+const fontChanges = createChangeSignal();
+
+/** The font the editors draw in now. Reactive, like the active theme. */
+export function activeEditorFont(): EditorFont {
+  fontChanges.track();
+  return currentFont;
+}
+
+/**
+ * Makes this the font every editor draws in, and redraws them. An empty family falls back to the
+ * bundled one, and a size that is not a positive number to the default size.
+ */
+export function setEditorFont(family: string, size: number): void {
+  let resolvedFamily = family.trim();
+  if (resolvedFamily === "") {
+    resolvedFamily = EDITOR_FONT_FAMILY;
+  }
+  let resolvedSize = size;
+  if (!Number.isFinite(resolvedSize) || resolvedSize <= 0) {
+    resolvedSize = EDITOR_FONT_SIZE;
+  }
+  currentFont = { family: resolvedFamily, size: resolvedSize };
+  fontChanges.notify();
+}
+
+/** The editor's colours for a theme's tokens and scheme, with its text in the given font. */
+export function editorThemeFor(tokens: ThemeTokens, scheme: "dark" | "light", font: EditorFont = DEFAULT_EDITOR_FONT): EditorTheme {
   return {
     background: tokens.surface,
     foreground: tokens.text,
@@ -117,11 +163,13 @@ export function editorThemeFor(tokens: ThemeTokens, scheme: "dark" | "light"): E
     jumpLabel: tokens.pink,
     jumpLabelText: tokens.inverse,
     jumpMatch: `${tokens.blue}59`,
+    fontFamily: font.family,
+    fontSize: font.size,
     syntax: scheme === "dark" ? DARK_SYNTAX : LIGHT_SYNTAX,
   };
 }
 
-/** The editor's colours for the theme in use. Reactive, so reading it in markup follows a theme switch. */
+/** The editor's colours for the theme in use, in the editor font. Reactive, so markup follows a switch of either. */
 export function activeEditorTheme(): EditorTheme {
-  return editorThemeFor(activeTokens(), activeScheme());
+  return editorThemeFor(activeTokens(), activeScheme(), activeEditorFont());
 }

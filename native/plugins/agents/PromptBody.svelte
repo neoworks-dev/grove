@@ -1,12 +1,14 @@
 <!--
-  What a question is about, compact: details, a few lines of a diff or code, text. Ported from
-  neoworks-harness apps/gui (plugins/composer); the side-by-side diff comes with #461.
+  What a question is about, compact: details, a few lines of a diff or code, text. A shell
+  command is drawn as the transcript draws one, coloured and broken after its operators. Ported
+  from neoworks-harness apps/gui (plugins/composer); the side-by-side diff comes with #461.
 -->
 <script lang="ts">
   import { Text, View } from "@neoworks/svelte-gpui/ui";
   import type { Component } from "@suite/protocol/types";
   import { palette } from "./palette";
-  import { plainText, previewLines } from "./prompt";
+  import Command from "./chat/Command.svelte";
+  import { isShellCode, plainText, previewLines } from "./prompt";
 
   interface Props {
     components: readonly Component[];
@@ -53,6 +55,10 @@
           {/if}
         </View>
       {/if}
+    {:else if component.type === "code" && isShellCode(component.language)}
+      <View style={{ background: p.surface, radius: 6, padding: p.space.m }}>
+        <Command command={component.code} />
+      </View>
     {:else if component.type === "code"}
       {@const preview = previewLines(component.code, PREVIEW)}
       <View style={{ background: p.surface, radius: 6, padding: p.space.m }}>

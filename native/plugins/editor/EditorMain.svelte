@@ -131,7 +131,7 @@
     <View style={{ flex: 1, minHeight: 0 }} buttons={["right"]} ondown={pressEditor}>
       <Editor
         bind:this={view}
-        style={{ flex: 1 }}
+        style={{ flex: 1, cursor: "text" }}
         key={`editor-${leafId}`}
         document={active.id}
         pane={leafId}

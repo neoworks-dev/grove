@@ -4,7 +4,7 @@ import { ChatSession } from "../plugins/agents/chatSession";
 import { ComposerModel } from "../plugins/agents/composerModel";
 import { statusSegments } from "../plugins/agents/composerStatus";
 import { History, historyFile, parseHistory, walksHistory, type HistoryStore } from "../plugins/agents/history";
-import { TYPING_PAUSE_MS, splitPrompt, takesNote } from "../plugins/agents/prompt";
+import { TYPING_PAUSE_MS, isShellCode, splitPrompt, takesNote } from "../plugins/agents/prompt";
 import { completion, isSlashWord, matchingCommands, moveSelection, SLASH_COMMANDS } from "../plugins/agents/slashCommands";
 import { isImagePath, pastedImagePaths, withAttachment } from "../plugins/agents/attachments";
 import { accept, candidatesFor, entriesOf, mentionAt } from "../plugins/agents/mention";
@@ -281,6 +281,13 @@ describe("a question from the agent", () => {
     expect(split.buttons).toMatchObject([{ label: "A", description: "about A" }]);
     expect(takesNote({ label: "x", action: "suite.permit", args: { id: "1" }, current: false })).toBe(true);
     expect(takesNote({ label: "x", action: "suite.permit", current: false })).toBe(false);
+  });
+
+  test("a command to permit is shell code, other code is not", () => {
+    expect(isShellCode("bash")).toBe(true);
+    expect(isShellCode("Shell")).toBe(true);
+    expect(isShellCode("typescript")).toBe(false);
+    expect(isShellCode(undefined)).toBe(false);
   });
 });
 

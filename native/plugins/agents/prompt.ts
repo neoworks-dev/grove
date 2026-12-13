@@ -29,6 +29,17 @@ export interface Prompt {
   buttons: PromptButton[];
 }
 
+/** The languages a question's code is a shell command in; the daemon tags an execute permission's command `bash`. */
+const SHELL_LANGUAGES = new Set(["bash", "sh", "shell", "zsh"]);
+
+/** Whether a question's code is a shell command, which the card draws like the transcript's commands. */
+export function isShellCode(language: string | undefined): boolean {
+  if (language === undefined) {
+    return false;
+  }
+  return SHELL_LANGUAGES.has(language.toLowerCase());
+}
+
 /** The text of a run of blocks, paragraphs and list items on lines of their own. */
 export function plainText(blocks: readonly Block[]): string {
   const spans = (list: readonly Span[]): string => list.map((span) => span.text).join("");

@@ -5,6 +5,7 @@
 // coloured pictures, in `materialIcons.ts`); the other is plain Phosphor shapes, which take the
 // tree's own text colour.
 
+import { createChangeSignal } from "../../kernel/reactive";
 import { MATERIAL } from "./materialIcons";
 import brackets from "@phosphor-icons/core/regular/brackets-curly.svg";
 import bookOpen from "@phosphor-icons/core/regular/book-open.svg";
@@ -168,6 +169,21 @@ export function iconSetOf(id: string): IconSet {
     return MATERIAL;
   }
   return found;
+}
+
+let activeSetId = DEFAULT_ICON_SET_ID;
+const activeSetChanges = createChangeSignal();
+
+/** The set the `iconSet` setting picked, which every view that draws file icons follows. Reactive. */
+export function activeIconSet(): IconSet {
+  activeSetChanges.track();
+  return iconSetOf(activeSetId);
+}
+
+/** Makes the set with this id the one every view draws files with; an unknown id draws the default. */
+export function setActiveIconSet(id: string): void {
+  activeSetId = id;
+  activeSetChanges.notify();
 }
 
 /** The part of a file name after its last dot, in lower case; empty for `Makefile` and for `.gitignore`. */

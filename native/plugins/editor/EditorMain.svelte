@@ -9,6 +9,7 @@
   import { Text, View, type PointerEvent } from "@neoworks/svelte-gpui/ui";
   import { Editor, type PlacesEvent } from "@neoworks/svelte-gpui-editor";
   import Slot from "../../kernel/slots/Slot.svelte";
+  import { activeIconSet, iconForFile } from "../explorer/fileIcons";
   import TabStrip, { type TabEntry } from "../panel/TabStrip.svelte";
   import { activeEditorTheme, type EditorTheme } from "../theme/editorTheme";
   import { colors, fontSize } from "../theme/tokens";
@@ -53,7 +54,16 @@
     if (tab.kind === "diff") {
       return { id: tab.key, title: tab.title, icon: gitDiff, dirty: tab.dirty };
     }
-    return { id: tab.key, title: tab.title, dirty: tab.dirty };
+    return { id: tab.key, title: tab.title, fileIcon: iconForFile(activeIconSet(), fileNameOf(tab)), dirty: tab.dirty };
+  }
+
+  /** The tab's file name, which picks its icon: the last part of its path, else its title. */
+  function fileNameOf(tab: TabInfo): string {
+    const name = tab.path.split("/").pop();
+    if (name === undefined || name === "") {
+      return tab.title;
+    }
+    return name;
   }
 
   // Commands reach the editor through the service while it is mounted.

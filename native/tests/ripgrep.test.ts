@@ -88,7 +88,7 @@ async function serviceWith(
   };
   const root = new Context();
   root.provide("workspace", {
-    selectedWorktree: () => null,
+    folder: () => null,
     repo: () => null,
     ...workspace,
   } as never);
@@ -129,7 +129,7 @@ describe("the ripgrep service", () => {
 
   test("a host that cannot be reached is a failure too", async () => {
     const root = new Context();
-    root.provide("workspace", { selectedWorktree: () => null, repo: () => null } as never);
+    root.provide("workspace", { folder: () => null, repo: () => null } as never);
     let service!: RipgrepService;
     await root.plugin({
       name: "ripgrep-test",
@@ -145,9 +145,9 @@ describe("the ripgrep service", () => {
     expect(listing.failure?.message).toContain("no host");
   });
 
-  test("it searches the shown worktree, else the repository, else nothing", async () => {
-    const worktree = await serviceWith({}, { selectedWorktree: () => ({ path: "/work/tree" }) });
-    expect(worktree.service.root()).toBe("/work/tree");
+  test("it searches the opened folder in the shown worktree, else the repository, else nothing", async () => {
+    const worktree = await serviceWith({}, { folder: () => "/work/tree/native" });
+    expect(worktree.service.root()).toBe("/work/tree/native");
     const repository = await serviceWith({}, { repo: () => ({ path: "/work/repo" }) });
     expect(repository.service.root()).toBe("/work/repo");
     const none = await serviceWith({});

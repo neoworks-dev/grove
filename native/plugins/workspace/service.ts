@@ -117,8 +117,17 @@ export class WorkspaceService extends Service {
     }, "workspace.onSelectionChange");
   }
 
-  /** The branch checked out in the selected worktree, or null. Reactive. */
+  /** Whether the open folder is in no git repository, so there are no branches, changes or other worktrees. Reactive. */
+  isPlainFolder(): boolean {
+    const repoInfo = this.repo();
+    return repoInfo !== null && repoInfo.plainFolder === true;
+  }
+
+  /** The branch checked out in the selected worktree, or null, as for a folder outside git. Reactive. */
   branch(): string | null {
+    if (this.isPlainFolder()) {
+      return null;
+    }
     const selected = this.selectedWorktree();
     if (selected) {
       return selected.branch;

@@ -125,10 +125,10 @@ export class GitChangesService extends Service {
     this.changes.notify();
   }
 
-  /** Reads the shown worktree's changed files. With no worktree shown, there are none. */
+  /** Reads the shown worktree's changed files. With no worktree shown, or a folder outside git, there are none. */
   async refresh(): Promise<void> {
     const worktree = this.ctx.workspace.selectedWorktree();
-    if (worktree === null || !this.ctx.sidecar.isRunning()) {
+    if (worktree === null || this.ctx.workspace.isPlainFolder() || !this.ctx.sidecar.isRunning()) {
       this.groups = { staged: [], unstaged: [] };
       this.changes.notify();
       return;

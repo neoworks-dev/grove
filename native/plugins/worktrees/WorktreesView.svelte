@@ -92,6 +92,10 @@
     <View style={{ padding: 12 }}>
       <Text style={{ fontSize: fontSize.xs, color: colors.dim }}>Open a folder to see its worktrees.</Text>
     </View>
+  {:else if workspace.isPlainFolder()}
+    <View style={{ padding: 12 }}>
+      <Text style={{ fontSize: fontSize.xs, color: colors.dim }}>This folder is not a git repository, so it has no worktrees.</Text>
+    </View>
   {:else}
     <View style={{ direction: "row", align: "center", gap: 2, height: 28, shrink: 0, paddingLeft: 12, paddingRight: 6 }}>
       <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.xxs, color: colors.dim, uppercase: true }}>

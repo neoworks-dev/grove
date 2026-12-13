@@ -9,8 +9,10 @@ import { componentText } from "./components";
 
 /** One file of the list. */
 export interface TurnFile {
-  /** As the daemon shortened it. */
+  /** As the daemon shortened it, to its last two parts. */
   path: string;
+  /** The whole path, from the Revert button's arguments, to open the file by; else `path`. */
+  fullPath: string;
   /** `+3 −1`, or `new · +3` for a file the turn created. */
   counts: string;
   /** What pressing Revert sends, absent when the row has no Revert. */
@@ -40,11 +42,25 @@ function fileOf(row: Component): TurnFile | undefined {
   if (pathPart.type !== "text" || countsPart.type !== "text") {
     return undefined;
   }
-  const file: TurnFile = { path: componentText(pathPart), counts: componentText(countsPart) };
+  const path = componentText(pathPart);
+  const file: TurnFile = { path, fullPath: path, counts: componentText(countsPart) };
   if (button !== undefined && button.type === "button") {
     file.revert = { action: button.action, args: button.args };
+    file.fullPath = pathInArgs(button.args, path);
   }
   return file;
+}
+
+/** The `path` the daemon put in a Revert button's arguments, or `fallback` when there is none. */
+function pathInArgs(args: unknown, fallback: string): string {
+  if (typeof args !== "object" || args === null || !("path" in args)) {
+    return fallback;
+  }
+  const path = args.path;
+  if (typeof path !== "string" || path === "") {
+    return fallback;
+  }
+  return path;
 }
 
 /** The files a turn-files item lists, or undefined when the item is not one or is shaped otherwise. */

@@ -4,8 +4,8 @@
 </script>
 
 <script lang="ts">
-  // The room around one chat item, whatever it is: the conversation's column, centred and at most
-  // COLUMN_WIDTH wide with room at the sides, and space below. The column's width is set in pixels
+  // The room around one chat item, whatever it is: the conversation's column, as wide as the chat
+  // with room at the sides, and space below. The column's width is set in pixels
   // from the chat's width, not as a share of it: inside a list row a percentage width is resolved
   // late, so text was measured wider than it is drawn and the row came out shorter than its text.
   // A row made of items (a reply with the files it changed) frames them once.
@@ -15,8 +15,6 @@
 
   let { children, gap = 16 }: { children: Snippet; gap?: number } = $props();
 
-  /** The column's widest. */
-  const COLUMN_WIDTH = 736;
   /** The room either side of the column. */
   const SIDE = 16;
 
@@ -24,7 +22,7 @@
   setContext(FRAMED, true);
 
   const chatColumn = useColumn();
-  const width = $derived(Math.max(0, Math.min(COLUMN_WIDTH, chatColumn.width - SIDE * 2)));
+  const width = $derived(Math.max(0, chatColumn.width - SIDE * 2));
 </script>
 
 {#if framed}

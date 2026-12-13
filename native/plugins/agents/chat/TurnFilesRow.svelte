@@ -56,7 +56,7 @@
       {#each list.files as file (file.path)}
         {@const where = parts(file.path)}
         <View
-          onpress={() => openFile(file.path)}
+          onpress={() => openFile(file.fullPath)}
           hover={{ background: p.hover }}
           style={{ direction: "row", align: "center", gap: 8, paddingX: 6, paddingY: 3, radius: p.radius.s, cursor: "pointer" }}
         >

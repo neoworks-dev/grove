@@ -93,15 +93,23 @@
 
   // `stickToEnd` follows new rows only once the list is at its end, which a session that has just
   // been opened often is not, its rows taller than guessed. `follow` decides by what the user did
-  // instead: the chat follows until they scroll up, and again once they are back at the end. Each
-  // change of the rows goes to the end, and once more after the new rows are measured.
+  // instead: the chat follows until they scroll up, and again once they are back at the end. A new
+  // last row goes to the end, and once more after it is measured. `rows` is a new array whenever
+  // anything the chat reads changes, which while idle is every frame, so following it went to the
+  // end every frame and took every scroll back; a last row that grows the host keeps at the end.
   const follow = new Follow();
   /** Scrolled up from the end: the button back to it shows. `follow` itself is not reactive. */
   let away = $state(false);
   let startedAt: number | undefined;
+  /** Which row is last, which changes only when one is added or another takes its place. */
+  const lastRow = $derived.by(() => {
+    if (rows.length === 0) {
+      return "";
+    }
+    return `${rows.length}:${rows[rows.length - 1].key}`;
+  });
   $effect(() => {
-    const count = rows.length;
-    if (count === 0) {
+    if (lastRow === "") {
       return;
     }
     if (startedAt !== width) {
@@ -112,7 +120,7 @@
     if (!follow.following) {
       return;
     }
-    toLastRow();
+    untrack(toLastRow);
     const frame = requestAnimationFrame(() => {
       if (follow.following) {
         toLastRow();

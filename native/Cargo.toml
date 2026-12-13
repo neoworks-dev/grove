@@ -7,10 +7,10 @@ description = "Grove on svelte-gpui: the native app, with the editor from svelte
 [dependencies]
 # Pinned to the same commit as the runtime in package.json, so the protocol matches. The editor's
 # crates come from the same commit, so they build against the same host.
-svelte_gpui_host = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "49de50af196b5c3f83bf11d117b3c94eeae11c9f" }
-svelte-gpui-editor = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "49de50af196b5c3f83bf11d117b3c94eeae11c9f" }
-editor-core = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "49de50af196b5c3f83bf11d117b3c94eeae11c9f" }
-lsp-client = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "49de50af196b5c3f83bf11d117b3c94eeae11c9f" }
+svelte_gpui_host = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "5d9d670e6ad27fa8ad500063c867a5302d47a698" }
+svelte-gpui-editor = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "5d9d670e6ad27fa8ad500063c867a5302d47a698" }
+editor-core = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "5d9d670e6ad27fa8ad500063c867a5302d47a698" }
+lsp-client = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "5d9d670e6ad27fa8ad500063c867a5302d47a698" }
 serde_json = "1"
 alacritty_terminal = "0.26"
 parking_lot = "0.12"
@@ -27,6 +27,6 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 serde = { version = "1", features = ["derive"] }
 
 [patch.crates-io]
-xattr = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "49de50af196b5c3f83bf11d117b3c94eeae11c9f" }
+xattr = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "5d9d670e6ad27fa8ad500063c867a5302d47a698" }
 # GPUI with svelte-gpui's text cache fix, which keeps a pane resize from shaping all text again.
-gpui = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "49de50af196b5c3f83bf11d117b3c94eeae11c9f" }
+gpui = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "5d9d670e6ad27fa8ad500063c867a5302d47a698" }

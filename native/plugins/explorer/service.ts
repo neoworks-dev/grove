@@ -7,7 +7,7 @@
 import { Service, type Context } from "@neoworks/extension-system";
 import type { DiffChangeType, DiffFile, FileNode } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
-import { DEFAULT_ICON_SET_ID, iconSetOf, type IconSet } from "./fileIcons";
+import { activeIconSet, setActiveIconSet, type IconSet } from "./fileIcons";
 import { ExplorerModel, joinPath, parentOf, type FileSystemChange } from "./model";
 
 declare module "@neoworks/extension-system" {
@@ -41,7 +41,6 @@ export class ExplorerService extends Service {
   readonly model = new ExplorerModel();
   private options: ExplorerOptions;
   private worktreeId: string | null = null;
-  private iconSetId = DEFAULT_ICON_SET_ID;
   private loading = false;
   /** Why the root could not be listed. */
   private failure: string | null = null;
@@ -63,14 +62,12 @@ export class ExplorerService extends Service {
 
   /** The icon set the tree draws its files and folders with. Reactive. */
   iconSet(): IconSet {
-    this.changes.track();
-    return iconSetOf(this.iconSetId);
+    return activeIconSet();
   }
 
-  /** Switches the tree to another icon set, by its id. */
+  /** Switches the tree, and every other view that draws file icons, to another icon set, by its id. */
   setIconSet(iconSetId: string): void {
-    this.iconSetId = iconSetId;
-    this.changes.notify();
+    setActiveIconSet(iconSetId);
   }
 
   /** What the view should draw. Reactive. */

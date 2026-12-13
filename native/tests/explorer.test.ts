@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
 import type { DiffFile, FileNode, RepoInfo, Worktree } from "../../src/shared/types";
+import { activeIconSet } from "../plugins/explorer/fileIcons";
 import { ExplorerService } from "../plugins/explorer/service";
 import { bootWorkspace, settle, type Harness, type Route } from "./support/fakeSidecar";
 
@@ -113,6 +114,8 @@ describe("ExplorerService listing", () => {
     expect(service.iconSet().id).toBe("material");
     service.setIconSet("monochrome");
     expect(service.iconSet().id).toBe("monochrome");
+    // The editor's tabs draw from the same set.
+    expect(activeIconSet().id).toBe("monochrome");
     service.setIconSet("not-a-set");
     expect(service.iconSet().id).toBe("material");
   });

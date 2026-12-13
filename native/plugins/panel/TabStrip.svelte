@@ -6,11 +6,15 @@
   changes shows a dot in its place until the pointer is over it.
 -->
 <script module lang="ts">
+  import type { FileIcon } from "../explorer/fileIcons";
+
   export interface TabEntry {
     id: string;
     title: string;
     /** SVG markup. */
     icon?: string;
+    /** A file's icon from the icon set, drawn when there is no `icon`. */
+    fileIcon?: FileIcon;
     /** The tab has unsaved changes. */
     dirty?: boolean;
   }
@@ -20,6 +24,7 @@
   import type { Snippet } from "svelte";
   import x from "@phosphor-icons/core/regular/x.svg";
   import { Button, Icon, Scroll, Text, View, type Layout, type ScrollPosition } from "@neoworks/svelte-gpui/ui";
+  import FileIconView from "../explorer/FileIconView.svelte";
   import { colors, fontSize, radius, size } from "../theme/tokens";
   import { nextHiddenTab, revealScrollLeft, tabOverflow, type TabSpan } from "./tabOverflow";
 
@@ -157,7 +162,11 @@
               hover={{ color: colors.text }}
               onpress={() => onselect(tab.id)}
             >
-              {#if tab.icon}<Icon svg={tab.icon} size={14} />{/if}
+              {#if tab.icon}
+                <Icon svg={tab.icon} size={14} />
+              {:else if tab.fileIcon}
+                <FileIconView icon={tab.fileIcon} size={14} fallbackColor={active ? colors.text : colors.dim} />
+              {/if}
               <Text style={{ nowrap: true }}>{tab.title}</Text>
             </Button>
             {#if onclose}

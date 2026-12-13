@@ -41,6 +41,8 @@ export class ExplorerService extends Service {
   readonly model = new ExplorerModel();
   private options: ExplorerOptions;
   private worktreeId: string | null = null;
+  /** The `rootPath()` the tree was last read from. */
+  private shownRoot = "";
   private loading = false;
   /** Why the root could not be listed. */
   private failure: string | null = null;
@@ -100,10 +102,19 @@ export class ExplorerService extends Service {
     return this.noticeText;
   }
 
-  /** The top level of the tree. Reactive. */
+  /**
+   * Where the tree starts, relative to the worktree: the folder the workspace opened, empty for
+   * the worktree's root. Every path in the tree stays relative to the worktree, as the sidecar
+   * and git count them; only the top level moves. Reactive.
+   */
+  rootPath(): string {
+    return this.ctx.workspace.subfolderPath();
+  }
+
+  /** The top level of the tree: the entries of the opened folder. Reactive. */
   roots(): FileNode[] {
     this.changes.track();
-    const listed = this.model.children("");
+    const listed = this.model.children(this.rootPath());
     if (listed === undefined) {
       return [];
     }
@@ -148,16 +159,18 @@ export class ExplorerService extends Service {
    * same one is read again.
    */
   async show(worktreeId: string): Promise<void> {
-    if (worktreeId !== this.worktreeId) {
+    const root = this.rootPath();
+    if (worktreeId !== this.worktreeId || root !== this.shownRoot) {
       this.worktreeId = worktreeId;
+      this.shownRoot = root;
       this.model.reset();
       this.pendingAction = null;
       this.failure = null;
       this.noticeText = null;
     }
-    this.loading = !this.model.hasDirectory("");
+    this.loading = !this.model.hasDirectory(root);
     this.changes.notify();
-    await Promise.all([this.loadDirectory(""), this.loadGitChanges(worktreeId)]);
+    await Promise.all([this.loadDirectory(root), this.loadGitChanges(worktreeId)]);
     this.loading = false;
     this.changes.notify();
   }
@@ -313,7 +326,7 @@ export class ExplorerService extends Service {
       this.model.forgetDirectory(relPath);
       return;
     }
-    if (relPath === "") {
+    if (relPath === this.rootPath()) {
       this.failure = message;
       return;
     }
@@ -359,7 +372,7 @@ export class ExplorerService extends Service {
 
   /** Lists every directory the model holds again. */
   private async reloadLoaded(): Promise<void> {
-    const directories = new Set(["", ...this.model.loadedDirectories()]);
+    const directories = new Set([this.rootPath(), ...this.model.loadedDirectories()]);
     await Promise.all([...directories].map((directory) => this.loadDirectory(directory)));
   }
 }

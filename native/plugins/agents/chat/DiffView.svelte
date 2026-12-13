@@ -62,6 +62,14 @@
     return undefined;
   }
 
+  /** For a line with a background, one pixel more of it that the next line covers, taking no room. */
+  function seamCover(kind: string): { paddingBottom?: number; marginBottom?: number } {
+    if (background(kind) === undefined) {
+      return {};
+    }
+    return { paddingBottom: 1, marginBottom: -1 };
+  }
+
   function markColor(kind: string): string {
     if (kind === "add") return p.success;
     if (kind === "remove") return p.danger;
@@ -85,7 +93,10 @@
         <Text style={{ fontFamily: "mono", fontSize: p.text.code, color: p.muted }}>{line.text}</Text>
       </View>
     {:else}
-      <View style={{ direction: "row", paddingX: p.space.s, background: background(line.kind) }}>
+      <!-- A changed line's background reaches one pixel under the next line, which is drawn over
+           it. At a display scale such as 0.8 the lines' edges fall between pixels, and two
+           backgrounds that only touch leave a faint seam there. -->
+      <View style={{ direction: "row", paddingX: p.space.s, background: background(line.kind), ...seamCover(line.kind) }}>
         <Text style={{ width: numberWidth, textAlign: "right", paddingRight: 6, color: colors.gutter, fontFamily: "mono", fontSize: p.text.code, lineHeight }}>{line.old ?? ""}</Text>
         <Text style={{ width: numberWidth, textAlign: "right", paddingRight: 6, color: colors.gutter, fontFamily: "mono", fontSize: p.text.code, lineHeight }}>{line.new ?? ""}</Text>
         <Text style={{ width: 18, textAlign: "center", color: markColor(line.kind), fontFamily: "mono", fontSize: p.text.code, lineHeight }}>{mark(line.kind)}</Text>

@@ -73,6 +73,8 @@ Two areas is fine when an issue genuinely spans them; three means split it.
 
 Work is done when it has been shown to work in the app, not when the code is written. Every change goes through `bun run qa` twice: once before, showing the bug or the missing feature, and once after, showing it work, each with a screenshot. The only exception is when I've said it is already tested and working.
 
+A bug I report is already validated: I saw it, and that is the before. Go straight to the fix, without a run to confirm it first and without asking whether to start. The run after the fix still happens.
+
 A test under `tests/` that fails without the change and passes with it comes on top of that, not instead of it. A test that only exercises a helper, or reads the source text, says nothing about whether the key, button or menu works.
 
 This holds for every agent, and most for subagents on smaller models, where it breaks most easily. An agent that hasn't run the harness hasn't finished, whatever its tests say, so give every subagent this rule in its prompt.

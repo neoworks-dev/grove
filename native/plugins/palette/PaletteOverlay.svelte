@@ -4,8 +4,7 @@
   and the highlighted row start over.
 -->
 <script lang="ts">
-  import { View } from "@neoworks/svelte-gpui/ui";
-  import { colors } from "../theme/tokens";
+  import Modal from "../frame/Modal.svelte";
   import PaletteCard from "./PaletteCard.svelte";
   import type { PaletteService } from "./service";
 
@@ -16,11 +15,8 @@
 
 {#if session}
   {#key session}
-    <View
-      style={{ position: "absolute", inset: 0, align: "center", paddingTop: 80, background: colors.scrim }}
-      onpress={() => palette.close()}
-    >
+    <Modal top={80} onclose={() => palette.close()}>
       <PaletteCard {palette} {session} />
-    </View>
+    </Modal>
   {/key}
 {/if}

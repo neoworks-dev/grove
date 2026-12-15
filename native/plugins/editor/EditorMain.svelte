@@ -10,6 +10,7 @@
   import { Editor, type PlacesEvent } from "@neoworks/svelte-gpui-editor";
   import Slot from "../../kernel/slots/Slot.svelte";
   import { activeIconSet, iconForFile } from "../explorer/fileIcons";
+  import { isModalOpen } from "../frame/modal";
   import TabStrip, { type TabEntry } from "../panel/TabStrip.svelte";
   import { activeEditorTheme, type EditorTheme } from "../theme/editorTheme";
   import { colors, fontSize } from "../theme/tokens";
@@ -75,8 +76,13 @@
   });
 
   // The pane that has the focus has the keyboard in its editor, so a split's new pane takes the
-  // keys from the one it came from, and a prompt that closes gives them back.
+  // keys from the one it came from, and a modal that closes gives them back. The effect reruns on
+  // every change to the service, such as the vim status after a leader key, so while a modal is
+  // open it must not take the keys, or it takes them from the modal's field.
   $effect(() => {
+    if (isModalOpen()) {
+      return;
+    }
     if (view && service.isFocusedPane(leafId) && service.prompt() === null) {
       view.focus();
     }

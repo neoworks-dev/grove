@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { appEnvironment, runtimeBase, sessionPaths } from '../scripts/qa/environment.ts'
+import { appEnvironment, runtimeBase, sessionPaths, startingFolder } from '../scripts/qa/environment.ts'
 
 const checkout = '/work/grove/.worktrees/500-native-qa'
 const paths = sessionPaths(checkout, `${checkout}/.grove-qa`, '/run/user/1000')
@@ -61,6 +61,14 @@ describe('appEnvironment', () => {
 
   test('opens the demo repo', () => {
     expect(environment.GROVE_REPO).toBe(paths.demoRepo)
+  })
+})
+
+describe('startingFolder', () => {
+  test('opens a folder of the demo repo, or any absolute one, when GROVE_QA_FOLDER names it', () => {
+    expect(startingFolder({ GROVE_QA_FOLDER: 'src' }, '/qa/demo')).toBe('/qa/demo/src')
+    expect(startingFolder({ GROVE_QA_FOLDER: '/tmp/plain' }, '/qa/demo')).toBe('/tmp/plain')
+    expect(startingFolder({}, '/qa/demo')).toBe('/qa/demo')
   })
 })
 

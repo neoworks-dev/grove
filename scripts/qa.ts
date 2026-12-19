@@ -1024,8 +1024,10 @@ function usage(): void {
                               launch grove_native on a headless display of its
                               own, with its own profile and suite daemon. The
                               bundle is always rebuilt; --build also rebuilds
-                              the Rust host; --fresh throws the profile away
-  stop                        the app, everything it spawned, daemon and display
+                              the Rust host; --fresh throws the profile away.
+                              GROVE_QA_FOLDER opens another folder instead of
+                              the demo repo, absolute or relative to it
+  stop                       the app, everything it spawned, daemon and display
   restart [same flags]        stop, then start
 
 Seeing:

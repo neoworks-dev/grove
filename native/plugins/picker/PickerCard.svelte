@@ -187,7 +187,7 @@
   }
 </script>
 
-<View style={{ ...overlayPanel, width: 1080, maxWidth: "94%", paddingY: 0, overflow: "hidden" }} onpress={() => input?.focus()}>
+<View style={{ ...overlayPanel, width: 1080, maxWidth: "94%", paddingY: 0, overflow: "hidden", cursor: "default" }} onpress={() => input?.focus()}>
   <Input
     bind:this={input}
     value={query}

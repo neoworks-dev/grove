@@ -11,6 +11,7 @@
   import arrowUp from "@phosphor-icons/core/regular/arrow-up.svg";
   import stopIcon from "@phosphor-icons/core/regular/stop.svg";
   import type { KeyEvent, Layout } from "@neoworks/svelte-gpui/ui";
+  import { isModalOpen } from "../frame/modal";
   import type { ChatSession } from "./chatSession";
   import AttachedImages from "./AttachedImages.svelte";
   import { createClipboardAccess } from "./clipboardAccess";
@@ -125,8 +126,11 @@
     return () => session.setAnswering(undefined);
   });
 
-  // The pane that has the focus has the keyboard in its field, unless a question has it.
+  // The pane that has the focus has the keyboard in its field, unless a question or a modal has it.
   $effect(() => {
+    if (isModalOpen()) {
+      return;
+    }
     if (focused && !showPanel && input) {
       input.focus();
     }

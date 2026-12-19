@@ -4,9 +4,8 @@
   highlighted row start over.
 -->
 <script lang="ts">
-  import { View } from "@neoworks/svelte-gpui/ui";
   import type { EditorService } from "../editor/service";
-  import { colors } from "../theme/tokens";
+  import Modal from "../frame/Modal.svelte";
   import PickerCard from "./PickerCard.svelte";
   import type { PickerService } from "./service";
 
@@ -17,11 +16,8 @@
 
 {#if session}
   {#key session}
-    <View
-      style={{ position: "absolute", inset: 0, align: "center", paddingTop: 48, background: colors.scrim }}
-      onpress={() => picker.close()}
-    >
+    <Modal top={48} onclose={() => picker.close()}>
       <PickerCard {picker} {session} {editor} />
-    </View>
+    </Modal>
   {/key}
 {/if}

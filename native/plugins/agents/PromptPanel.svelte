@@ -9,6 +9,7 @@
   import { untrack } from "svelte";
   import { Button, Input, Scroll, Text, View } from "@neoworks/svelte-gpui/ui";
   import type { KeyEvent } from "@neoworks/svelte-gpui/ui";
+  import { isModalOpen } from "../frame/modal";
   import type { ComposerModel } from "./composerModel";
   import { palette } from "./palette";
   import PromptBody from "./PromptBody.svelte";
@@ -36,8 +37,11 @@
   let root: ReturnType<typeof View> | undefined = $state();
   let noteInput: ReturnType<typeof Input> | undefined = $state();
 
-  /** Gives the keys to the panel, or to the note field while it is open. */
+  /** Gives the keys to the panel, or to the note field while it is open; a modal over the window keeps them. */
   function takeKeys(): void {
+    if (isModalOpen()) {
+      return;
+    }
     if (note === undefined) {
       root?.focus();
     } else {

@@ -3,6 +3,7 @@
 // runs under `bun test`.
 
 import type { ReviewFile } from "../../../src/shared/types";
+import { buildChangeTree, type ChangeTreeNode } from "../explorer/changeTree";
 
 /** What a review of a worktree compares the working tree with. */
 export interface ActiveReview {
@@ -44,15 +45,15 @@ export function currentMarks(marks: ViewedMarks, files: ReviewFile[]): ViewedMar
   return kept;
 }
 
-/** The files not yet viewed, in path order. */
+/** The files not yet viewed, in the order the tree lists them. */
 export function unviewedFiles(files: ReviewFile[], marks: ViewedMarks): ReviewFile[] {
-  return sortedByPath(files).filter((file) => !isViewedFile(marks, file));
+  return inTreeOrder(files).filter((file) => !isViewedFile(marks, file));
 }
 
 /**
- * The file to read next: the first one after `afterPath` in path order that is not viewed, going
- * back to the first of them after the last. Null when every file is viewed. With no `afterPath`,
- * or one that is not listed, it is the first unviewed file.
+ * The file to read next: the first one after `afterPath` in the order of the tree that is not
+ * viewed, going back to the first of them after the last. Null when every file is viewed. With no
+ * `afterPath`, it is the first unviewed file.
  */
 export function nextUnviewedFile(files: ReviewFile[], marks: ViewedMarks, afterPath: string | null): ReviewFile | null {
   const unviewed = unviewedFiles(files, marks);
@@ -62,7 +63,12 @@ export function nextUnviewedFile(files: ReviewFile[], marks: ViewedMarks, afterP
   if (afterPath === null) {
     return unviewed[0];
   }
-  const later = unviewed.find((file) => file.path.localeCompare(afterPath) > 0);
+  const order = inTreeOrder(files).map((file) => file.path);
+  const afterIndex = order.indexOf(afterPath);
+  if (afterIndex < 0) {
+    return unviewed[0];
+  }
+  const later = unviewed.find((file) => order.indexOf(file.path) > afterIndex);
   if (later !== undefined) {
     return later;
   }
@@ -77,9 +83,22 @@ export function remainingText(total: number, remaining: number): string {
   return `${remaining} of ${total} left`;
 }
 
-/** The files by path, which is the order the tree lists them in. */
-function sortedByPath(files: ReviewFile[]): ReviewFile[] {
-  return [...files].sort((first, second) => first.path.localeCompare(second.path));
+/** The files in the order Git changes lists them: folders before files, each by name, all the way down. */
+function inTreeOrder(files: ReviewFile[]): ReviewFile[] {
+  const tree = buildChangeTree(files.map((file) => ({ path: file.path, item: file })));
+  const ordered: ReviewFile[] = [];
+  collectFiles(tree, ordered);
+  return ordered;
+}
+
+/** Adds the files below the nodes to a list, in the order the nodes are drawn. */
+function collectFiles(nodes: ChangeTreeNode<ReviewFile>[], into: ReviewFile[]): void {
+  for (const node of nodes) {
+    if (node.item !== undefined) {
+      into.push(node.item);
+    }
+    collectFiles(node.children, into);
+  }
 }
 
 /** The pull request `gh pr view` names for a branch. A merged or closed one counts: its changes are still worth reading. */

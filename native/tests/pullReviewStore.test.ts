@@ -22,15 +22,17 @@ describe("which files are viewed", () => {
     expect(currentMarks(marks, files)).toEqual({ "a.ts": "a1" });
   });
 
-  test("what is left is in path order", () => {
-    expect(unviewedFiles(files, { "b.ts": "b1" }).map((entry) => entry.path)).toEqual(["a.ts", "c/d.ts"]);
+  test("what is left is in the order the tree lists it, folders before files", () => {
+    expect(unviewedFiles(files, { "b.ts": "b1" }).map((entry) => entry.path)).toEqual(["c/d.ts", "a.ts"]);
+    expect(unviewedFiles(files, {}).map((entry) => entry.path)).toEqual(["c/d.ts", "a.ts", "b.ts"]);
   });
 
   test("the next file comes after the current one, wraps round, and is none when everything is viewed", () => {
-    expect(nextUnviewedFile(files, {}, null)?.path).toBe("a.ts");
-    expect(nextUnviewedFile(files, {}, "a.ts")?.path).toBe("b.ts");
+    expect(nextUnviewedFile(files, {}, null)?.path).toBe("c/d.ts");
     expect(nextUnviewedFile(files, {}, "c/d.ts")?.path).toBe("a.ts");
-    expect(nextUnviewedFile(files, { "b.ts": "b1" }, "a.ts")?.path).toBe("c/d.ts");
+    expect(nextUnviewedFile(files, {}, "b.ts")?.path).toBe("c/d.ts");
+    expect(nextUnviewedFile(files, { "a.ts": "a1" }, "c/d.ts")?.path).toBe("b.ts");
+    expect(nextUnviewedFile(files, {}, "not/listed.ts")?.path).toBe("c/d.ts");
     expect(nextUnviewedFile(files, { "a.ts": "a1", "b.ts": "b1", "c/d.ts": "d1" }, "a.ts")).toBeNull();
     expect(nextUnviewedFile([], {}, null)).toBeNull();
   });

@@ -397,6 +397,40 @@ export class AgentsService extends Service {
     return groupSessions(this.sessions(), this.workspace.worktrees(), selectedId);
   }
 
+  /**
+   * The session an agent pane that shows none takes up: the most recently active one in the
+   * shown worktree, leaving out those whose tab the user closed. Null when there is none. Reactive.
+   */
+  latestSession(): SessionInfo | null {
+    this.changes.track();
+    const shown = this.groups().find((group) => group.selected);
+    if (shown === undefined) {
+      return null;
+    }
+    let latest: SessionInfo | null = null;
+    for (const row of shown.rows) {
+      if (this.closedTabs.has(row.info.id)) {
+        continue;
+      }
+      if (latest === null || row.info.lastActivity > latest.lastActivity) {
+        latest = row.info;
+      }
+    }
+    return latest;
+  }
+
+  /** Makes a pane that shows no session show the latest one of the shown worktree, when there is one. */
+  showLatestSession(leafId: string): void {
+    if (this.sessionOfPane(leafId) !== null) {
+      return;
+    }
+    const latest = this.latestSession();
+    if (latest === null) {
+      return;
+    }
+    this.showSession(leafId, latest.id);
+  }
+
   /** The sessions in the same worktree as this one, the tabs of its pane. Reactive. */
   siblingSessions(sessionId: string): SessionInfo[] {
     this.changes.track();
@@ -730,6 +764,21 @@ export class AgentsService extends Service {
     }
     this.panes.splitFocused("row", AGENT_PANE_TYPE);
     this.panes.setPaneState(this.panes.focusedLeafId, { sessionId });
+  }
+
+  /**
+   * Opens the latest session of the shown worktree in a pane, whoever started it, and starts a
+   * new one only when the worktree has none. Resolves to the session's id, or null when the
+   * daemon could not be reached or refused.
+   */
+  async openLatestOrNewSession(): Promise<string | null> {
+    await this.ensureStarted();
+    const latest = this.latestSession();
+    if (latest === null) {
+      return this.newSession();
+    }
+    this.openSession(latest.id);
+    return latest.id;
   }
 
   /**

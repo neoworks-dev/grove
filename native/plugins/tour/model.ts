@@ -16,7 +16,7 @@ export const MAX_STOPS = 50;
 export const EXPLANATION_LINES = 10;
 
 /** The characters of a line of a card's text before it wraps. */
-const CARD_LINE_WIDTH = 90;
+const CARD_LINE_WIDTH = 72;
 
 /** One place of the tour: lines of a file, counted from one, and what is worth saying about them. */
 export interface TourStop {

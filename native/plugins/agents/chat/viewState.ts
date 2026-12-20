@@ -20,7 +20,7 @@ export class ChatViewState {
     return this.expandedResults;
   }
 
-  /** Whether the agent's thoughts are shown. Reactive. */
+  /** Whether the agent's thoughts are shown in full, rather than as a row with their first line. Reactive. */
   get showThoughts(): boolean {
     this.changes.track();
     return this.thoughtsShown;
@@ -70,11 +70,6 @@ export class ChatViewState {
       return;
     }
     this.hoverChanges.notify();
-  }
-
-  /** The items to draw: thoughts only while they are shown. */
-  visibleItems<Item extends { kind: string }>(items: readonly Item[]): Item[] {
-    return items.filter((item) => item.kind !== "thought" || this.showThoughts);
   }
 }
 

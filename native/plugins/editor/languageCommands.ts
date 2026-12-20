@@ -38,11 +38,11 @@ export const LANGUAGE_KEYS: { command: string; keys: string; description: string
 ];
 
 /**
- * The same commands as LazyVim spells them, for vim's normal mode: `K` is bare, the rest follow the
- * leader. `gd`, `gr` and `gI` are not here: the editor's own vim layer takes those.
+ * The same commands as LazyVim spells them, for vim's normal mode, after the leader. Only the leader
+ * reaches the keymap from vim's normal mode, so `K`, `gd`, `gr` and `gI` are not here: those are the
+ * editor's own vim layer, which has `gd`, `gr` and `gI` and not `K`.
  */
 export const LANGUAGE_VIM_KEYS: { id: string; command: string; keys: string; description: string }[] = [
-  { id: "editor.showHover.vim", command: "editor.showHover", keys: "K", description: "Hover" },
   { id: "editor.rename.vim", command: "editor.rename", keys: "leader c r", description: "Rename" },
   { id: "editor.codeAction.vim", command: "editor.codeAction", keys: "leader c a", description: "Code action" },
   { id: "editor.formatDocument.vim", command: "editor.formatDocument", keys: "leader c f", description: "Format" },

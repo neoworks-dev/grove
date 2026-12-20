@@ -89,9 +89,8 @@ describe("LazyVim's keys in the keymap", () => {
     expect(setup.ran).toEqual(["editor.rename"]);
     typeKeys(setup, "leader c a");
     typeKeys(setup, "leader c f");
-    typeKeys(setup, "K");
     await settle();
-    expect(setup.ran).toEqual(["editor.rename", "editor.codeAction", "editor.formatDocument", "editor.showHover"]);
+    expect(setup.ran).toEqual(["editor.rename", "editor.codeAction", "editor.formatDocument"]);
   });
 
   test("every key of the editor, tab and window tables runs the command it names", async () => {
@@ -111,14 +110,14 @@ describe("LazyVim's keys in the keymap", () => {
     }
   });
 
-  test("H, L and K are left to the editor wherever no plugin vouches that bare keys are not typing", async () => {
+  test("the leader is left to the editor wherever no plugin vouches that bare keys are not typing", async () => {
     const root = new Context();
     await root.plugin(CommandsService);
     await root.plugin(KeymapService);
     const ran: string[] = [];
     root.commands.register({ id: "go.nextTab", title: "Next tab", run: () => void ran.push("go.nextTab") });
     root.keymap.bind(TAB_VIM_KEYS);
-    expect(root.keymap.dispatch(press("L"))).toBe(false);
+    expect(root.keymap.dispatch(press(" "))).toBe(false);
     await settle();
     expect(ran).toEqual([]);
   });

@@ -2,12 +2,11 @@
 // Kept apart from the plugin so a test can read them without the host.
 
 /**
- * `H` and `L` take the place of vim's screen-row motions, as they do in LazyVim. LazyVim's `]b`
- * and `[b` are not here: a `]` or `[` that waits for more keys would take the editor's own `]c`.
+ * Only the leader reaches the keymap from vim's normal mode, so LazyVim's `H`, `L`, `]b` and `[b`
+ * are not here: they would have to be keys of the editor's own vim layer, where `H` and `L` are
+ * the screen-row motions.
  */
 export const TAB_VIM_KEYS = [
-  { id: "go.previousTab.vim", keys: "H", command: "go.previousTab", description: "Previous buffer" },
-  { id: "go.nextTab.vim", keys: "L", command: "go.nextTab", description: "Next buffer" },
   { id: "go.previousTab.leader", keys: "leader tab [", command: "go.previousTab", description: "Previous tab" },
   { id: "go.nextTab.leader", keys: "leader tab ]", command: "go.nextTab", description: "Next tab" },
   { id: "file.closeTab.buffer", keys: "leader b d", command: "file.closeTab", description: "Delete buffer" },

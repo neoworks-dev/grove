@@ -1,6 +1,6 @@
 <!--
   The focused editor's place in the status bar, after its file: the file's path inside the
-  worktree, then the functions, classes and modules around the cursor, outermost first. Pressing a scope puts the cursor at its start;
+  opened folder, then the functions, classes and modules around the cursor, outermost first. Pressing a scope puts the cursor at its start;
   pressing a step of the path shows it in the explorer.
 -->
 <script lang="ts">
@@ -41,8 +41,8 @@
 
   const leafId = $derived(layout.focusedLeafId);
   const buffer = $derived(editor.activeIn(leafId));
-  const worktree = $derived(workspace.selectedWorktree());
-  const steps = $derived(pathSteps(buffer === null ? "" : buffer.path, worktree === null ? null : worktree.path));
+  const folder = $derived(workspace.folder());
+  const steps = $derived(pathSteps(buffer === null ? "" : buffer.path, folder));
   const scopes = $derived(buffer === null ? [] : breadcrumbs.scopesOf(buffer.id));
 
   /** Puts the cursor at the start of a scope. */

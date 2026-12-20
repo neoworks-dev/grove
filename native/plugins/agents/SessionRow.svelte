@@ -15,6 +15,8 @@
     shown: boolean;
     /** The keyboard is on this row. */
     highlighted?: boolean;
+    /** The pane this list is in shows this session; marked with a dot while it is not running. */
+    current?: boolean;
     /** The time the age is counted to. */
     now: number;
     /** Names the harness and the status in front of the preview. */
@@ -22,7 +24,7 @@
     onpress: () => void;
   }
 
-  let { row, shown, highlighted = false, now, detailed = false, onpress }: Props = $props();
+  let { row, shown, highlighted = false, current = false, now, detailed = false, onpress }: Props = $props();
 
   const info = $derived(row.info);
   const status = $derived(statusOf(info));
@@ -42,12 +44,9 @@
     return colors.dim;
   }
 
-  /** The background of the row: the keyboard's row, else the row of a session a pane shows. */
+  /** The background of the row: the keyboard's row, or the row of a session a pane shows. */
   function background(): string {
-    if (highlighted) {
-      return colors.hover;
-    }
-    if (shown) {
+    if (highlighted || shown) {
       return colors.elevated;
     }
     return "transparent";
@@ -68,7 +67,11 @@
   {onpress}
 >
   <View style={{ width: 12, shrink: 0, color: colors.accent }}>
-    {#if info.state === "running"}<Spinner />{/if}
+    {#if info.state === "running"}
+      <Spinner />
+    {:else if current}
+      <Text style={{ fontSize: fontSize.xxs }}>●</Text>
+    {/if}
   </View>
   <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
     <View style={{ direction: "row", gap: 6 }}>

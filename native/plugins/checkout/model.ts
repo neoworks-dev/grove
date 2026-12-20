@@ -71,7 +71,7 @@ export function findBranch(refs: RefList, name: string, worktreePath: string): B
 
 /** The sentence for a checkout that is refused because the worktree has changes that are not committed. */
 export function uncommittedMessage(worktreeName: string, target: string): string {
-  return `Cannot check out ${target}: the worktree "${worktreeName}" has uncommitted changes. Commit, stash or discard them first; nothing was changed.`;
+  return `Cannot check out ${target}: "${worktreeName}" has uncommitted changes. Commit or stash them first.`;
 }
 
 /** The sentence for a branch that git would refuse because another worktree has it. */

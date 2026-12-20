@@ -573,14 +573,27 @@ export class EditorService extends Service {
 
   /**
    * Whether a bare space may start a leader sequence now: the focused pane is an editor on vim's keys,
-   * in normal mode with nothing half typed. In any other state the editor takes the space. Reactive.
+   * in normal mode with nothing half typed, or an editor pane with no file open, which has nothing
+   * to type into. In any other state the editor takes the space. Reactive.
    */
   acceptsLeaderKey(): boolean {
-    if (this.keymap() !== "vim" || !this.hasFocusedView() || this.prompt() !== null) {
+    if (this.keymap() !== "vim" || this.prompt() !== null) {
       return false;
+    }
+    if (!this.hasFocusedView()) {
+      return this.focusedEditorPaneIsEmpty();
     }
     const status = this.vimStatus();
     return status.mode === "NORMAL" && status.pending === "" && status.commandLine === null;
+  }
+
+  /** Whether the focused pane is an editor pane with no file open in it. Reactive. */
+  private focusedEditorPaneIsEmpty(): boolean {
+    const leafId = this.panes.focusedLeafId;
+    if (this.panes.paneTypeOf(leafId) !== "editor") {
+      return false;
+    }
+    return this.tabsIn(leafId).length === 0;
   }
 
   /** Closes a document, throwing its unsaved changes away without asking, as `:q!` does. */

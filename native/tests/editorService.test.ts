@@ -411,11 +411,19 @@ describe("vim keys", () => {
     expect(setup.editor.acceptsLeaderKey()).toBe(false);
   });
 
-  test("a pane without an editor view leaves space alone", async () => {
+  test("a pane with a file but no editor view yet leaves space alone", async () => {
     const setup = await setUp();
     setup.editor.setKeymap("vim");
+    await setup.editor.openPath("/src/a.rs");
     setup.host.emit({ type: "mode", pane: setup.layout.focusedLeafId, mode: "NORMAL", pending: "", commandLine: null });
     expect(setup.editor.acceptsLeaderKey()).toBe(false);
+  });
+
+  test("an editor pane with no file open takes space as the leader on vim's keys", async () => {
+    const setup = await setUp();
+    expect(setup.editor.acceptsLeaderKey()).toBe(false);
+    setup.editor.setKeymap("vim");
+    expect(setup.editor.acceptsLeaderKey()).toBe(true);
   });
 
   test("the editors are told a leader key exists when the keymap says so", async () => {

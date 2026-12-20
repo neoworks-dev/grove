@@ -1,0 +1,191 @@
+import { describe, expect, test } from "bun:test";
+import type { Context } from "@neoworks/extension-system";
+import type { RepoInfo, ReviewFile, Worktree } from "../../src/shared/types";
+import type { GhRunner } from "../plugins/github/client";
+import { PullReviewService, reviewWorktreeName } from "../plugins/pull-review/service";
+import { WorktreesService } from "../plugins/worktrees/service";
+import { bootWorkspace, settle } from "./support/fakeSidecar";
+
+const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "main" };
+const MERGE_BASE = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b";
+const files: ReviewFile[] = [{ path: "src/a.ts", changeType: "modified" }];
+
+function main(): Worktree {
+  return { id: "/work/repo", name: "repo", path: "/work/repo", branch: "main", isMain: true, isDetached: false, locked: false, dirty: false, portSlot: 0 };
+}
+
+interface Boot {
+  /** What `gh pr checkout` says; null for success. */
+  checkoutFails?: string;
+  /** Whether the review's worktree has uncommitted changes when it is closed. */
+  dirtyAfterCheckout?: boolean;
+}
+
+/** The review service over a repository whose sidecar creates and removes worktrees from a table, and a gh that checks a branch out into the worktree it is run in. */
+async function bootWorktreeReview(options: Boot = {}) {
+  let list: Worktree[] = [main()];
+  const calls: { channel: string; args: unknown[] }[] = [];
+  const record = (channel: string, args: unknown[]) => calls.push({ channel, args });
+  const harness = await bootWorkspace({
+    "repo:open": () => ({ info, worktrees: list }),
+    "state:getRepo": () => ({}),
+    "state:update": () => undefined,
+    "fs:watch": () => undefined,
+    "worktrees:list": () => list,
+    "worktrees:create": (...args: unknown[]) => {
+      record("worktrees:create", args);
+      const { name } = args[0] as { name: string };
+      const created: Worktree = {
+        id: `/work/repo/.worktrees/${name}`,
+        name,
+        path: `/work/repo/.worktrees/${name}`,
+        branch: "HEAD",
+        isMain: false,
+        isDetached: true,
+        locked: false,
+        dirty: false,
+        portSlot: 1,
+      };
+      list = [...list, created];
+      return created;
+    },
+    "worktrees:remove": (...args: unknown[]) => {
+      record("worktrees:remove", args);
+      list = list.filter((worktree) => worktree.id !== args[0]);
+      return list;
+    },
+    "review:mergeBase": (...args: unknown[]) => {
+      record("review:mergeBase", args);
+      return { commit: MERGE_BASE, ref: "origin/main" };
+    },
+    "review:files": () => files,
+  });
+  await harness.workspace.open("/work/repo");
+  const ghCalls: { args: string[]; cwd?: string }[] = [];
+  const runGh: GhRunner = async (request) => {
+    ghCalls.push(request);
+    if (request.args[1] === "checkout") {
+      if (options.checkoutFails !== undefined) {
+        return { stdout: "", error: { kind: "failed", message: options.checkoutFails, code: 1 } };
+      }
+      list = list.map((worktree) => {
+        if (worktree.path !== request.cwd) {
+          return worktree;
+        }
+        return { ...worktree, branch: "feature/format", isDetached: false, dirty: options.dirtyAfterCheckout === true };
+      });
+      return { stdout: "", error: null };
+    }
+    if (request.cwd !== undefined && request.cwd.includes("/.worktrees/pr-12")) {
+      return { stdout: '{"number":12,"baseRefName":"main"}', error: null };
+    }
+    return { stdout: "", error: { kind: "failed", message: "no pull requests found", code: 1 } };
+  };
+  await harness.root.plugin({
+    name: "palette",
+    apply: (ctx: Context) => {
+      ctx.provide("palette", { pick: async () => undefined });
+    },
+  });
+  const shown: string[] = [];
+  let service!: PullReviewService;
+  let worktrees!: WorktreesService;
+  await harness.root.plugin({
+    name: "pull-review-test",
+    inject: ["sidecar", "workspace", "palette"],
+    apply: (ctx: Context) => {
+      worktrees = new WorktreesService(ctx);
+      service = new PullReviewService(ctx, {
+        runGh,
+        checkout: { branches: async () => [], onChanged: () => () => {} },
+        worktrees,
+        showChanges: () => shown.push("git changes"),
+        onFilesChanged: () => () => {},
+      });
+    },
+  });
+  await settle(20);
+  return { ...harness, service, calls, ghCalls, shown, list: () => list };
+}
+
+describe("reviewing a pull request in a worktree of its own", () => {
+  test("creates a worktree with no branch, checks the pull request out inside it, and shows it with the pull request's changes", async () => {
+    const { service, workspace, calls, ghCalls, shown } = await bootWorktreeReview();
+    const name = await service.reviewPullRequest(12);
+    expect(name).toBe("pr-12");
+    expect(calls[0]).toEqual({ channel: "worktrees:create", args: [{ name: "pr-12", baseBranch: "HEAD" }] });
+    expect(ghCalls.find((call) => call.args[1] === "checkout")).toEqual({ args: ["pr", "checkout", "12"], cwd: "/work/repo/.worktrees/pr-12" });
+    expect(workspace.selectedWorktree()?.name).toBe("pr-12");
+    expect(workspace.branch()).toBe("feature/format");
+    expect(service.active()).toMatchObject({ number: 12, worktreePath: "/work/repo/.worktrees/pr-12", baseCommit: MERGE_BASE });
+    expect(shown).toEqual(["git changes"]);
+  });
+
+  test("leaves the main worktree and its branch as they were", async () => {
+    const { service, workspace, ghCalls } = await bootWorktreeReview();
+    await service.reviewPullRequest(12);
+    const mainWorktree = workspace.worktrees().find((worktree) => worktree.isMain);
+    expect(mainWorktree).toMatchObject({ branch: "main", dirty: false });
+    expect(ghCalls.every((call) => call.args[1] !== "checkout" || call.cwd !== "/work/repo")).toBe(true);
+  });
+
+  test("a pull request that is refused is told with gh's words, and the worktree it made is removed again", async () => {
+    const { service, workspace, calls, shown, list } = await bootWorktreeReview({ checkoutFails: "could not find pull request 12" });
+    await expect(service.reviewPullRequest(12)).rejects.toThrow("Could not check out pull request #12: could not find pull request 12");
+    expect(calls.map((call) => call.channel)).toContain("worktrees:remove");
+    expect(list().map((worktree) => worktree.name)).toEqual(["repo"]);
+    expect(workspace.selectedWorktree()?.isMain).toBe(true);
+    expect(shown).toEqual([]);
+  });
+
+  test("a pull request that already has its worktree shows that one again instead of making a second", async () => {
+    const { service, workspace, calls, ghCalls } = await bootWorktreeReview();
+    await service.reviewPullRequest(12);
+    await workspace.selectWorktree("/work/repo");
+    await service.reviewPullRequest(12);
+    expect(calls.filter((call) => call.channel === "worktrees:create")).toHaveLength(1);
+    expect(ghCalls.filter((call) => call.args[1] === "checkout")).toHaveLength(1);
+    expect(workspace.selectedWorktree()?.name).toBe("pr-12");
+    expect(service.active()?.number).toBe(12);
+  });
+
+  test("git refusing to make the worktree is told as git said it", async () => {
+    const { service, link } = await bootWorktreeReview();
+    link.routes["worktrees:create"] = () => {
+      throw new Error("fatal: '/work/repo/.worktrees/pr-12' already exists");
+    };
+    await expect(service.reviewPullRequest(12)).rejects.toThrow("already exists");
+  });
+});
+
+describe("closing the review", () => {
+  test("removes the worktree, keeps the branch, and shows the main worktree again", async () => {
+    const { service, workspace, calls, list } = await bootWorktreeReview();
+    await service.reviewPullRequest(12);
+    expect(service.canClose()).toBe(true);
+    await service.closeReview();
+    expect(calls.find((call) => call.channel === "worktrees:remove")?.args).toEqual(["/work/repo/.worktrees/pr-12", false]);
+    expect(list().map((worktree) => worktree.name)).toEqual(["repo"]);
+    expect(workspace.selectedWorktree()?.isMain).toBe(true);
+    expect(service.active()).toBeNull();
+    expect(service.canClose()).toBe(false);
+  });
+
+  test("a worktree with changes that are not committed is refused with a sentence and left where it is", async () => {
+    const { service, workspace, list } = await bootWorktreeReview({ dirtyAfterCheckout: true });
+    await service.reviewPullRequest(12);
+    await expect(service.closeReview()).rejects.toThrow("pr-12 has changes that are not committed");
+    expect(list().map((worktree) => worktree.name)).toEqual(["repo", "pr-12"]);
+    expect(workspace.selectedWorktree()?.name).toBe("pr-12");
+  });
+
+  test("a worktree that was not opened for a review has nothing to close", async () => {
+    const { service } = await bootWorktreeReview();
+    expect(service.canClose()).toBe(false);
+    await expect(service.closeReview()).rejects.toThrow("not a worktree opened for reviewing");
+  });
+
+  test("the worktree of a pull request is named for its number", () => {
+    expect(reviewWorktreeName(7)).toBe("pr-7");
+  });
+});

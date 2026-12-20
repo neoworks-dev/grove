@@ -5,6 +5,7 @@
 <script lang="ts">
   import { Button, Icon, Scroll, Text, View } from "@neoworks/svelte-gpui/ui";
   import arrowSquareOut from "@phosphor-icons/core/regular/arrow-square-out.svg";
+  import eye from "@phosphor-icons/core/regular/eye.svg";
   import gitBranch from "@phosphor-icons/core/regular/git-branch.svg";
   import type { FileIconSource } from "../explorer/fileIcons";
   import { colors, fontSize, radius } from "../theme/tokens";
@@ -23,10 +24,12 @@
     icons: FileIconSource;
     onbrowser: () => void;
     oncheckout: () => void;
+    /** Opens the pull request in a worktree of its own. */
+    onreview: () => void;
     onfile: (file: PullFile) => void;
   }
 
-  let { item, checkout, icons, onbrowser, oncheckout, onfile }: Props = $props();
+  let { item, checkout, icons, onbrowser, oncheckout, onreview, onfile }: Props = $props();
 
   const now = Date.now();
   const detail = $derived(item.detail);
@@ -91,6 +94,20 @@
             >
               <Icon svg={gitBranch} size={12} />
               <Text>Check out</Text>
+            </Button>
+          {/if}
+          {#if checkout.reviewAvailable}
+            <Button
+              style={{ height: 22, paddingX: 8, gap: 4, align: "center", radius: radius.sm, fontSize: fontSize.xs, background: colors.raised, color: colors.text }}
+              hover={{ background: colors.hover }}
+              onpress={() => {
+                if (!checkingOut) {
+                  onreview();
+                }
+              }}
+            >
+              <Icon svg={eye} size={12} />
+              <Text>Review</Text>
             </Button>
           {/if}
         </View>

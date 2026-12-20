@@ -145,6 +145,40 @@ export class WorktreesService extends Service {
     }
   }
 
+  /**
+   * Creates a worktree with no branch, at the commit the repository's main worktree is on, for
+   * something else to check a branch out in, such as `gh pr checkout`. It is not shown: that is
+   * for the caller to decide. Throws the sentence git gave when it refuses.
+   */
+  async createDetached(name: string): Promise<Worktree> {
+    let created: Worktree;
+    try {
+      created = await this.ctx.sidecar.workbench.worktrees.create({ name, baseBranch: "HEAD" });
+      await this.ctx.workspace.refreshWorktrees();
+    } catch (error) {
+      throw new Error(describeError(error));
+    }
+    return created;
+  }
+
+  /**
+   * Removes a worktree and keeps its branch. The worktree is read again first, and refused with a
+   * sentence when it has changes that are not committed, since removing it would lose them.
+   */
+  async removeClean(worktree: Worktree): Promise<void> {
+    try {
+      const fresh = await this.ctx.sidecar.workbench.worktrees.list();
+      const current = fresh.find((candidate) => candidate.id === worktree.id);
+      if (current !== undefined && current.dirty) {
+        throw new Error(`${worktree.name} has changes that are not committed. Commit or discard them, then close it.`);
+      }
+      const remaining = await this.ctx.sidecar.workbench.worktrees.remove(worktree.id, false);
+      this.ctx.workspace.replaceWorktrees(remaining);
+    } catch (error) {
+      throw new Error(describeError(error));
+    }
+  }
+
   /** The branch new worktrees start from, falling back to `main` when the config cannot be read. */
   private async defaultBaseBranch(): Promise<string> {
     try {

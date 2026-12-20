@@ -68,6 +68,7 @@
       {icons}
       onbrowser={() => github.openInBrowser(leafId)}
       oncheckout={() => void github.checkOutPullRequest(leafId)}
+      onreview={() => void github.reviewPullRequest(leafId)}
       onfile={(file: PullFile) => void github.openFile(leafId, file)}
     />
   {:else}

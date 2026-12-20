@@ -111,7 +111,7 @@
 </script>
 
 {#if item.status === "error"}
-  <View style={{ padding: 16 }}>
+  <View style={{ padding: 16, selectable: true }}>
     <Text style={{ fontSize: fontSize.sm, color: colors.red }}>{item.message}</Text>
   </View>
 {:else if detail === null}
@@ -121,7 +121,7 @@
 {:else}
   <View style={{ flex: 1, minHeight: 0 }}>
   <Scroll style={{ flex: 1, minHeight: 0 }}>
-    <View style={{ gap: 14, padding: 16 }}>
+    <View style={{ gap: 14, padding: 16, selectable: true }}>
       <View style={{ gap: 8 }}>
         <Text style={{ fontSize: 18, fontWeight: "bold", color: colors.text }}>
           {detail.title}

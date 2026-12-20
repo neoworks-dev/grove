@@ -184,7 +184,7 @@
     <Text style={{ color: p.muted, textAlign: "center", maxWidth: 260 }}>{emptyText}</Text>
   </View>
 {:else}
-  <View style={{ flex: 1, minHeight: 0 }} onresize={measured} onwheel={wheeled}>
+  <View style={{ flex: 1, minHeight: 0, selectable: true }} onresize={measured} onwheel={wheeled}>
     {#key width}
       <List bind:this={list} items={rows} key={(entry: Row) => entry.key} stickToEnd onscroll={scrolled} style={{ flex: 1, minHeight: 0, paddingTop: p.space.l }}>
         {#snippet row(entry: Row)}

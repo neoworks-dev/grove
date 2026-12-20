@@ -126,6 +126,72 @@ async function hashFiles(worktreePath: string, paths: string[]): Promise<string[
   return hashes
 }
 
+/** The commit a worktree has checked out. */
+export async function headOf(worktreePath: string): Promise<string> {
+  return (await runGit(worktreePath, ['rev-parse', 'HEAD'])).trim()
+}
+
+/** How many commits a tip has that a commit the person last reviewed does not, and whether git still has that commit. */
+export interface CommitsSince {
+  /** False when the commit is gone from the repository, such as after a force-push and a garbage collection. */
+  known: boolean
+  commits: number
+}
+
+/**
+ * How many commits `tip` (HEAD when null) has that `commit` does not, which is what came in since
+ * a review was finished, also when a force-push replaced the commits it saw. When `tip` is not in
+ * the repository yet and `pullNumber` names a pull request, its head is fetched first.
+ */
+export async function commitsSince(
+  worktreePath: string,
+  commit: string,
+  tip: string | null,
+  pullNumber: number | null
+): Promise<CommitsSince> {
+  let tipRevision = 'HEAD'
+  if (tip !== null) tipRevision = tip
+  if (tip !== null && pullNumber !== null && !(await hasCommit(worktreePath, tip))) {
+    await fetchPullHead(worktreePath, pullNumber)
+  }
+  if (!(await hasCommit(worktreePath, commit)) || !(await hasCommit(worktreePath, tipRevision))) {
+    return { known: false, commits: 0 }
+  }
+  const counted = await runGit(worktreePath, ['rev-list', '--count', `${commit}..${tipRevision}`])
+  return { known: true, commits: Number(counted.trim()) }
+}
+
+/** Whether the repository has a commit. */
+async function hasCommit(worktreePath: string, commit: string): Promise<boolean> {
+  try {
+    await runGit(worktreePath, ['cat-file', '-e', `${commit}^{commit}`])
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Fetches the head of a pull request from the first remote that has it; a failure leaves the repository as it was. */
+async function fetchPullHead(worktreePath: string, pullNumber: number): Promise<void> {
+  for (const remote of await remoteNames(worktreePath)) {
+    try {
+      await runGit(worktreePath, ['fetch', '--quiet', remote, `pull/${pullNumber}/head`])
+      return
+    } catch {
+      // This remote has no such pull request, or cannot be reached.
+    }
+  }
+}
+
+/**
+ * Keeps a commit reachable under a ref of Grove's own, so that what a review was finished at
+ * survives a force-push and the garbage collection after it. `name` is made safe for a ref.
+ */
+export async function keepCommit(worktreePath: string, name: string, commit: string): Promise<void> {
+  const safe = name.replace(/[^A-Za-z0-9._-]/g, '-')
+  await runGit(worktreePath, ['update-ref', `refs/grove/reviewed/${safe}`, commit])
+}
+
 /** Runs git in a directory and answers what it printed; rejects when it fails. */
 async function runGit(directory: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('git', ['-C', directory, ...args], { maxBuffer: 16 * 1024 * 1024 })

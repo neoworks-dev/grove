@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DELETED_BLOB, filesSince, mergeBaseOf } from "../../src/main/pullReview";
+import { commitsSince, DELETED_BLOB, filesSince, headOf, keepCommit, mergeBaseOf } from "../../src/main/pullReview";
 
 const roots: string[] = [];
 
@@ -137,5 +137,57 @@ describe("the files that differ from a commit", () => {
     git(clone, "commit", "-q", "-m", "Rename");
     const files = await filesSince(clone, forkPoint);
     expect(files.find((file) => file.path === "src/b.ts")).toMatchObject({ path: "src/b.ts", oldPath: "src/a.ts", changeType: "renamed" });
+  });
+});
+
+describe("what came in since a review was finished", () => {
+  test("is the commits the branch has on top of the one that was reviewed", async () => {
+    const { clone } = repositoryWithFeature();
+    const reviewed = await headOf(clone);
+    expect(await commitsSince(clone, reviewed, null, null)).toEqual({ known: true, commits: 0 });
+    commitFile(clone, "src/c.ts", "c\n", "Add c");
+    commitFile(clone, "src/d.ts", "d\n", "Add d");
+    expect(await commitsSince(clone, reviewed, null, null)).toEqual({ known: true, commits: 2 });
+  });
+
+  test("after a force-push counts what the new branch has that the reviewed commit did not", async () => {
+    const { clone, forkPoint } = repositoryWithFeature();
+    const reviewed = await headOf(clone);
+    git(clone, "reset", "-q", "--hard", forkPoint);
+    commitFile(clone, "src/a.ts", "rewritten\n", "Rewrite a");
+    expect(await commitsSince(clone, reviewed, null, null)).toEqual({ known: true, commits: 1 });
+  });
+
+  test("a commit that is not in the repository is said to be unknown, not counted", async () => {
+    const { clone } = repositoryWithFeature();
+    expect(await commitsSince(clone, "0123456789abcdef0123456789abcdef01234567", null, null)).toEqual({ known: false, commits: 0 });
+  });
+
+  test("a pull request's head that has not been fetched yet is fetched, and then counted", async () => {
+    const { clone } = repositoryWithFeature();
+    const reviewed = await headOf(clone);
+    const origin = join(clone, "..", "origin.git");
+    const other = join(clone, "..", "other");
+    git(clone, "push", "-q", "origin", "feature");
+    git(clone, "clone", "-q", origin, other);
+    git(other, "checkout", "-q", "-b", "pushed", "origin/feature");
+    commitFile(other, "src/e.ts", "e\n", "Add e");
+    commitFile(other, "src/f.ts", "f\n", "Add f");
+    const tip = git(other, "rev-parse", "HEAD");
+    git(other, "push", "-q", "origin", "HEAD:refs/pull/5/head");
+    expect(await commitsSince(clone, reviewed, tip, null)).toEqual({ known: false, commits: 0 });
+    expect(await commitsSince(clone, reviewed, tip, 5)).toEqual({ known: true, commits: 2 });
+  });
+
+  test("kept under a ref of its own, a commit survives its branch being deleted", async () => {
+    const { clone } = repositoryWithFeature();
+    const reviewed = await headOf(clone);
+    await keepCommit(clone, "pull:12", reviewed);
+    expect(git(clone, "rev-parse", "refs/grove/reviewed/pull-12")).toBe(reviewed);
+    git(clone, "checkout", "-q", "main");
+    git(clone, "branch", "-q", "-D", "feature");
+    git(clone, "reflog", "expire", "--expire=now", "--all");
+    git(clone, "gc", "-q", "--prune=now");
+    expect(await commitsSince(clone, reviewed, null, null)).toMatchObject({ known: true });
   });
 });

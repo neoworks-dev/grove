@@ -16,9 +16,10 @@ import { createSuiteHost } from "./suiteHost";
 
 export const agents = {
   name: "agents",
-  inject: ["slots", "sidebar", "workspace", "commands", "keymap", "layout", "sidecar", "editor", "diff", "explorer", "github", "ripgrep"],
+  inject: ["slots", "sidebar", "workspace", "commands", "keymap", "layout", "sidecar", "editor", "diff", "explorer", "github", "ripgrep", "checkout"],
   apply(ctx: Context) {
-    const service = new AgentsService(ctx, createSuiteHost(), ctx.layout, ctx.workspace, undefined, serviceOpeners(ctx.editor, ctx.diff, ctx.github, ctx.ripgrep));
+    const openers = serviceOpeners(ctx.editor, ctx.diff, ctx.github, ctx.ripgrep, ctx.checkout);
+    const service = new AgentsService(ctx, createSuiteHost(), ctx.layout, ctx.workspace, undefined, openers);
     ctx.effect(() => service.registerTools(groveTools(service)), "agents.tools");
     ctx.effect(() => service.registerComponents(groveComponents), "agents.components");
     ctx.slots.register("main", {

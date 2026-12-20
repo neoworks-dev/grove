@@ -92,13 +92,17 @@ interface Setup {
   /** What HEAD has for a path; a path not in it does not exist there. */
   head: Map<string, string>;
   urls: string[];
+  /** The pull requests the checkout was asked for. */
+  checkedOut: number[];
+  /** Why the checkout refuses, or null to let it through. */
+  refusal: string | null;
 }
 
 /** The service over a fake `gh`, a real layout, and fakes for the diffs and the browser. */
 async function setUp(): Promise<Setup> {
   const root = new RootContext();
   const gh = fakeGh();
-  const setup = { gh, shown: [], opened: [], head: new Map<string, string>(), urls: [] } as unknown as Setup;
+  const setup = { gh, shown: [], opened: [], head: new Map<string, string>(), urls: [], checkedOut: [], refusal: null } as unknown as Setup;
   const diffs: GithubDiffs = {
     async showInEditor(path, base) {
       setup.shown.push({ path, base });
@@ -126,6 +130,15 @@ async function setUp(): Promise<Setup> {
         layout: setup.layout,
         diffs,
         openUrl: (url) => setup.urls.push(url),
+        checkout: {
+          async checkoutPullRequest(number) {
+            setup.checkedOut.push(number);
+            if (setup.refusal !== null) {
+              throw new Error(setup.refusal);
+            }
+            return `pr-${number}`;
+          },
+        },
       });
     },
   });
@@ -441,5 +454,67 @@ describe("a pull request's files", () => {
       ["src/b.ts", "", "brand new\n"],
       ["src/c.ts", "was here\n", ""],
     ]);
+  });
+});
+
+describe("checking a pull request out", () => {
+  /** A pull request page of the open folder's repository read into a pane, and the pane. */
+  async function pullPane(setup: Setup, repo: string | null = null): Promise<string> {
+    const pull = { pull: true, head: { ref: "f", sha: "headsha" }, base: { ref: "main", sha: "basesha" } };
+    const prefix = `repos/${repo ?? REPO}`;
+    setup.gh.answers.set("issues/9/comments", printed(""));
+    setup.gh.answers.set("pulls/9/files", printed(""));
+    setup.gh.answers.set("pulls/9/reviews", printed(""));
+    setup.gh.answers.set("commits/headsha/check-runs", printed(""));
+    setup.gh.answers.set("commits/headsha/status", printed(""));
+    setup.gh.answers.set(`${prefix}/pulls/9 --jq`, pageAnswer(9, pull));
+    return (await setup.github.openItem({ repo, number: 9, kind: "pull" }))!;
+  }
+
+  test("a pull request page offers the button, an issue page does not", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup);
+    expect(setup.github.view(leafId).checkout.available).toBe(true);
+    setup.gh.answers.set("issues/4/comments", printed(""));
+    setup.gh.answers.set(`repos/${REPO}/issues/4 --jq`, pageAnswer(4));
+    await setup.github.openItem({ repo: null, number: 4, kind: "issue" });
+    expect(setup.github.view(leafId).checkout.available).toBe(false);
+  });
+
+  test("pressing it checks the pull request out and says which branch the worktree is on now", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup);
+    await setup.github.checkOutPullRequest(leafId);
+    expect(setup.checkedOut).toEqual([9]);
+    expect(setup.github.view(leafId).checkout).toMatchObject({ status: "done", message: "Checked out pr-9" });
+  });
+
+  test("a refusal, such as uncommitted changes, is shown on the page as the sentence it came with", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup);
+    setup.refusal = 'Cannot check out pull request #9: the worktree "repo" has uncommitted changes.';
+    await setup.github.checkOutPullRequest(leafId);
+    expect(setup.github.view(leafId).checkout).toMatchObject({ status: "error", message: expect.stringContaining("uncommitted changes") });
+  });
+
+  test("a pull request of another repository than the open folder's is not checked out", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup, "other/thing");
+    await setup.github.checkOutPullRequest(leafId);
+    expect(setup.checkedOut).toEqual([]);
+    const { status, message } = setup.github.view(leafId).checkout;
+    expect(status).toBe("error");
+    expect(message).toContain("other/thing");
+    expect(message).toContain(REPO);
+  });
+
+  test("showing another item clears what the last checkout said", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup);
+    setup.refusal = "no";
+    await setup.github.checkOutPullRequest(leafId);
+    expect(setup.github.view(leafId).checkout.status).toBe("error");
+    await setup.github.reload(leafId);
+    expect(setup.github.view(leafId).checkout).toMatchObject({ status: "idle", message: "" });
   });
 });

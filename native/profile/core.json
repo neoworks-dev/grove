@@ -38,5 +38,6 @@
   { "id": "github", "plugin": "github" },
   { "id": "review-comments", "plugin": "review-comments" },
   { "id": "terminal", "plugin": "terminal" },
+  { "id": "tour", "plugin": "tour" },
   { "id": "placeholder-panel", "plugin": "placeholder-panel" }
 ]

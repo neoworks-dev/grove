@@ -36,6 +36,7 @@ import { sidebar } from "./sidebar";
 import { sidecar } from "./sidecar";
 import { statusbar } from "./statusbar";
 import { terminal } from "./terminal";
+import { tour } from "./tour";
 import { workspace } from "./workspace";
 import { worktrees } from "./worktrees";
 import { coreThemes, theme, themePicker } from "./theme";
@@ -81,6 +82,7 @@ export const corePlugins: PluginCatalog = {
   agents,
   github,
   terminal,
+  tour,
   "placeholder-panel": placeholderPanel,
   failing,
   "broken-entry": brokenEntry,

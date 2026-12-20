@@ -1,9 +1,10 @@
 <!--
   One issue or pull request: its title and state, who opened it, its labels, its body as markdown,
-  for a pull request the branches, checks, reviews and files, and then the comments.
+  for a pull request the branches, checks, reviews and files, and then the comments and a box to
+  write one. Closing, reopening and commenting ask for a confirmation in a bar at the foot first.
 -->
 <script lang="ts">
-  import { Button, Icon, Scroll, Text, View } from "@neoworks/svelte-gpui/ui";
+  import { Button, Icon, Input, Scroll, Text, View } from "@neoworks/svelte-gpui/ui";
   import arrowSquareOut from "@phosphor-icons/core/regular/arrow-square-out.svg";
   import eye from "@phosphor-icons/core/regular/eye.svg";
   import gitBranch from "@phosphor-icons/core/regular/git-branch.svg";
@@ -11,12 +12,14 @@
   import { colors, fontSize, radius } from "../theme/tokens";
   import LabelPill from "./LabelPill.svelte";
   import Markdown from "./Markdown.svelte";
-  import type { PullDetail, PullFile } from "./model";
+  import type { PullDetail, PullFile, ReviewEvent } from "./model";
   import { commitCountWords } from "../pull-review/model";
-  import { agoOf, commentCount } from "./present";
+  import { agoOf, commentCount, stateActionLabel } from "./present";
   import PullSections from "./PullSections.svelte";
+  import ReviewBox from "./ReviewBox.svelte";
   import type { GithubView, ItemLoad } from "./service";
   import StateTag from "./StateTag.svelte";
+  import WriteBar from "./WriteBar.svelte";
 
   interface Props {
     item: ItemLoad;
@@ -36,9 +39,42 @@
     since: GithubView["since"];
     /** Opens the review showing only what is new since it was last finished. */
     onsince: () => void;
+    ondraft: (text: string) => void;
+    /** The comment box's button: asks to post the draft. */
+    oncomment: () => void;
+    /** The close or reopen button: asks to put the item in this state. */
+    onstate: (state: "open" | "closed") => void;
+    onconfirm: () => void;
+    oncancel: () => void;
+    /** What submitting a review would carry, and whether the page offers one. */
+    review: GithubView["review"];
+    /** The review's own text changed. */
+    onreviewbody: (text: string) => void;
+    /** A review button: asks to submit it with this decision. */
+    onsubmitreview: (event: ReviewEvent) => void;
   }
 
-  let { item, checkout, icons, onbrowser, oncheckout, onreview, onfile, viewed, ontoggleViewed, since, onsince }: Props = $props();
+  let {
+    item,
+    checkout,
+    icons,
+    onbrowser,
+    oncheckout,
+    onreview,
+    onfile,
+    viewed,
+    ontoggleViewed,
+    since,
+    onsince,
+    ondraft,
+    oncomment,
+    onstate,
+    onconfirm,
+    oncancel,
+    review,
+    onreviewbody,
+    onsubmitreview,
+  }: Props = $props();
 
   const now = Date.now();
   const detail = $derived(item.detail);
@@ -48,6 +84,23 @@
     }
     return null;
   });
+  const stateLabel = $derived.by(() => {
+    if (detail === null) {
+      return null;
+    }
+    return stateActionLabel(detail.kind, detail.state);
+  });
+
+  /** Asks to close the item when it is open, and to reopen it when it is closed. */
+  function toggleState(): void {
+    if (detail !== null && detail.state === "closed") {
+      onstate("open");
+      return;
+    }
+    onstate("closed");
+  }
+  const writing = $derived(item.write.pending !== null || item.write.running);
+  const canComment = $derived(item.draft.trim() !== "" && !writing && item.extras !== "loading");
   const checkingOut = $derived(checkout.status === "running");
   const checkoutColor = $derived.by(() => {
     if (checkout.status === "error") {
@@ -66,6 +119,7 @@
     <Text style={{ fontSize: fontSize.xs, color: colors.dim }}>Loading…</Text>
   </View>
 {:else}
+  <View style={{ flex: 1, minHeight: 0 }}>
   <Scroll style={{ flex: 1, minHeight: 0 }}>
     <View style={{ gap: 14, padding: 16 }}>
       <View style={{ gap: 8 }}>
@@ -83,6 +137,16 @@
             <Icon svg={arrowSquareOut} size={12} />
             <Text>Open on GitHub</Text>
           </Button>
+          {#if stateLabel !== null}
+            <Button
+              style={{ height: 22, paddingX: 8, align: "center", radius: radius.sm, color: colors.dim, fontSize: fontSize.xs }}
+              hover={{ background: colors.hover, color: colors.text }}
+              disabled={writing}
+              onpress={toggleState}
+            >
+              <Text>{stateLabel}</Text>
+            </Button>
+          {/if}
           {#if checkout.available}
             <Button
               style={{
@@ -173,6 +237,10 @@
         <PullSections checks={item.checks} reviews={item.reviews} files={item.files} loaded={item.extras !== "loading"} {icons} {onfile} {viewed} {ontoggleViewed} />
       {/if}
 
+      {#if review.available}
+        <ReviewBox body={item.reviewBody} comments={review.comments} busy={writing || item.extras === "loading"} onbody={onreviewbody} onsubmit={onsubmitreview} />
+      {/if}
+
       {#if item.extrasMessage !== ""}
         <Text style={{ fontSize: fontSize.xs, color: colors.red }}>{item.extrasMessage}</Text>
       {/if}
@@ -191,7 +259,29 @@
             <Markdown text={comment.body} empty="" />
           </View>
         {/each}
+        <View style={{ gap: 8, padding: 12, radius: radius.md, borderWidth: 1, borderColor: colors.line, background: colors.input }}>
+          <Input
+            value={item.draft}
+            multiline
+            rows={3}
+            placeholder="Leave a comment"
+            oninput={ondraft}
+            style={{ fontSize: fontSize.sm, color: colors.text }}
+          />
+          <View style={{ direction: "row", justify: "end" }}>
+            <Button
+              style={{ height: 26, paddingX: 10, align: "center", radius: radius.sm, fontSize: fontSize.xs, fontWeight: "bold", background: colors.accent, color: colors.inverse }}
+              disabledStyle={{ background: colors.elevated, color: colors.dim }}
+              disabled={!canComment}
+              onpress={oncomment}
+            >
+              <Text>Comment</Text>
+            </Button>
+          </View>
+        </View>
       </View>
     </View>
   </Scroll>
+  <WriteBar write={item.write} repo={detail.repo} number={detail.number} kind={detail.kind} {onconfirm} {oncancel} />
+  </View>
 {/if}

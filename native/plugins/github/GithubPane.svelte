@@ -1,7 +1,8 @@
 <!--
   A GitHub pane: the issues or pull requests of a repository as a list, or one of them as a page.
-  Everything is read through the person's own `gh` login, and nothing is written to GitHub. The
-  pane's place is in the layout's pane state, so a restored layout comes back to the same list or item.
+  Everything goes through the person's own `gh` login, and a write waits for a confirmation in the
+  pane before it is sent. The pane's place is in the layout's pane state, so a restored layout comes
+  back to the same list or item.
 -->
 <script lang="ts">
   import { View } from "@neoworks/svelte-gpui/ui";
@@ -9,7 +10,7 @@
   import { colors } from "../theme/tokens";
   import ItemList from "./ItemList.svelte";
   import ItemPage from "./ItemPage.svelte";
-  import { parseReference, type ItemKind, type ItemSummary, type ListFilter, type PullFile } from "./model";
+  import { parseReference, type ItemKind, type ItemSummary, type ListFilter, type PullFile, type ReviewEvent } from "./model";
   import type { GithubService } from "./service";
   import Toolbar from "./Toolbar.svelte";
   import Unavailable from "./Unavailable.svelte";
@@ -74,6 +75,14 @@
       ontoggleViewed={(path: string) => github.toggleViewed(leafId, path)}
       since={view.since}
       onsince={() => void github.reviewSinceLastReview(leafId)}
+      ondraft={(text: string) => github.setDraft(leafId, text)}
+      oncomment={() => github.askToComment(leafId)}
+      onstate={(state: "open" | "closed") => github.askToSetState(leafId, state)}
+      onconfirm={() => void github.confirmWrite(leafId)}
+      oncancel={() => github.cancelWrite(leafId)}
+      review={view.review}
+      onreviewbody={(text: string) => github.setReviewBody(leafId, text)}
+      onsubmitreview={(event: ReviewEvent) => void github.askToReview(leafId, event)}
     />
   {:else}
     <ItemList list={view.list} kind={view.place.listKind} onopen={(item: ItemSummary) => void github.showItem(leafId, item)} />

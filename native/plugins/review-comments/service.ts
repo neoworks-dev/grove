@@ -287,6 +287,12 @@ export class ReviewCommentsService extends Service {
     this.changed();
   }
 
+  /** Deletes the comments of a worktree with these ids, such as the ones a submitted review took to GitHub. */
+  async discard(worktreePath: string, ids: readonly string[]): Promise<void> {
+    const kept = this.commentsIn(worktreePath).filter((comment) => !ids.includes(comment.id));
+    await this.setComments(worktreePath, kept);
+  }
+
   /** Opens a saved comment in the input, to change what it says. */
   async edit(commentIdToEdit: string): Promise<void> {
     const found = this.find(commentIdToEdit);

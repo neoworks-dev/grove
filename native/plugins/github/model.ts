@@ -66,6 +66,19 @@ export interface Review {
   submittedAt: string;
 }
 
+/** What a submitted review decides, as GitHub names it. */
+export type ReviewEvent = "APPROVE" | "COMMENT" | "REQUEST_CHANGES";
+
+/** A comment on lines of a pull request's new side, as a submitted review carries it. Lines count from one. */
+export interface ReviewLineComment {
+  /** The local comment this came from, so it can be taken away once GitHub has it. */
+  id: string;
+  path: string;
+  startLine: number;
+  line: number;
+  body: string;
+}
+
 /** How a pull request changed a file. */
 export type FileStatus = "added" | "modified" | "removed" | "renamed";
 

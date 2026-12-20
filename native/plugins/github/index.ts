@@ -1,14 +1,14 @@
 // The GitHub plugin: the `github` service, the `github` pane type in the `main` slot, and the
 // commands that open the lists of issues and pull requests or an item by number. The pane reads
-// GitHub through the person's `gh` login (see `client.ts` and `src/gh.rs`) and writes nothing to it;
-// a pull request's "Check out" and "Review" buttons only change local worktrees, through the
-// checkout and pull review plugins.
+// GitHub through the person's `gh` login (see `client.ts` and `src/gh.rs`) and writes to it once the
+// person has confirmed. A pull request's "Check out" and "Review" buttons only change local
+// worktrees, through the checkout and pull review plugins.
 
 import type { Context } from "@neoworks/extension-system";
 import githubLogo from "@phosphor-icons/core/regular/github-logo.svg";
 import { gpuiDiffHost } from "../diff/diffHost";
 import { GithubClient } from "./client";
-import { openUrlOnHost, runOnHost } from "./host";
+import { openUrlOnHost, payloadsOnHost, runOnHost } from "./host";
 import GithubPane from "./GithubPane.svelte";
 import { GITHUB_PANE_TYPE, GithubService } from "./service";
 
@@ -18,7 +18,7 @@ export const github = {
   apply(ctx: Context) {
     const diffHost = gpuiDiffHost();
     const service = new GithubService(ctx, {
-      client: new GithubClient(runOnHost),
+      client: new GithubClient(runOnHost, payloadsOnHost),
       workspace: ctx.workspace,
       layout: ctx.layout,
       diffs: {

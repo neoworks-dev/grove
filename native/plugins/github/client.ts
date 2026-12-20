@@ -1,6 +1,6 @@
-// Reads GitHub through the `gh` command line, as the person who is logged in to it. Every call is
-// a `gh api` run by the Rust host (`src/gh.rs`), with `--jq` cutting each answer down to the fields
-// the pane shows, so a pull request's patches never travel. The runner is a parameter so the
+// Reads and writes GitHub through the `gh` command line, as the person who is logged in to it. Every
+// call is a `gh api` run by the Rust host (`src/gh.rs`), with `--jq` cutting each answer down to the
+// fields the pane shows, so a pull request's patches never travel. The runner is a parameter so the
 // client runs under `bun test` with a fake.
 
 import {
@@ -23,6 +23,8 @@ import {
   type PullDetail,
   type PullFile,
   type Review,
+  type ReviewEvent,
+  type ReviewLineComment,
   type SearchResult,
 } from "./model";
 
@@ -34,6 +36,26 @@ export interface GhAnswer {
 
 /** One call to the host. A test supplies a fake. */
 export type GhRunner = (request: { args: string[]; cwd?: string }) => Promise<GhAnswer>;
+
+/**
+ * Where a request body that is too structured for `gh api`'s `-f` fields (a review with line
+ * comments) is kept for the length of one call, since `gh` is run with no standard input.
+ */
+export interface GhPayloads {
+  /** Writes the text to a file of its own and resolves to its path. */
+  write(text: string): Promise<string>;
+  /** Deletes a file `write` made. */
+  remove(path: string): Promise<void>;
+}
+
+/** A review as it is submitted: what it decides, what it says, and its comments on lines of the commit. */
+export interface ReviewSubmission {
+  /** The commit the line comments are on. */
+  commitId: string;
+  event: ReviewEvent;
+  body: string;
+  comments: readonly ReviewLineComment[];
+}
 
 /** A run of `gh` that did not succeed, with what the person can do about it. */
 export class GithubError extends Error {
@@ -59,10 +81,33 @@ const ITEM_FIELDS =
   "user: .user.login, assignees: [.assignees[].login], labels: [.labels[] | {name, color}], " +
   "pull: ((.pull_request != null) or (.head != null)), head: {ref: .head.ref, sha: .head.sha}, base: {ref: .base.ref, sha: .base.sha}}";
 
+/** The fields of a comment, as the list of comments and a new comment both print them. */
+const COMMENT_FIELDS = "{id, body, created_at, user: .user.login}";
+
+/** The JSON body GitHub's create-a-review endpoint takes. A comment on one line has no start line. */
+export function reviewPayload(submission: ReviewSubmission): Record<string, unknown> {
+  const comments = submission.comments.map((comment) => {
+    const placed: Record<string, unknown> = { path: comment.path, body: comment.body, line: comment.line, side: "RIGHT" };
+    if (comment.startLine < comment.line) {
+      placed["start_line"] = comment.startLine;
+      placed["start_side"] = "RIGHT";
+    }
+    return placed;
+  });
+  const payload: Record<string, unknown> = { commit_id: submission.commitId, event: submission.event, comments };
+  if (submission.body !== "") {
+    payload["body"] = submission.body;
+  }
+  return payload;
+}
+
 export class GithubClient {
   private authenticated = false;
 
-  constructor(private run: GhRunner) {}
+  constructor(
+    private run: GhRunner,
+    private payloads?: GhPayloads,
+  ) {}
 
   /** Fails with why GitHub cannot be read: `gh` is missing, or no one is logged in to it. Remembers a success. */
   async checkAccess(): Promise<void> {
@@ -122,7 +167,7 @@ export class GithubClient {
 
   /** The comments under an issue or a pull request, oldest first. */
   async fetchComments(repo: string, number: number): Promise<Comment[]> {
-    const text = await this.paged(`repos/${repo}/issues/${number}/comments`, "{id, body, created_at, user: .user.login}");
+    const text = await this.paged(`repos/${repo}/issues/${number}/comments`, COMMENT_FIELDS);
     return parseComments(parseLines(text));
   }
 
@@ -167,6 +212,44 @@ export class GithubClient {
         return "";
       }
       throw error;
+    }
+  }
+
+  /** Posts a comment under an issue or a pull request and returns it as GitHub stored it. */
+  async postComment(repo: string, number: number, body: string): Promise<Comment> {
+    await this.checkAccess();
+    const text = await this.api(
+      `repos/${repo}/issues/${number}/comments`,
+      ["-X", "POST", "-f", `body=${body}`],
+      COMMENT_FIELDS,
+    );
+    return parseComments([parseObject(text)])[0];
+  }
+
+  /** Closes or reopens an issue or a pull request, and returns its page as GitHub has it now. */
+  async setItemState(repo: string, number: number, state: "open" | "closed"): Promise<ItemDetail> {
+    await this.checkAccess();
+    const text = await this.api(`repos/${repo}/issues/${number}`, ["-X", "PATCH", "-f", `state=${state}`], ITEM_FIELDS);
+    return parseDetail(repo, parseObject(text));
+  }
+
+  /** Submits a review of a pull request, with its line comments, and returns it as GitHub stored it. */
+  async submitReview(repo: string, number: number, submission: ReviewSubmission): Promise<Review> {
+    await this.checkAccess();
+    const payloads = this.payloads;
+    if (payloads === undefined) {
+      throw new GithubError("failed", "This window cannot send a review.");
+    }
+    const path = await payloads.write(JSON.stringify(reviewPayload(submission)));
+    try {
+      const text = await this.api(
+        `repos/${repo}/pulls/${number}/reviews`,
+        ["-X", "POST", "--input", path],
+        "{id, body, state, submitted_at, user: .user.login}",
+      );
+      return parseReviews([parseObject(text)])[0];
+    } finally {
+      await payloads.remove(path).catch(() => {});
     }
   }
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Context as RootContext, type Context } from "@neoworks/extension-system";
 import type { Worktree } from "../../src/shared/types";
 import { GithubClient, type GhAnswer, type GhRunner } from "../plugins/github/client";
-import { GITHUB_PANE_TYPE, GithubService, type GithubDiffs } from "../plugins/github/service";
+import { GITHUB_PANE_TYPE, GithubService, type GithubDiffs, type ReviewDraftComment, type ReviewDrafts } from "../plugins/github/service";
 import { LayoutService } from "../plugins/layout/service";
 import { settle } from "./support/fakeSidecar";
 
@@ -106,13 +106,15 @@ interface Setup {
   countedUpTo: string[];
   /** The pull requests that were asked to show what is new since the last review. */
   reviewedSince: number[];
+  /** The request bodies the client kept in files for `gh`, as objects, in order. */
+  payloads: Record<string, unknown>[];
 }
 
 /** The service over a fake `gh`, a real layout, and fakes for the diffs and the browser. */
 async function setUp(): Promise<Setup> {
   const root = new RootContext();
   const gh = fakeGh();
-  const setup = { gh, shown: [], opened: [], head: new Map<string, string>(), urls: [], checkedOut: [], reviewed: [], refusal: null, reviewing: null, sinceReview: null, countedUpTo: [], reviewedSince: [] } as unknown as Setup;
+  const setup = { gh, shown: [], opened: [], head: new Map<string, string>(), urls: [], checkedOut: [], reviewed: [], refusal: null, reviewing: null, sinceReview: null, countedUpTo: [], reviewedSince: [], payloads: [] } as unknown as Setup;
   const diffs: GithubDiffs = {
     async showInEditor(path, base) {
       setup.shown.push({ path, base });
@@ -135,7 +137,13 @@ async function setUp(): Promise<Setup> {
     apply(ctx: Context) {
       setup.layout = new LayoutService(ctx, "editor", null);
       setup.github = new GithubService(ctx, {
-        client: new GithubClient(gh.run),
+        client: new GithubClient(gh.run, {
+          async write(text) {
+            setup.payloads.push(JSON.parse(text));
+            return `/tmp/payload-${setup.payloads.length}.json`;
+          },
+          async remove() {},
+        }),
         workspace: { selectedWorktree: () => WORKTREE, repo: () => null, onSelectionChange: () => () => {} },
         layout: setup.layout,
         diffs,
@@ -503,6 +511,137 @@ describe("a pull request's files", () => {
   });
 });
 
+describe("writes", () => {
+  /** The calls the fake `gh` got that change something. */
+  function writes(setup: Setup): string[][] {
+    return setup.gh.calls.filter((args) => args.includes("POST") || args.includes("PATCH") || args.includes("PUT"));
+  }
+
+  /** An issue page read into a pane, with a search that lists it. */
+  async function issuePane(setup: Setup, extra: Record<string, unknown> = {}): Promise<string> {
+    setup.gh.answers.set("search/issues", searchAnswer(5, "Item 5"));
+    setup.gh.answers.set("issues/5/comments", printed('{"id":1,"body":"Me too","created_at":"t","user":"bob"}\n'));
+    setup.gh.answers.set("repos/neoworks-dev/grove/issues/5 --jq", pageAnswer(5, { comments: 1, ...extra }));
+    const leafId = (await setup.github.openList("issue"))!;
+    await setup.github.showItem(leafId, setup.github.view(leafId).list.items[0]);
+    return leafId;
+  }
+
+  test("asking to comment sends nothing until it is confirmed", async () => {
+    const setup = await setUp();
+    const leafId = await issuePane(setup);
+    setup.github.setDraft(leafId, "Looks right to me");
+    setup.github.askToComment(leafId);
+    expect(setup.github.view(leafId).item.write.pending).toEqual({ kind: "comment", body: "Looks right to me" });
+    expect(writes(setup)).toEqual([]);
+  });
+
+  test("an empty draft cannot be asked for", async () => {
+    const setup = await setUp();
+    const leafId = await issuePane(setup);
+    setup.github.setDraft(leafId, "  \n ");
+    setup.github.askToComment(leafId);
+    expect(setup.github.view(leafId).item.write.pending).toBeNull();
+  });
+
+  test("a confirmed comment is posted and appended, and the rest of the page is not read again", async () => {
+    const setup = await setUp();
+    const leafId = await issuePane(setup);
+    setup.gh.answers.set(
+      "issues/5/comments -X POST",
+      printed('{"id":2,"body":"Looks right to me","created_at":"2026-10-25T10:00:00Z","user":"moritz"}'),
+    );
+    const readsBefore = setup.gh.calls.length;
+    setup.github.setDraft(leafId, "Looks right to me");
+    setup.github.askToComment(leafId);
+    await setup.github.confirmWrite(leafId);
+    const view = setup.github.view(leafId);
+    expect(view.item.comments.map((comment) => comment.body)).toEqual(["Me too", "Looks right to me"]);
+    expect(view.item.detail?.comments).toBe(2);
+    expect(view.list.items[0].comments).toBe(1);
+    expect(view.item.draft).toBe("");
+    expect(view.item.write).toEqual({ pending: null, running: false, message: "" });
+    // Exactly the one write: no search, no page, no comment list.
+    expect(setup.gh.calls.slice(readsBefore)).toHaveLength(1);
+    expect(writes(setup)).toHaveLength(1);
+  });
+
+  test("cancelling drops the write and keeps the draft", async () => {
+    const setup = await setUp();
+    const leafId = await issuePane(setup);
+    setup.github.setDraft(leafId, "Never mind");
+    setup.github.askToComment(leafId);
+    setup.github.cancelWrite(leafId);
+    expect(setup.github.view(leafId).item.write.pending).toBeNull();
+    expect(setup.github.view(leafId).item.draft).toBe("Never mind");
+    await setup.github.confirmWrite(leafId);
+    expect(writes(setup)).toEqual([]);
+  });
+
+  test("a comment GitHub refuses stays in the box, with the reason shown", async () => {
+    const setup = await setUp();
+    const leafId = await issuePane(setup);
+    setup.gh.answers.set("issues/5/comments -X POST", { stdout: "", error: { kind: "failed", message: "gh: Forbidden (HTTP 403)", code: 1 } });
+    setup.github.setDraft(leafId, "Hello");
+    setup.github.askToComment(leafId);
+    await setup.github.confirmWrite(leafId);
+    const item = setup.github.view(leafId).item;
+    expect(item.comments).toHaveLength(1);
+    expect(item.draft).toBe("Hello");
+    expect(item.write.pending).toBeNull();
+    expect(item.write.message).toContain("403");
+  });
+
+  test("closing is confirmed, then the page and the list's row say closed", async () => {
+    const setup = await setUp();
+    const leafId = await issuePane(setup);
+    setup.gh.answers.set("repos/neoworks-dev/grove/issues/5 -X PATCH", pageAnswer(5, { state: "closed", comments: 1, updated_at: "2026-10-25T11:00:00Z" }));
+    setup.github.askToSetState(leafId, "closed");
+    expect(writes(setup)).toEqual([]);
+    await setup.github.confirmWrite(leafId);
+    const view = setup.github.view(leafId);
+    expect(view.item.detail?.state).toBe("closed");
+    expect(view.item.detail?.updatedAt).toBe("2026-10-25T11:00:00Z");
+    expect(view.list.items[0].state).toBe("closed");
+    expect(view.item.comments).toHaveLength(1);
+    expect(writes(setup)[0]).toContain("state=closed");
+  });
+
+  test("reopening sends state open", async () => {
+    const setup = await setUp();
+    const leafId = await issuePane(setup, { state: "closed" });
+    setup.gh.answers.set("repos/neoworks-dev/grove/issues/5 -X PATCH", pageAnswer(5, { state: "open", comments: 1 }));
+    setup.github.askToSetState(leafId, "open");
+    await setup.github.confirmWrite(leafId);
+    expect(setup.github.view(leafId).item.detail?.state).toBe("open");
+    expect(writes(setup)[0]).toContain("state=open");
+  });
+
+  test("an answer that arrives after the pane moved to another item changes nothing", async () => {
+    const setup = await setUp();
+    const leafId = await issuePane(setup);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    setup.gh.answers.set("issues/5/comments -X POST", async () => {
+      await held;
+      return printed('{"id":2,"body":"late","created_at":"t","user":"moritz"}');
+    });
+    setup.github.setDraft(leafId, "late");
+    setup.github.askToComment(leafId);
+    const sending = setup.github.confirmWrite(leafId);
+    await settle();
+    setup.gh.answers.set("issues/6/comments", printed(""));
+    setup.gh.answers.set("repos/neoworks-dev/grove/issues/6 --jq", pageAnswer(6));
+    await setup.github.showReference(leafId, { repo: null, number: 6, kind: "issue" });
+    release();
+    await sending;
+    expect(setup.github.view(leafId).item.detail?.number).toBe(6);
+    expect(setup.github.view(leafId).item.comments).toEqual([]);
+  });
+});
+
 describe("checking a pull request out", () => {
   /** A pull request page of the open folder's repository read into a pane, and the pane. */
   async function pullPane(setup: Setup, repo: string | null = null): Promise<string> {
@@ -660,5 +799,218 @@ describe("checking a pull request out", () => {
     expect(setup.github.view(leafId).checkout.status).toBe("error");
     await setup.github.reload(leafId);
     expect(setup.github.view(leafId).checkout).toMatchObject({ status: "idle", message: "" });
+  });
+});
+
+describe("reviews", () => {
+  /** The text of src/a.ts at the pull request's head: the lines the local comments quote. */
+  const HEAD_TEXT = "one\ntwo\nthree\nfour\n";
+
+  /** A local comment on rows of src/a.ts, counted from zero. */
+  function local(id: string, startRow: number, endRow: number, text: string, extra: Partial<ReviewDraftComment> = {}): ReviewDraftComment {
+    const lines = HEAD_TEXT.split("\n");
+    return { id, path: "src/a.ts", startRow, endRow, quoted: lines.slice(startRow, endRow + 1), text, outdated: false, ...extra };
+  }
+
+  /** The source of local comments, which remembers what was taken from it. */
+  function drafts(comments: ReviewDraftComment[]): ReviewDrafts & { discarded: string[]; comments: ReviewDraftComment[] } {
+    const source = {
+      comments,
+      discarded: [] as string[],
+      commentsIn: (worktreePath: string) => {
+        if (worktreePath !== FOLDER) {
+          return [];
+        }
+        return source.comments;
+      },
+      async discard(_worktreePath: string, ids: readonly string[]) {
+        source.discarded.push(...ids);
+        source.comments = source.comments.filter((comment) => !ids.includes(comment.id));
+      },
+    };
+    return source;
+  }
+
+  /** An open pull request of the folder's repository read into a pane, with the file the comments are on at its head. */
+  async function pullPane(setup: Setup, state = "open"): Promise<string> {
+    const pull = { pull: true, state, head: { ref: "f", sha: "headsha" }, base: { ref: "main", sha: "basesha" } };
+    setup.gh.answers.set("issues/9/comments", printed(""));
+    setup.gh.answers.set("pulls/9/files", printed(""));
+    setup.gh.answers.set("pulls/9/reviews", printed(""));
+    setup.gh.answers.set("commits/headsha/check-runs", printed(""));
+    setup.gh.answers.set("commits/headsha/status", printed(""));
+    setup.gh.answers.set("contents/src/a.ts?ref=headsha", printed(HEAD_TEXT));
+    setup.gh.answers.set(`repos/${REPO}/pulls/9 --jq`, pageAnswer(9, pull));
+    return (await setup.github.openItem({ repo: null, number: 9, kind: "pull" }))!;
+  }
+
+  /** The review GitHub answers a submission with. */
+  function reviewAnswer(state: string, body: string): GhAnswer {
+    return printed(JSON.stringify({ id: 77, body, state, submitted_at: "2026-10-25T10:00:00Z", user: "moritz" }));
+  }
+
+  /** The calls to `gh` that wrote to GitHub. */
+  function writes(setup: Setup): string[][] {
+    return setup.gh.calls.filter((args) => args.includes("POST"));
+  }
+
+  test("a pull request that is open offers a review, an issue and a closed pull request do not", async () => {
+    const setup = await setUp();
+    setup.github.useReviewDrafts(drafts([]));
+    const leafId = await pullPane(setup);
+    expect(setup.github.view(leafId).review.available).toBe(true);
+    const closed = await pullPane(setup, "closed");
+    expect(setup.github.view(closed).review.available).toBe(false);
+    setup.gh.answers.set("issues/4/comments", printed(""));
+    setup.gh.answers.set(`repos/${REPO}/issues/4 --jq`, pageAnswer(4));
+    await setup.github.openItem({ repo: null, number: 4, kind: "issue" });
+    expect(setup.github.view(closed).review.available).toBe(false);
+  });
+
+  test("without a source of local comments there is no review to submit", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup);
+    expect(setup.github.view(leafId).review.available).toBe(false);
+  });
+
+  test("the page shows the local comments the review would carry", async () => {
+    const setup = await setUp();
+    setup.github.useReviewDrafts(drafts([local("c1", 1, 1, "Why two?")]));
+    const leafId = await pullPane(setup);
+    expect(setup.github.view(leafId).review.comments.map((comment) => comment.text)).toEqual(["Why two?"]);
+  });
+
+  test("asking to review sends nothing, and keeps only the comments whose lines the head has", async () => {
+    const setup = await setUp();
+    const source = drafts([
+      local("c1", 1, 1, "Why two?"),
+      local("c2", 1, 2, "These two"),
+      local("c3", 0, 0, "Moved away", { quoted: ["zero"] }),
+      local("c4", 3, 3, "Gone", { outdated: true }),
+    ]);
+    setup.github.useReviewDrafts(source);
+    const leafId = await pullPane(setup);
+    setup.github.setReviewBody(leafId, " Looks fine overall ");
+    await setup.github.askToReview(leafId, "COMMENT");
+    const pending = setup.github.view(leafId).item.write.pending;
+    expect(pending).toEqual({
+      kind: "review",
+      event: "COMMENT",
+      body: "Looks fine overall",
+      commitId: "headsha",
+      worktreePath: FOLDER,
+      comments: [
+        { id: "c1", path: "src/a.ts", startLine: 2, line: 2, body: "Why two?" },
+        { id: "c2", path: "src/a.ts", startLine: 2, line: 3, body: "These two" },
+      ],
+      leftOut: 2,
+    });
+    expect(writes(setup)).toEqual([]);
+  });
+
+  test("confirming submits the review with its comments in one call, then the page has the review and the local comments are gone", async () => {
+    const setup = await setUp();
+    const source = drafts([local("c1", 1, 1, "Why two?"), local("c2", 1, 2, "These two")]);
+    setup.github.useReviewDrafts(source);
+    const leafId = await pullPane(setup);
+    setup.gh.answers.set("pulls/9/reviews -X POST", reviewAnswer("CHANGES_REQUESTED", "Please look"));
+    setup.github.setReviewBody(leafId, "Please look");
+    await setup.github.askToReview(leafId, "REQUEST_CHANGES");
+    await setup.github.confirmWrite(leafId);
+    expect(writes(setup)).toHaveLength(1);
+    expect(setup.payloads).toEqual([
+      {
+        commit_id: "headsha",
+        event: "REQUEST_CHANGES",
+        body: "Please look",
+        comments: [
+          { path: "src/a.ts", body: "Why two?", line: 2, side: "RIGHT" },
+          { path: "src/a.ts", body: "These two", line: 3, side: "RIGHT", start_line: 2, start_side: "RIGHT" },
+        ],
+      },
+    ]);
+    const item = setup.github.view(leafId).item;
+    expect(item.reviews.map((review) => [review.author, review.state, review.body])).toEqual([["moritz", "changes requested", "Please look"]]);
+    expect(item.reviewBody).toBe("");
+    expect(item.write).toEqual({ pending: null, running: false, message: "" });
+    expect(source.discarded).toEqual(["c1", "c2"]);
+  });
+
+  test("approving needs nothing written and sends no comments that were left out", async () => {
+    const setup = await setUp();
+    const source = drafts([local("c1", 0, 0, "Moved", { quoted: ["zero"] })]);
+    setup.github.useReviewDrafts(source);
+    const leafId = await pullPane(setup);
+    setup.gh.answers.set("pulls/9/reviews -X POST", reviewAnswer("APPROVED", ""));
+    await setup.github.askToReview(leafId, "APPROVE");
+    await setup.github.confirmWrite(leafId);
+    expect(setup.payloads).toEqual([{ commit_id: "headsha", event: "APPROVE", comments: [] }]);
+    expect(source.discarded).toEqual([]);
+    expect(source.comments).toHaveLength(1);
+  });
+
+  test("a comment or a request for changes with nothing to say is refused with the reason", async () => {
+    const setup = await setUp();
+    setup.github.useReviewDrafts(drafts([]));
+    const leafId = await pullPane(setup);
+    await setup.github.askToReview(leafId, "REQUEST_CHANGES");
+    const write = setup.github.view(leafId).item.write;
+    expect(write.pending).toBeNull();
+    expect(write.message).toContain("Write what you think");
+  });
+
+  test("when every local comment is out of place the refusal says so", async () => {
+    const setup = await setUp();
+    setup.github.useReviewDrafts(drafts([local("c1", 0, 0, "Moved", { quoted: ["zero"] })]));
+    const leafId = await pullPane(setup);
+    await setup.github.askToReview(leafId, "COMMENT");
+    expect(setup.github.view(leafId).item.write.message).toContain("not on lines the pull request's head has");
+  });
+
+  test("comments written in another repository's folder do not go with a review of this one", async () => {
+    const setup = await setUp();
+    setup.github.useReviewDrafts(drafts([local("c1", 1, 1, "Why two?")]));
+    setup.gh.answers.set("issues/9/comments", printed(""));
+    setup.gh.answers.set("pulls/9/files", printed(""));
+    setup.gh.answers.set("pulls/9/reviews", printed(""));
+    setup.gh.answers.set("commits/headsha/check-runs", printed(""));
+    setup.gh.answers.set("commits/headsha/status", printed(""));
+    setup.gh.answers.set("repos/other/thing/pulls/9 --jq", pageAnswer(9, { pull: true, head: { ref: "f", sha: "headsha" }, base: { ref: "main", sha: "basesha" } }));
+    const leafId = (await setup.github.openItem({ repo: "other/thing", number: 9, kind: "pull" }))!;
+    expect(setup.github.view(leafId).review.comments).toEqual([]);
+    setup.github.setReviewBody(leafId, "Fine");
+    await setup.github.askToReview(leafId, "COMMENT");
+    expect(setup.github.view(leafId).item.write.pending).toMatchObject({ kind: "review", comments: [], leftOut: 0 });
+  });
+
+  test("a review GitHub refuses leaves the local comments and shows the reason", async () => {
+    const setup = await setUp();
+    const source = drafts([local("c1", 1, 1, "Why two?")]);
+    setup.github.useReviewDrafts(source);
+    const leafId = await pullPane(setup);
+    setup.gh.answers.set("pulls/9/reviews -X POST", {
+      stdout: "",
+      error: { kind: "failed", message: "gh: Can not approve your own pull request (HTTP 422)", code: 1 },
+    });
+    setup.github.setReviewBody(leafId, "Mine");
+    await setup.github.askToReview(leafId, "APPROVE");
+    await setup.github.confirmWrite(leafId);
+    const item = setup.github.view(leafId).item;
+    expect(item.write.message).toContain("own pull request");
+    expect(item.reviews).toEqual([]);
+    expect(item.reviewBody).toBe("Mine");
+    expect(source.discarded).toEqual([]);
+  });
+
+  test("cancelling the confirmation drops the review and keeps what was written", async () => {
+    const setup = await setUp();
+    setup.github.useReviewDrafts(drafts([local("c1", 1, 1, "Why two?")]));
+    const leafId = await pullPane(setup);
+    setup.github.setReviewBody(leafId, "Hmm");
+    await setup.github.askToReview(leafId, "COMMENT");
+    setup.github.cancelWrite(leafId);
+    await setup.github.confirmWrite(leafId);
+    expect(writes(setup)).toEqual([]);
+    expect(setup.github.view(leafId).item.reviewBody).toBe("Hmm");
   });
 });

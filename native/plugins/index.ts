@@ -26,6 +26,7 @@ import { coreMenu, menus } from "./menus";
 import { panel } from "./panel";
 import { promptBlame } from "./prompt-blame";
 import { reviewComments } from "./review-comments";
+import { reviewThreads } from "./review-threads";
 import { picker } from "./picker";
 import { placeholderPanel } from "./placeholders";
 import { palette } from "./palette";
@@ -69,6 +70,7 @@ export const corePlugins: PluginCatalog = {
   diff,
   "git-gutter": gitGutter,
   "review-comments": reviewComments,
+  "review-threads": reviewThreads,
   "prompt-blame": promptBlame,
   lsp,
   "git-changes": gitChanges,

@@ -292,6 +292,72 @@ export function parseReviews(entries: Json[]): Review[] {
   }));
 }
 
+/** One comment of a review thread. */
+export interface ThreadComment {
+  id: number;
+  author: string;
+  body: string;
+  createdAt: string;
+}
+
+/** A conversation on lines of a pull request's diff, which can be resolved. */
+export interface ReviewThread {
+  /** GitHub's node id, which replying to and resolving it name. */
+  id: string;
+  /** The file, from the repository's root. */
+  path: string;
+  /** The last line it is on in the pull request's head, counted from one; null when that commit no longer has it (outdated). */
+  line: number | null;
+  /** The last line it was on when it was written. */
+  originalLine: number;
+  /** Which side of the diff its lines are on: the removed lines (left) or the new ones (right). */
+  side: "LEFT" | "RIGHT";
+  resolved: boolean;
+  outdated: boolean;
+  comments: ThreadComment[];
+}
+
+/** The line in a field, or null when it is missing. */
+function lineOrNull(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+  return null;
+}
+
+/** Review threads from the objects printed for them, in the order GitHub lists them. */
+export function parseThreads(entries: Json[]): ReviewThread[] {
+  return entries.map((entry) => {
+    let side: "LEFT" | "RIGHT" = "RIGHT";
+    if (entry["side"] === "LEFT") {
+      side = "LEFT";
+    }
+    return {
+      id: textOf(entry["id"]),
+      path: textOf(entry["path"]),
+      line: lineOrNull(entry["line"]),
+      originalLine: numberOf(entry["originalLine"]),
+      side,
+      resolved: entry["resolved"] === true,
+      outdated: entry["outdated"] === true,
+      comments: parseThreadComments(listOf(entry["comments"])),
+    };
+  });
+}
+
+/** The comments of a thread, oldest first. */
+export function parseThreadComments(entries: unknown[]): ThreadComment[] {
+  return entries.map((entry) => {
+    const comment = objectOf(entry);
+    return {
+      id: numberOf(comment["id"]),
+      author: textOf(comment["author"]),
+      body: textOf(comment["body"]),
+      createdAt: textOf(comment["createdAt"]),
+    };
+  });
+}
+
 /** How a finished or running check run stands. */
 function checkRunState(status: string, conclusion: string): CheckState {
   if (status !== "completed") {

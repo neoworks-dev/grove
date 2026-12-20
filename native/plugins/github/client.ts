@@ -15,6 +15,8 @@ import {
   parsePull,
   parseReviews,
   parseSearch,
+  parseThreadComments,
+  parseThreads,
   type Check,
   type Comment,
   type FailureKind,
@@ -25,7 +27,9 @@ import {
   type Review,
   type ReviewEvent,
   type ReviewLineComment,
+  type ReviewThread,
   type SearchResult,
+  type ThreadComment,
 } from "./model";
 
 /** What the host answers for one run of `gh`. */
@@ -83,6 +87,22 @@ const ITEM_FIELDS =
 
 /** The fields of a comment, as the list of comments and a new comment both print them. */
 const COMMENT_FIELDS = "{id, body, created_at, user: .user.login}";
+
+/** The pull request a checked out branch belongs to. */
+export interface BranchPull {
+  /** `owner/name`. */
+  repo: string;
+  number: number;
+}
+
+/** The fields of a review thread that are read, as GraphQL names them. */
+const THREAD_FIELDS =
+  "id isResolved isOutdated path line originalLine diffSide comments(first: 100) { nodes { databaseId body createdAt author { login } } }";
+
+/** Cuts a review thread's answer down to what `parseThreads` reads. */
+const THREAD_PROGRAM =
+  "{id, resolved: .isResolved, outdated: .isOutdated, path, line, originalLine, side: .diffSide, " +
+  "comments: [.comments.nodes[] | {id: .databaseId, body, createdAt, author: .author.login}]}";
 
 /** The JSON body GitHub's create-a-review endpoint takes. A comment on one line has no start line. */
 export function reviewPayload(submission: ReviewSubmission): Record<string, unknown> {
@@ -251,6 +271,67 @@ export class GithubClient {
     } finally {
       await payloads.remove(path).catch(() => {});
     }
+  }
+
+  /** The pull request the branch checked out in a directory belongs to, or null when it has none. */
+  async findPullOfBranch(directory: string): Promise<BranchPull | null> {
+    await this.checkAccess();
+    let text: string;
+    try {
+      text = await this.call(["pr", "view", "--json", "number,url", "--jq", "{number, url}"], directory);
+    } catch (error) {
+      if (error instanceof GithubError && /no pull requests? found/i.test(error.message)) {
+        return null;
+      }
+      throw error;
+    }
+    const answer = parseObject(text);
+    const found = /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(String(answer["url"]));
+    if (found === null || typeof answer["number"] !== "number") {
+      return null;
+    }
+    return { repo: found[1], number: answer["number"] };
+  }
+
+  /** The review threads of a pull request, in the order GitHub lists them. */
+  async fetchThreads(repo: string, number: number): Promise<ReviewThread[]> {
+    await this.checkAccess();
+    const [owner, name] = repo.split("/");
+    const query =
+      "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) " +
+      `{ pullRequest(number: $number) { reviewThreads(first: 100) { nodes { ${THREAD_FIELDS} } } } } }`;
+    const text = await this.api(
+      "graphql",
+      ["-f", `query=${query}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`],
+      `.data.repository.pullRequest.reviewThreads.nodes[] | ${THREAD_PROGRAM}`,
+    );
+    return parseThreads(parseLines(text));
+  }
+
+  /** Adds a reply to a review thread and returns it as GitHub stored it. */
+  async replyToThread(threadId: string, body: string): Promise<ThreadComment> {
+    await this.checkAccess();
+    const query =
+      "mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: " +
+      "{pullRequestReviewThreadId: $thread, body: $body}) { comment { databaseId body createdAt author { login } } } }";
+    const text = await this.api(
+      "graphql",
+      ["-f", `query=${query}`, "-f", `thread=${threadId}`, "-f", `body=${body}`],
+      ".data.addPullRequestReviewThreadReply.comment | {id: .databaseId, body, createdAt, author: .author.login}",
+    );
+    return parseThreadComments([parseObject(text)])[0];
+  }
+
+  /** Marks a review thread resolved or open again, and returns whether GitHub now has it resolved. */
+  async setThreadResolved(threadId: string, resolved: boolean): Promise<boolean> {
+    await this.checkAccess();
+    let mutation = "unresolveReviewThread";
+    if (resolved) {
+      mutation = "resolveReviewThread";
+    }
+    const query = `mutation($thread: ID!) { ${mutation}(input: {threadId: $thread}) { thread { isResolved } } }`;
+    const text = await this.api("graphql", ["-f", `query=${query}`, "-f", `thread=${threadId}`], `.data.${mutation}.thread | {resolved: .isResolved}`);
+    return parseObject(text)["resolved"] === true;
   }
 
   /** A `gh api` call whose answer is cut down by a `--jq` program. Parameters go in the path, since `-f` would make it a POST. */

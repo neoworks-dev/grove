@@ -1,6 +1,6 @@
 ## Git
 
-Commit the worktree first if it's dirty, then write your changes. Short, to-the-point commit title; a body explaining the change when the title doesn't carry it; ask if you're unsure what to write. On a feature branch, only commit what that branch is for.
+Commit the worktree first if it's dirty, then write your changes. Short, to-the-point commit title; a body explaining the change when the title doesn't carry it; ask if you're unsure what to write. One commit is one thing.
 
 No trailers, ever: no `Co-Authored-By` on a commit, no "Generated with Claude Code" on a PR.
 
@@ -24,15 +24,13 @@ Write issues and their comments the way you'd explain it to a colleague, in comp
 
 One agent at a time, with me giving feedback as it goes. Keep each step small enough for me to read in one sitting, and stop to show me rather than piling up work I then have to catch up on.
 
-`main` is what I've reviewed and what I run Grove from. It stays checked out in the repo root: never switch branches there.
+All work happens on `main`, in the repo root, which is what I run Grove from. No feature branches: commit there, and push once it's verified. Never switch branches in the root. Anything found along the way that isn't what we're doing gets written down as an issue instead of done.
 
-Straight to `main` in the root, no branch: typos, one-liners, and anything that only touches how we work rather than the app — this file, `.claude/skills/`, editor config.
+The one exception is subagents working in parallel, which would trip over each other in one checkout. Each gets a worktree under `.worktrees/<name>` (`git worktree add .worktrees/<name> -b <name> main`), and its work is merged into `main` (`git merge --no-ff <name>`) as soon as it is verified, then the worktree and branch are removed.
 
-Everything else happens on a branch off `main`, in a worktree under `.worktrees/<branch>` (`git worktree add .worktrees/<branch> -b <branch> main`). Name it `<issue-number>-<slug>` when there is an issue (`12-tab-strip-overflow`), `<slug>` when there isn't. One branch is one thing; anything found along the way gets written down as an issue and stays off the branch, unless the branch can't finish without it.
+Before starting on anything, check whether it is already half-built: `git log` on `main`, and `git worktree list` for a subagent's leftover worktree. Sessions end mid-feature; starting again writes it a second time and loses whatever the first attempt learned.
 
-Before starting on anything, check whether it is already half-built: `git branch` and `git worktree list` for the feature, and read what is on the branch. Sessions end mid-feature, and a branch is where that work is — starting again writes it a second time and loses whatever the first attempt learned. If a branch for it exists, continue on it.
-
-No pull requests unless I ask for one. Review happens here, on the diff, before the merge.
+No pull requests unless I ask for one.
 
 ## Issues
 
@@ -79,9 +77,9 @@ A test under `tests/` that fails without the change and passes with it comes on 
 
 This holds for every agent, and most for subagents on smaller models, where it breaks most easily. An agent that hasn't run the harness hasn't finished, whatever its tests say, so give every subagent this rule in its prompt.
 
-`bun test` passes on the branch either way.
+`bun test` passes either way.
 
-Then hand it over and stop: what changed in a sentence or two, the evidence, and the branch. When it has an issue, the evidence also goes on the issue (`bun run qa evidence --issue <n> --body … --screenshot …`) — that comment is what I read, so it's written for someone who wasn't in the session.
+Then hand it over and stop: what changed in a sentence or two, and the evidence. When it has an issue, the evidence also goes on the issue (`bun run qa evidence --issue <n> --body … --screenshot …`) — that comment is what I read, so it's written for someone who wasn't in the session.
 
 ## Merging
 

@@ -3,8 +3,12 @@
 // the merge base rather than the tip of the base branch, which would fold in everything that
 // landed there after the branch was made.
 
+import { execFile } from 'child_process'
+import { promisify } from 'util'
 import type { ReviewBase, ReviewFile } from '../shared/types'
 import { gitFor, parseNameStatusZ } from './git'
+
+const execFileAsync = promisify(execFile)
 
 /** The remotes a base branch is looked for on, `origin` first. */
 async function remoteNames(worktreePath: string): Promise<string[]> {
@@ -67,12 +71,63 @@ export async function filesSince(worktreePath: string, commit: string): Promise<
   const tracked = await git.raw(['diff', '-M', '--name-status', '-z', commit, '--'])
   const untracked = await git.raw(['ls-files', '--others', '--exclude-standard', '-z'])
   const files: ReviewFile[] = parseNameStatusZ(tracked, false).map((file) => {
-    const entry: ReviewFile = { path: file.path, changeType: file.changeType }
+    const entry: ReviewFile = { path: file.path, changeType: file.changeType, blob: '' }
     if (file.oldPath !== undefined) entry.oldPath = file.oldPath
     return entry
   })
   for (const path of untracked.split('\0')) {
-    if (path.length > 0) files.push({ path, changeType: 'untracked' })
+    if (path.length > 0) files.push({ path, changeType: 'untracked', blob: '' })
   }
+  await nameContents(worktreePath, files)
   return files
+}
+
+/** What a file's blob says when the file is gone from the working tree. */
+export const DELETED_BLOB = 'deleted'
+
+/** What a file's blob says when git could not read it, such as a folder where a submodule is. */
+export const UNREADABLE_BLOB = 'unreadable'
+
+/** How many paths one `git hash-object` is asked about, which keeps its command line short. */
+const HASH_CHUNK = 100
+
+/** Gives each file the blob that names its content in the working tree. */
+async function nameContents(worktreePath: string, files: ReviewFile[]): Promise<void> {
+  const present = files.filter((file) => file.changeType !== 'deleted')
+  for (const file of files) {
+    if (file.changeType === 'deleted') file.blob = DELETED_BLOB
+  }
+  for (let start = 0; start < present.length; start += HASH_CHUNK) {
+    const chunk = present.slice(start, start + HASH_CHUNK)
+    const hashes = await hashFiles(worktreePath, chunk.map((file) => file.path))
+    chunk.forEach((file, index) => {
+      file.blob = hashes[index]
+    })
+  }
+}
+
+/** Git's hash of each file's content, in order; a file git cannot read gets `unreadable`. */
+async function hashFiles(worktreePath: string, paths: string[]): Promise<string[]> {
+  try {
+    const output = await runGit(worktreePath, ['hash-object', '--', ...paths])
+    const hashes = output.split('\n').filter((line) => line.length > 0)
+    if (hashes.length === paths.length) return hashes
+  } catch {
+    // One of the files cannot be read; they are tried one by one below.
+  }
+  const hashes: string[] = []
+  for (const path of paths) {
+    try {
+      hashes.push((await runGit(worktreePath, ['hash-object', '--', path])).trim())
+    } catch {
+      hashes.push(UNREADABLE_BLOB)
+    }
+  }
+  return hashes
+}
+
+/** Runs git in a directory and answers what it printed; rejects when it fails. */
+async function runGit(directory: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', ['-C', directory, ...args], { maxBuffer: 16 * 1024 * 1024 })
+  return stdout
 }

@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { filesSince, mergeBaseOf } from "../../src/main/pullReview";
+import { DELETED_BLOB, filesSince, mergeBaseOf } from "../../src/main/pullReview";
 
 const roots: string[] = [];
 
@@ -94,10 +94,28 @@ describe("the files that differ from a commit", () => {
   test("are what the branch changed, and not what the base got after it", async () => {
     const { clone, forkPoint } = repositoryWithFeature();
     const files = await filesSince(clone, forkPoint);
-    expect(files).toEqual([
-      { path: "docs/new.md", changeType: "added" },
-      { path: "src/a.ts", changeType: "modified" },
-    ]);
+    expect(files.map((file) => `${file.changeType} ${file.path}`)).toEqual(["added docs/new.md", "modified src/a.ts"]);
+  });
+
+  test("each name their content, so a mark made on one content can tell when the file became another", async () => {
+    const { clone, forkPoint } = repositoryWithFeature();
+    const before = await filesSince(clone, forkPoint);
+    expect(before.find((file) => file.path === "src/a.ts")?.blob).toBe(git(clone, "hash-object", "src/a.ts"));
+    const unchanged = await filesSince(clone, forkPoint);
+    expect(unchanged).toEqual(before);
+    writeFileSync(join(clone, "src/a.ts"), "one\ntwo\nthree\n");
+    const after = await filesSince(clone, forkPoint);
+    expect(after.find((file) => file.path === "src/a.ts")?.blob).not.toBe(before.find((file) => file.path === "src/a.ts")?.blob);
+    expect(after.find((file) => file.path === "docs/new.md")?.blob).toBe(before.find((file) => file.path === "docs/new.md")?.blob);
+  });
+
+  test("a file that is gone says so instead of a hash, and a file git cannot read does not stop the others", async () => {
+    const { clone, forkPoint } = repositoryWithFeature();
+    git(clone, "rm", "-q", "keep.txt");
+    mkdirSync(join(clone, "vendor/lib"), { recursive: true });
+    const files = await filesSince(clone, forkPoint);
+    expect(files.find((file) => file.path === "keep.txt")).toMatchObject({ changeType: "deleted", blob: DELETED_BLOB });
+    expect(files.find((file) => file.path === "docs/new.md")?.blob).toBe(git(clone, "hash-object", "docs/new.md"));
   });
 
   test("include edits in the working tree and files git does not know yet", async () => {
@@ -118,6 +136,6 @@ describe("the files that differ from a commit", () => {
     git(clone, "mv", "src/a.ts", "src/b.ts");
     git(clone, "commit", "-q", "-m", "Rename");
     const files = await filesSince(clone, forkPoint);
-    expect(files.find((file) => file.path === "src/b.ts")).toEqual({ path: "src/b.ts", oldPath: "src/a.ts", changeType: "renamed" });
+    expect(files.find((file) => file.path === "src/b.ts")).toMatchObject({ path: "src/b.ts", oldPath: "src/a.ts", changeType: "renamed" });
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Context as RootContext, type Context } from "@neoworks/extension-system";
-import { DIFF_PANE_TYPE, DiffService } from "../plugins/diff/service";
+import { DiffService } from "../plugins/diff/service";
 import { EditorService } from "../plugins/editor/service";
 import { LayoutService } from "../plugins/layout/service";
 import { FakeDiffHost, FakeDocuments } from "./support/fakeDiffHost";
@@ -51,42 +51,84 @@ function afterReapplyDelay(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 250));
 }
 
-describe("a diff drawn over the file in an editor pane", () => {
-  test("opens the file in the editor pane and draws the difference on it, with no diff pane", async () => {
+describe("a diff tab in an editor pane", () => {
+  test("opens a diff tab of the file in the editor pane and draws the difference on it, with no other pane", async () => {
     const setup = await setUp();
     expect(await setup.diff.showInEditor(FILE)).toBe(true);
     const leafId = setup.layout.focusedLeafId;
     const documentId = setup.editor.active()?.id as number;
-    expect(setup.layout.leafIds().filter((id) => setup.layout.paneTypeOf(id) === DIFF_PANE_TYPE)).toEqual([]);
+    expect(setup.layout.leafIds()).toEqual([leafId]);
+    expect(setup.editor.tabsIn(leafId).map((tab) => tab.key)).toEqual([`${documentId}:diff`]);
     expect(setup.host.calls).toEqual([`apply inline new=${documentId} old=- "old\n"`]);
-    expect(setup.host.sources).toEqual([`view:${leafId}:diff`]);
-    expect(setup.diff.inlineView(leafId, documentId)).toEqual({ path: FILE, baseLabel: "HEAD", hunks: setup.host.found, gitBase: "head" });
+    expect(setup.host.sources).toEqual([`view:${leafId}~diff:diff`]);
+    expect(setup.diff.inlineView(leafId, documentId)).toEqual({
+      path: FILE,
+      baseLabel: "HEAD",
+      newLabel: "Working tree",
+      hunks: setup.host.found,
+      gitBase: "head",
+      staged: false,
+      mode: "inline",
+    });
   });
 
-  test("the pane leaves out the git bars the diff replaces, and shows them again when the diff goes", async () => {
+  test("the file's own tab beside it shows no diff and keeps the git bars", async () => {
+    const setup = await setUp();
+    const documentId = (await setup.editor.openPath(FILE)) as number;
+    await setup.diff.showInEditor(FILE);
+    const leafId = setup.layout.focusedLeafId;
+    expect(setup.editor.tabsIn(leafId).map((tab) => tab.kind)).toEqual(["file", "diff"]);
+    setup.editor.select(leafId, documentId);
+    expect(setup.diff.inlineView(leafId, documentId)).toBeUndefined();
+    expect(setup.editor.hiddenSourcesIn(leafId, documentId)).toEqual([]);
+    setup.editor.select(leafId, documentId, "diff");
+    expect(setup.diff.inlineView(leafId, documentId)).toBeDefined();
+  });
+
+  test("the diff tab leaves out the git bars the diff replaces and the blame, and closing its only tab closes the document", async () => {
     const setup = await setUp();
     await setup.diff.showInEditor(FILE);
     const leafId = setup.layout.focusedLeafId;
     const documentId = setup.editor.active()?.id as number;
-    expect(setup.editor.hiddenSourcesIn(leafId, documentId)).toEqual(["git.changes"]);
+    expect(setup.editor.hiddenSourcesIn(leafId, documentId, "diff")).toEqual(["git.changes", "git.blame", "agent.blame"]);
     await setup.diff.hideInEditor();
-    expect(setup.editor.hiddenSourcesIn(leafId, documentId)).toEqual([]);
-    expect(setup.diff.inlineView(leafId, documentId)).toBeUndefined();
-    expect(setup.documents.decorations.get(`${documentId}/view:${leafId}:diff`)).toEqual([]);
+    await settle(5);
+    expect(setup.editor.hiddenSourcesIn(leafId, documentId, "diff")).toEqual([]);
+    expect(setup.diff.inlineViews()).toEqual([]);
+    expect(setup.documents.summaries.has(documentId)).toBe(false);
   });
 
-  test("an unstaged file is compared with the index, a staged one with HEAD, and a text is what the caller gave", async () => {
+  test("closing the diff tab keeps the file's own tab open", async () => {
+    const setup = await setUp();
+    const documentId = (await setup.editor.openPath(FILE)) as number;
+    await setup.diff.showInEditor(FILE);
+    const leafId = setup.layout.focusedLeafId;
+    await setup.editor.closeTab(leafId, documentId, "diff");
+    await settle(5);
+    expect(setup.editor.tabsIn(leafId).map((tab) => tab.key)).toEqual([String(documentId)]);
+    expect(setup.diff.inlineViews()).toEqual([]);
+    expect(setup.documents.summaries.has(documentId)).toBe(true);
+  });
+
+  test("two texts are a diff tab of a document that belongs to no file", async () => {
+    const setup = await setUp();
+    const tab = await setup.diff.showTextsInEditor("b.rs", "one\n", "two\n", "Before the agent");
+    expect(tab).not.toBeNull();
+    const shown = tab as { leafId: string; documentId: number };
+    expect(setup.editor.activeTabIn(shown.leafId)).toMatchObject({ id: shown.documentId, kind: "diff", path: "" });
+    expect(setup.host.calls).toEqual([`apply inline new=${shown.documentId} old=- "one\n"`]);
+    expect(setup.diff.inlineView(shown.leafId, shown.documentId)).toMatchObject({ baseLabel: "Before the agent", newLabel: "After", gitBase: null });
+  });
+
+  test("an unstaged file is compared with the index, and a text is what the caller gave", async () => {
     const setup = await setUp();
     await setup.diff.showInEditor(FILE, "index");
     const leafId = setup.layout.focusedLeafId;
     const documentId = setup.editor.active()?.id as number;
     expect(setup.host.calls[0]).toContain('"mid\n"');
     expect(setup.diff.inlineView(leafId, documentId)?.baseLabel).toBe("Index");
-    await setup.diff.showInEditor(FILE, "staged");
-    expect(setup.host.calls[1]).toContain('"old\n"');
-    expect(setup.diff.inlineView(leafId, documentId)?.baseLabel).toBe("HEAD");
     await setup.diff.showInEditor(FILE, { text: "first\n", label: "the agent's start" });
-    expect(setup.host.calls[2]).toContain('"first\n"');
+    expect(setup.host.calls[1]).toContain('"first\n"');
     expect(setup.diff.inlineView(leafId, documentId)).toMatchObject({ baseLabel: "the agent's start", gitBase: null });
   });
 
@@ -121,33 +163,80 @@ describe("a diff drawn over the file in an editor pane", () => {
     await setup.editor.close(documentId);
     await settle(5);
     expect(setup.diff.inlineView(leafId, documentId)).toBeUndefined();
-    expect(setup.editor.hiddenSourcesIn(leafId, documentId)).toEqual([]);
+    expect(setup.diff.inlineViews()).toEqual([]);
+    expect(setup.editor.hiddenSourcesIn(leafId, documentId, "diff")).toEqual([]);
   });
 
-  test("a file that cannot be opened in an editor is shown in a diff pane instead", async () => {
-    const setup = await setUp();
-    setup.host.head.set("/repo/gone.rs", "was here\n");
-    expect(await setup.diff.showInEditor("/repo/gone.rs")).toBe(false);
-    expect(setup.layout.leafIds().filter((id) => setup.layout.paneTypeOf(id) === DIFF_PANE_TYPE)).toHaveLength(1);
-  });
-
-  test("showing it again for a file already showing it draws once more without stacking", async () => {
+  test("showing it again for a file already showing it draws once more in the same tab", async () => {
     const setup = await setUp();
     await setup.diff.showInEditor(FILE);
     await setup.diff.showInEditor(FILE);
+    const leafId = setup.layout.focusedLeafId;
+    const documentId = setup.editor.active()?.id as number;
     expect(setup.host.calls).toHaveLength(2);
-    expect(setup.editor.hiddenSourcesIn(setup.layout.focusedLeafId, setup.editor.active()?.id as number)).toEqual(["git.changes"]);
+    expect(setup.editor.tabsIn(leafId)).toHaveLength(1);
+    expect(setup.editor.hiddenSourcesIn(leafId, documentId, "diff")).toEqual(["git.changes", "git.blame", "agent.blame"]);
   });
 
-  test("the toggle shows the focused file's changes and a second use hides them", async () => {
+  test("the toggle opens the focused file's diff tab, and from there goes back to the file", async () => {
     const setup = await setUp();
     await setup.editor.openPath(FILE);
     const leafId = setup.layout.focusedLeafId;
     const documentId = setup.editor.active()?.id as number;
     await setup.diff.toggleInEditor();
+    expect(setup.editor.activeTabIn(leafId)?.kind).toBe("diff");
     expect(setup.diff.inlineView(leafId, documentId)).toBeDefined();
     await setup.diff.toggleInEditor();
-    expect(setup.diff.inlineView(leafId, documentId)).toBeUndefined();
+    await settle(5);
+    expect(setup.editor.activeTabIn(leafId)?.kind).toBe("file");
+    expect(setup.diff.inlineViews()).toEqual([]);
+  });
+});
+
+describe("a diff tab side by side", () => {
+  test("the old text is a document the tab draws beside the file, and going back inline closes it", async () => {
+    const setup = await setUp();
+    await setup.diff.showInEditor(FILE);
+    const leafId = setup.layout.focusedLeafId;
+    const documentId = setup.editor.active()?.id as number;
+    await setup.diff.toggleMode();
+    const oldId = setup.editor.companionOf(leafId, documentId, "diff") as number;
+    expect(oldId).not.toBeNull();
+    expect(await setup.editor.textOf(oldId)).toBe("old\n");
+    expect(setup.host.calls[1]).toBe(`apply split new=${documentId} old=${oldId} "old\n"`);
+    expect(setup.diff.inlineView(leafId, documentId)?.mode).toBe("split");
+    expect(setup.editor.companionOf(leafId, documentId, "file")).toBeNull();
+    expect(setup.editor.sideLabelsOf(leafId, documentId, "diff")).toEqual(["HEAD", "Working tree"]);
+
+    await setup.diff.toggleMode();
+    expect(setup.editor.companionOf(leafId, documentId, "diff")).toBeNull();
+    expect(setup.editor.sideLabelsOf(leafId, documentId, "diff")).toEqual([]);
+    expect(setup.documents.summaries.has(oldId)).toBe(false);
+    expect(setup.host.calls[2]).toBe(`apply inline new=${documentId} old=- "old\n"`);
+  });
+
+  test("a diff tab opens side by side when the setting says so", async () => {
+    const setup = await setUp();
+    setup.diff.configure("split");
+    await setup.diff.showInEditor(FILE);
+    const leafId = setup.layout.focusedLeafId;
+    const documentId = setup.editor.active()?.id as number;
+    expect(setup.diff.inlineView(leafId, documentId)?.mode).toBe("split");
+    expect(setup.editor.companionOf(leafId, documentId, "diff")).not.toBeNull();
+  });
+
+  test("closing the tab closes the old side's document too", async () => {
+    const setup = await setUp();
+    setup.diff.configure("split");
+    await setup.editor.openPath(FILE);
+    await setup.diff.showInEditor(FILE);
+    const leafId = setup.layout.focusedLeafId;
+    const documentId = setup.editor.active()?.id as number;
+    const oldId = setup.editor.companionOf(leafId, documentId, "diff") as number;
+    await setup.editor.closeTab(leafId, documentId, "diff");
+    await settle(5);
+    expect(setup.documents.summaries.has(oldId)).toBe(false);
+    expect(setup.documents.summaries.has(documentId)).toBe(true);
   });
 });
 

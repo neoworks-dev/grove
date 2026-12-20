@@ -6,19 +6,23 @@
   (plugins/composer).
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import { Button, Input, Scroll, Text, View } from "@neoworks/svelte-gpui/ui";
   import type { KeyEvent } from "@neoworks/svelte-gpui/ui";
+  import { isModalOpen } from "../frame/modal";
   import type { ComposerModel } from "./composerModel";
   import { palette } from "./palette";
   import PromptBody from "./PromptBody.svelte";
 
   interface Props {
     model: ComposerModel;
+    /** The pane this is drawn in has the focus. */
+    paneFocused: boolean;
     /** Shift-Tab was pressed: the next approvals mode. */
     oncycle: () => void;
   }
 
-  let { model, oncycle }: Props = $props();
+  let { model, paneFocused, oncycle }: Props = $props();
 
   const p = palette;
 
@@ -27,16 +31,34 @@
   const focused = $derived(prompt?.buttons[buttonIndex]);
   const hasBody = $derived(prompt !== undefined && prompt.body.length > 0);
   const note = $derived(model.note);
+  /** The edit the question asks about, which the editor shows as a diff. */
+  const editQuestion = $derived(model.editQuestion());
 
   let root: ReturnType<typeof View> | undefined = $state();
   let noteInput: ReturnType<typeof Input> | undefined = $state();
 
-  // The keys go to the panel; when the note field opens they go there, and back after it.
-  $effect(() => {
+  /** Gives the keys to the panel, or to the note field while it is open; a modal over the window keeps them. */
+  function takeKeys(): void {
+    if (isModalOpen()) {
+      return;
+    }
     if (note === undefined) {
       root?.focus();
     } else {
       noteInput?.focus();
+    }
+  }
+
+  // The keys go to the panel when it appears; when the note field opens they go there, and back after it.
+  $effect(() => {
+    takeKeys();
+  });
+
+  // They come back to it whenever its pane gets the focus again, as after the diff of the edit
+  // being asked about opened in the editor.
+  $effect(() => {
+    if (paneFocused) {
+      untrack(takeKeys);
     }
   });
 
@@ -104,7 +126,7 @@
 
     {#if hasBody}
       <Scroll style={{ maxHeight: 180 }}>
-        <PromptBody components={prompt.body} />
+        <PromptBody components={prompt.body} onshowdiff={editQuestion === undefined ? undefined : () => model.reshowEdit()} />
       </Scroll>
     {/if}
 

@@ -1,47 +1,27 @@
 // The colours the native editor paints with, derived from the active theme. `EditorMain.svelte`
-// passes the result as the editor element's `theme` prop (documented in `src/editor/theme.rs`), and
-// since it reads the active tokens, a theme switch sends a new one and the editor recolours live.
-// The window colours come from the theme's tokens; the syntax colours come from a table per scheme,
-// keyed by the highlight names in `editor-core`'s `syntax/highlight.rs`, because a theme's palette
-// has too few colours to tell keywords, strings and types apart.
+// passes the result as the editor element's `theme` prop (documented in the editor package's
+// `view/src/theme.rs`), and since it reads the active tokens, a theme switch sends a new one and
+// the editor recolours live. The window colours come from the theme's tokens; the syntax colours
+// come from a table per scheme, keyed by the highlight names in `editor-core`'s
+// `syntax/highlight.rs`, because a theme's palette has too few colours to tell keywords, strings
+// and types apart.
 
+import type { EditorTheme, SyntaxStyle } from "@neoworks/svelte-gpui-editor";
+import { createChangeSignal } from "../../kernel/reactive";
 import { activeScheme, activeTokens } from "./active";
 import type { ThemeTokens } from "./palette";
 
-/** A syntax colour, or one with a weight and slant. */
-export type SyntaxStyle = string | { color: string; bold?: boolean; italic?: boolean };
+export type { EditorTheme, SyntaxStyle } from "@neoworks/svelte-gpui-editor";
 
-/** What the editor element's `theme` prop carries. */
-export interface EditorTheme {
-  background: string;
-  foreground: string;
-  currentLine: string;
-  lineNumber: string;
-  currentLineNumber: string;
-  selection: string;
-  cursor: string;
-  /** What decorations are drawn in: diagnostics, git changes, inlay hints and text after a line. */
-  error: string;
-  warning: string;
-  info: string;
-  hint: string;
-  added: string;
-  modified: string;
-  deleted: string;
-  inlay: string;
-  lineEnd: string;
-  /** The indentation guides, and the one around the cursor. */
-  indentGuide: string;
-  indentGuideActive: string;
-  /** Behind the other occurrences of the word under the cursor. */
-  occurrence: string;
-  /** The jump command's labels: their background and text, and the background of what they label. */
-  jumpLabel: string;
-  jumpLabelText: string;
-  jumpMatch: string;
-  /** Styles by highlight name; a name left out takes its dotted prefix's style, else the foreground. */
-  syntax: Record<string, SyntaxStyle>;
-}
+/**
+ * The family the shell's `mono` font stands for (`MONO` in svelte-gpui's `host/src/style/mod.rs`),
+ * which the host bundles. The editor takes a real family name rather than the alias; left to
+ * itself it draws in DejaVu Sans Mono, which is spaced wider than the code everywhere else.
+ */
+export const EDITOR_FONT_FAMILY = "JetBrainsMono Nerd Font Mono";
+
+/** The editor's text size in pixels, the one it draws at by default. */
+export const EDITOR_FONT_SIZE = 14;
 
 /** Syntax colours on a dark surface. */
 export const DARK_SYNTAX: Record<string, SyntaxStyle> = {
@@ -123,8 +103,43 @@ export const LIGHT_SYNTAX: Record<string, SyntaxStyle> = {
   "text.literal": "#15803d",
 };
 
-/** The editor's colours for a theme's tokens and scheme. */
-export function editorThemeFor(tokens: ThemeTokens, scheme: "dark" | "light"): EditorTheme {
+/** The font the editor's text is drawn in: a family and a size in pixels. */
+export interface EditorFont {
+  family: string;
+  size: number;
+}
+
+/** The editor's own font, used until the editor font settings say otherwise. */
+export const DEFAULT_EDITOR_FONT: EditorFont = { family: EDITOR_FONT_FAMILY, size: EDITOR_FONT_SIZE };
+
+let currentFont: EditorFont = DEFAULT_EDITOR_FONT;
+const fontChanges = createChangeSignal();
+
+/** The font the editors draw in now. Reactive, like the active theme. */
+export function activeEditorFont(): EditorFont {
+  fontChanges.track();
+  return currentFont;
+}
+
+/**
+ * Makes this the font every editor draws in, and redraws them. An empty family falls back to the
+ * bundled one, and a size that is not a positive number to the default size.
+ */
+export function setEditorFont(family: string, size: number): void {
+  let resolvedFamily = family.trim();
+  if (resolvedFamily === "") {
+    resolvedFamily = EDITOR_FONT_FAMILY;
+  }
+  let resolvedSize = size;
+  if (!Number.isFinite(resolvedSize) || resolvedSize <= 0) {
+    resolvedSize = EDITOR_FONT_SIZE;
+  }
+  currentFont = { family: resolvedFamily, size: resolvedSize };
+  fontChanges.notify();
+}
+
+/** The editor's colours for a theme's tokens and scheme, with its text in the given font. */
+export function editorThemeFor(tokens: ThemeTokens, scheme: "dark" | "light", font: EditorFont = DEFAULT_EDITOR_FONT): EditorTheme {
   return {
     background: tokens.surface,
     foreground: tokens.text,
@@ -148,11 +163,13 @@ export function editorThemeFor(tokens: ThemeTokens, scheme: "dark" | "light"): E
     jumpLabel: tokens.pink,
     jumpLabelText: tokens.inverse,
     jumpMatch: `${tokens.blue}59`,
+    fontFamily: font.family,
+    fontSize: font.size,
     syntax: scheme === "dark" ? DARK_SYNTAX : LIGHT_SYNTAX,
   };
 }
 
-/** The editor's colours for the theme in use. Reactive, so reading it in markup follows a theme switch. */
+/** The editor's colours for the theme in use, in the editor font. Reactive, so markup follows a switch of either. */
 export function activeEditorTheme(): EditorTheme {
-  return editorThemeFor(activeTokens(), activeScheme());
+  return editorThemeFor(activeTokens(), activeScheme(), activeEditorFont());
 }

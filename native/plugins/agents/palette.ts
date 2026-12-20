@@ -24,6 +24,10 @@ export interface Palette {
   danger: string;
   /** The band behind the user's own messages and the input: the pane with a little text mixed in. */
   band: string;
+  /** Under the pointer: a row that opens when pressed. */
+  hover: string;
+  /** Corner radii, in pixels: small for rows and chips, large for the message bubble. */
+  radius: { s: number; m: number; l: number };
   /** Pixels. */
   space: { s: number; m: number; l: number };
   text: { title: number; body: number; code: number };
@@ -32,6 +36,7 @@ export interface Palette {
 /** Pixel sizes, on Grove's 4 pixel grid and type scale. */
 const SPACE = { s: 4, m: 8, l: 16 } as const;
 const TEXT = { title: 15, body: 13, code: 12 } as const;
+const RADIUS = { s: 6, m: 8, l: 14 } as const;
 
 /** How much of the text colour the band takes on, in percent. */
 const BAND_PERCENT = 7;
@@ -72,6 +77,8 @@ export function paletteFrom(tokens: ThemeTokens): Palette {
     success: tokens.green,
     danger: tokens.red,
     band: blend(tokens.surface, tokens.text, BAND_PERCENT),
+    hover: tokens.hover,
+    radius: RADIUS,
     space: SPACE,
     text: TEXT,
   };

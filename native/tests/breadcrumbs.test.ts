@@ -22,8 +22,9 @@ describe("the path steps of the bar", () => {
     ]);
   });
 
-  test("a file outside the worktree, or with no worktree, is shown from the filesystem's root", () => {
-    expect(pathSteps("/other/a.ts", "/repo").map((step) => step.name)).toEqual(["other", "a.ts"]);
+  test("a file outside the opened folder has no steps, and with no folder it is shown from the filesystem's root", () => {
+    expect(pathSteps("/other/a.ts", "/repo")).toEqual([]);
+    expect(pathSteps("/repository/a.ts", "/repo")).toEqual([]);
     expect(pathSteps("/a.ts", null).map((step) => step.name)).toEqual(["a.ts"]);
   });
 

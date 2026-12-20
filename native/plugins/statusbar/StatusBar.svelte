@@ -48,7 +48,8 @@
     fontSize: fontSize.xxs,
   }}
 >
-  <View style={{ direction: "row", align: "center", gap: 12 }}>
+  <!-- The left side gives way to the right one: it shrinks and clips, so a long path cannot push the right side out of the window. -->
+  <View style={{ direction: "row", align: "center", gap: 12, shrink: 1, minWidth: 0, overflow: "hidden" }}>
     {#each leftItems as item (item.id)}
       <svelte:boundary onerror={(error) => onerror?.(item.id, error)}>
         <item.component {...item.props} />
@@ -58,7 +59,7 @@
       </svelte:boundary>
     {/each}
   </View>
-  <View style={{ direction: "row", align: "center", gap: 12 }}>
+  <View style={{ direction: "row", align: "center", gap: 12, shrink: 0, paddingLeft: 12 }}>
     {#each rightItems as item (item.id)}
       <svelte:boundary onerror={(error) => onerror?.(item.id, error)}>
         <item.component {...item.props} />

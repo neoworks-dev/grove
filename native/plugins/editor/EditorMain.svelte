@@ -5,13 +5,17 @@
   editor focuses the pane.
 -->
 <script lang="ts">
-  import { element, type ElementMethods } from "@neoworks/svelte-gpui";
+  import type { ElementMethods } from "@neoworks/svelte-gpui";
   import { Text, View, type PointerEvent } from "@neoworks/svelte-gpui/ui";
+  import { Editor, type PlacesEvent } from "@neoworks/svelte-gpui-editor";
   import Slot from "../../kernel/slots/Slot.svelte";
+  import { activeIconSet, iconForFile } from "../explorer/fileIcons";
+  import { isModalOpen } from "../frame/modal";
   import TabStrip, { type TabEntry } from "../panel/TabStrip.svelte";
   import { activeEditorTheme, type EditorTheme } from "../theme/editorTheme";
   import { colors, fontSize } from "../theme/tokens";
-  import type { EditorService, EditorViewMethods } from "./service";
+  import gitDiff from "@phosphor-icons/core/regular/git-diff.svg";
+  import { viewIdOf, type EditorService, type EditorViewMethods, type TabInfo } from "./service";
 
   /** How wide the minimap is, in pixels: the strip the editor paints and the view over it that takes the pointer. */
   const MINIMAP_WIDTH = 90;
@@ -24,34 +28,44 @@
 
   let { service, leafId = "main" }: Props = $props();
 
-  /** The editor `src/editor/mod.rs` registers. */
-  const Editor = element<
-    { document: number; pane: string; viewId: string; hideSources: string[]; minimap: number; sequencePending: boolean; leaderKey: boolean; theme: EditorTheme; keymap: string; onfocus: () => void; ongoto: (event: GotoEvent) => void; onplaces: (event: PlacesEvent) => void },
-    EditorViewMethods
-  >("editor");
-
-  /** Where the editor asks to go when a definition is in another file. */
-  interface GotoEvent {
-    path: string;
-    line: number;
-    character: number;
-  }
-
-  /** Where the editor says its lines and the blocks a plugin keyed are drawn, in pixels from the top left of the editor. */
-  interface PlacesEvent {
-    textLeft: number;
-    lineHeight: number;
-    rows: { row: number; top: number }[];
-    blocks: { key: string; top: number; height: number }[];
-  }
-
   let view = $state<ElementMethods<EditorViewMethods> | null>(null);
   let places = $state<PlacesEvent>({ textLeft: 0, lineHeight: 21, rows: [], blocks: [] });
   let draggingMinimap = $state(false);
 
   const tabs = $derived(service.tabsIn(leafId));
-  const active = $derived(service.activeIn(leafId));
-  const entries = $derived<TabEntry[]>(tabs.map((tab) => ({ id: String(tab.id), title: tab.title, dirty: tab.dirty })));
+  const active = $derived(service.activeTabIn(leafId));
+  const entries = $derived<TabEntry[]>(tabs.map(entryOf));
+  /** The document drawn left of the active one, as a diff side by side has; null otherwise. */
+  const companion = $derived.by(() => {
+    if (!active) {
+      return null;
+    }
+    return service.companionOf(leafId, active.id, active.kind);
+  });
+  /** How wide the minimap is: side by side has none, so nothing over its place takes the pointer. */
+  const minimapWidth = $derived.by(() => {
+    if (companion === null) {
+      return MINIMAP_WIDTH;
+    }
+    return 0;
+  });
+
+  /** A tab as the tab strip draws it: a diff tab has the diff icon in front of its file's name. */
+  function entryOf(tab: TabInfo): TabEntry {
+    if (tab.kind === "diff") {
+      return { id: tab.key, title: tab.title, icon: gitDiff, dirty: tab.dirty };
+    }
+    return { id: tab.key, title: tab.title, fileIcon: iconForFile(activeIconSet(), fileNameOf(tab)), dirty: tab.dirty };
+  }
+
+  /** The tab's file name, which picks its icon: the last part of its path, else its title. */
+  function fileNameOf(tab: TabInfo): string {
+    const name = tab.path.split("/").pop();
+    if (name === undefined || name === "") {
+      return tab.title;
+    }
+    return name;
+  }
 
   // Commands reach the editor through the service while it is mounted.
   $effect(() => {
@@ -62,8 +76,13 @@
   });
 
   // The pane that has the focus has the keyboard in its editor, so a split's new pane takes the
-  // keys from the one it came from, and a prompt that closes gives them back.
+  // keys from the one it came from, and a modal that closes gives them back. The effect reruns on
+  // every change to the service, such as the vim status after a leader key, so while a modal is
+  // open it must not take the keys, or it takes them from the modal's field.
   $effect(() => {
+    if (isModalOpen()) {
+      return;
+    }
     if (view && service.isFocusedPane(leafId) && service.prompt() === null) {
       view.focus();
     }
@@ -108,32 +127,34 @@
     draggingMinimap = false;
   }
 
-  /** Shows the tab with this id in this pane. */
-  function selectTab(tabId: string): void {
-    service.select(leafId, Number(tabId));
+  /** Shows the tab with this key in this pane. */
+  function selectTab(key: string): void {
+    service.selectKey(leafId, key);
   }
 
-  /** Closes the tab with this id in this pane, asking about unsaved changes first. */
-  function closeTab(tabId: string): void {
-    void service.closeTab(leafId, Number(tabId));
+  /** Closes the tab with this key in this pane, asking about unsaved changes first. */
+  function closeTab(key: string): void {
+    void service.closeKey(leafId, key);
   }
 </script>
 
 <View style={{ flex: 1, minHeight: 0 }}>
   {#if entries.length > 0}
-    <TabStrip tabs={entries} activeId={active ? String(active.id) : ""} onselect={selectTab} onclose={closeTab} />
+    <TabStrip tabs={entries} activeId={active ? active.key : ""} onselect={selectTab} onclose={closeTab} />
   {/if}
   {#if active}
-    <Slot name="editor.breadcrumbs" props={{ leafId, documentId: active.id, goto: (line: number, character: number) => void view?.goto(line, character) }} />
+    <Slot name="editor.breadcrumbs" props={{ leafId, documentId: active.id, tabKind: active.kind, goto: (line: number, character: number) => void view?.goto(line, character) }} />
     <View style={{ flex: 1, minHeight: 0 }} buttons={["right"]} ondown={pressEditor}>
       <Editor
         bind:this={view}
-        style={{ flex: 1 }}
+        style={{ flex: 1, cursor: "text" }}
         key={`editor-${leafId}`}
         document={active.id}
         pane={leafId}
-        viewId={leafId}
-        hideSources={service.hiddenSourcesIn(leafId, active.id)}
+        viewId={viewIdOf(leafId, active.kind)}
+        hideSources={service.hiddenSourcesIn(leafId, active.id, active.kind)}
+        companion={companion}
+        sideLabels={service.sideLabelsOf(leafId, active.id, active.kind)}
         minimap={MINIMAP_WIDTH}
         sequencePending={service.sequencePending()}
         leaderKey={service.leaderKeyBound()}
@@ -143,14 +164,16 @@
         ongoto={(event) => void service.reveal(event.path, event.line, event.character)}
         onplaces={placeRows}
       />
-      <Slot name="editor.overlay" props={{ leafId, documentId: active.id, places, rightInset: MINIMAP_WIDTH }} />
-      <View
-        buttons={["left"]}
-        style={{ position: "absolute", top: 0, right: 0, bottom: 0, width: MINIMAP_WIDTH, cursor: "pointer" }}
-        ondown={pressMinimap}
-        onmove={dragMinimap}
-        onup={releaseMinimap}
-      />
+      <Slot name="editor.overlay" props={{ leafId, documentId: active.id, tabKind: active.kind, places, rightInset: minimapWidth }} />
+      {#if companion === null}
+        <View
+          buttons={["left"]}
+          style={{ position: "absolute", top: 0, right: 0, bottom: 0, width: MINIMAP_WIDTH, cursor: "pointer" }}
+          ondown={pressMinimap}
+          onmove={dragMinimap}
+          onup={releaseMinimap}
+        />
+      {/if}
     </View>
   {:else}
     <View style={{ flex: 1, align: "center", justify: "center", gap: 4 }}>

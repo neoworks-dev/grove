@@ -31,4 +31,4 @@
   });
 </script>
 
-<Text style={{ color, fontSize: 12 }}>{description}</Text>
+<Text style={{ color, fontSize: 12, nowrap: true }}>{description}</Text>

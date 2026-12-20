@@ -7,6 +7,7 @@
   import { Button, Icon, Text, View } from "@neoworks/svelte-gpui/ui";
   import x from "@phosphor-icons/core/regular/x.svg";
   import type { SettingsEntry, SettingsService } from "../../kernel/settings";
+  import Modal from "../frame/Modal.svelte";
   import { colors, fontSize, radius } from "../theme/tokens";
   import PluginForm from "./PluginForm.svelte";
   import PluginList from "./PluginList.svelte";
@@ -35,6 +36,12 @@
     return rows[0];
   }
 
+  /**
+   * Takes a press on the card so it stops there. Without it, a press on something that has no
+   * press handler of its own, such as a text field, reaches the scrim and closes the page.
+   */
+  function keepOpen(): void {}
+
   /** Enables or disables a row; a refusal is already in the log, so the switch just stays put. */
   function enable(rowId: string, enabled: boolean): void {
     void settings.setEnabled(rowId, enabled).catch(() => undefined);
@@ -42,12 +49,10 @@
 </script>
 
 {#if view.isOpen()}
-  <View
-    style={{ position: "absolute", inset: 0, align: "center", justify: "center", background: colors.scrim }}
-    onpress={() => view.close()}
-  >
+  <Modal onclose={() => view.close()}>
     <View
       style={{
+        cursor: "default",
         width: 940,
         maxWidth: "94%",
         height: 600,
@@ -60,6 +65,7 @@
         color: colors.text,
         shadow: { y: 24, blur: 64, color: "#000000aa" },
       }}
+      onpress={keepOpen}
     >
       <View style={{ direction: "row", align: "center", height: 44, shrink: 0, paddingX: 16, borderBottomWidth: 1, borderColor: colors.line }}>
         <Text style={{ flex: 1, fontSize: fontSize.sm, fontWeight: "semibold", color: colors.text }}>Settings</Text>
@@ -80,5 +86,5 @@
         {/if}
       </View>
     </View>
-  </View>
+  </Modal>
 {/if}

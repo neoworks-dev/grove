@@ -21,16 +21,20 @@ export interface PathStep {
 }
 
 /**
- * The steps from the worktree's root to a file, or from the filesystem's root when the file is
- * outside the worktree. Empty for a path that is not a file.
+ * The steps from the opened folder to a file, or from the filesystem's root while no folder is
+ * open. Empty for a path that is not a file, and for a file outside the folder, whose whole path
+ * the status bar already shows beside the steps.
  */
-export function pathSteps(path: string, worktreeRoot: string | null): PathStep[] {
+export function pathSteps(path: string, folder: string | null): PathStep[] {
   if (path === "") {
     return [];
   }
   let relative = path;
-  if (worktreeRoot !== null && path.startsWith(`${worktreeRoot}/`)) {
-    relative = path.slice(worktreeRoot.length + 1);
+  if (folder !== null) {
+    if (!path.startsWith(`${folder}/`)) {
+      return [];
+    }
+    relative = path.slice(folder.length + 1);
   }
   const names = relative.split("/").filter((name) => name.length > 0);
   return names.map((name, index) => ({

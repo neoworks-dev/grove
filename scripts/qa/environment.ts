@@ -7,7 +7,7 @@
 
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 export interface SessionPaths {
   /** The profile: config, data, state, cache and temp, plus the demo repo. */
@@ -42,11 +42,24 @@ export function runtimeBase(environment: Record<string, string | undefined>): st
   return '/tmp'
 }
 
+/**
+ * The folder the app opens at start: the demo repo, or `GROVE_QA_FOLDER` when it is set, which is
+ * absolute or relative to the demo repo. Opening a folder through the app needs the system's
+ * dialog, which the headless display cannot show.
+ */
+export function startingFolder(environment: Record<string, string | undefined>, demoRepo: string): string {
+  const folder = environment.GROVE_QA_FOLDER
+  if (folder === undefined || folder.length === 0) {
+    return demoRepo
+  }
+  return resolve(demoRepo, folder)
+}
+
 export interface AppEnvironmentOptions {
   checkout: string
   paths: SessionPaths
   display: string
-  /** The `suite` executable the app starts its daemon with. */
+  /** The `neo` executable the app starts its daemon with. */
   suite: string
 }
 
@@ -87,10 +100,10 @@ export function appEnvironment(
     // The binary has the checkout it was built in compiled into it; a host
     // copied from another checkout would otherwise run that one's sidecar.
     GROVE_SIDECAR: join(checkout, 'src', 'main', 'sidecar', 'index.ts'),
-    GROVE_SUITE: suite,
-    SUITE_SOCKET: join(paths.runtime, 'suite', 'bus.sock'),
-    SUITE_DATA_DIR: join(paths.profile, 'data', 'suite'),
-    GROVE_REPO: paths.demoRepo,
+    GROVE_NEO: suite,
+    NEO_SOCKET: join(paths.runtime, 'neo', 'bus.sock'),
+    NEO_DATA_DIR: join(paths.profile, 'data', 'neo'),
+    GROVE_REPO: startingFolder(base, paths.demoRepo),
     GROVE_OPEN: join(paths.demoRepo, 'README.md'),
     // `gh` keeps its login under XDG_CONFIG_HOME, which has just moved; without
     // this every GitHub surface reads as logged out. The demo repo's remote is a

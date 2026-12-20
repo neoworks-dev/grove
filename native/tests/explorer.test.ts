@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
 import type { DiffFile, FileNode, RepoInfo, Worktree } from "../../src/shared/types";
+import { activeIconSet } from "../plugins/explorer/fileIcons";
 import { ExplorerService } from "../plugins/explorer/service";
 import { bootWorkspace, settle, type Harness, type Route } from "./support/fakeSidecar";
 
@@ -92,6 +93,15 @@ describe("ExplorerService listing", () => {
     expect(service.changeOf("README.md")).toBeUndefined();
   });
 
+  test("a folder opened inside the repository is the top of the tree, with paths still counted from the worktree", async () => {
+    const { harness, service, files } = await bootExplorer();
+    await harness.workspace.open("/work/repo/src");
+    await service.show("/work/repo");
+    expect(service.roots().map((node) => node.relPath)).toEqual(["src/lib", "src/index.ts"]);
+    expect(files.listings).toEqual(["src"]);
+    expect(service.changeOf("src/index.ts")).toBe("modified");
+  });
+
   test("lists a folder only when it is first opened", async () => {
     const { service, files } = await bootExplorer();
     await service.show("/work/repo");
@@ -113,6 +123,8 @@ describe("ExplorerService listing", () => {
     expect(service.iconSet().id).toBe("material");
     service.setIconSet("monochrome");
     expect(service.iconSet().id).toBe("monochrome");
+    // The editor's tabs draw from the same set.
+    expect(activeIconSet().id).toBe("monochrome");
     service.setIconSet("not-a-set");
     expect(service.iconSet().id).toBe("material");
   });

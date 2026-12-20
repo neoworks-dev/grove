@@ -19,9 +19,46 @@ export interface GithubItemOpener {
   openGithubItem(request: GithubItemRequest): Promise<boolean>;
 }
 
-/** The tools of Grove: `grove.openFile` and `grove.openIssue`. */
-export function groveTools(files: FileRevealer & GithubItemOpener): AppTool[] {
-  return [openFileTool(files), openIssueTool(files)];
+/** What the checkout tool needs of the agents service. */
+export interface BranchCheckout {
+  /** Checks a branch out in the shown worktree; resolves to the branch it is on, rejects with why it was refused. */
+  checkoutBranch(name: string): Promise<string>;
+  /** Checks a pull request's branch out in the shown worktree; resolves to the branch it is on, rejects with why it was refused. */
+  checkoutPullRequest(number: number): Promise<string>;
+}
+
+/** The tools of Grove: `grove.openFile`, `grove.openIssue` and `grove.checkoutBranch`. */
+export function groveTools(app: FileRevealer & GithubItemOpener & BranchCheckout): AppTool[] {
+  return [openFileTool(app), openIssueTool(app), checkoutBranchTool(app)];
+}
+
+/** `grove.checkoutBranch`: switches the shown worktree to a branch, or to the branch of a pull request. */
+function checkoutBranchTool(checkout: BranchCheckout): AppTool {
+  return {
+    name: "checkoutBranch",
+    description:
+      "Switches the worktree Grove shows to a branch, or to the branch of a pull request, so the user can review that code in the editor. Give either branch (a local branch, or a remote one such as origin/feature) or pullRequest (its number in the repository of the open folder; this fetches it, forks included). It refuses when the worktree has uncommitted changes, and says so: nothing is stashed or discarded, so tell the user instead of working around it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        branch: { type: "string", description: "The branch to check out, such as feature or origin/feature" },
+        pullRequest: { type: "number", description: "The number of a pull request to check out" },
+      },
+    },
+    async run(args) {
+      const branch = args["branch"];
+      const pullRequest = args["pullRequest"];
+      if (typeof branch === "string" && branch !== "" && pullRequest === undefined) {
+        const now = await checkout.checkoutBranch(branch);
+        return `Checked out ${now}`;
+      }
+      if (typeof pullRequest === "number" && Number.isInteger(pullRequest) && pullRequest >= 1 && branch === undefined) {
+        const now = await checkout.checkoutPullRequest(pullRequest);
+        return `Checked out pull request #${pullRequest} as ${now}`;
+      }
+      throw new Error("checkoutBranch needs either a branch name or the number of a pull request, and not both");
+    },
+  };
 }
 
 /** A repository named `owner/name`. */

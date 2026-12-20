@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import { Button, Text, View } from "@neoworks/svelte-gpui/ui";
+  import Modal from "../frame/Modal.svelte";
   import { colors, fontSize, radius } from "../theme/tokens";
   import type { EditorService } from "./service";
 
@@ -32,12 +33,9 @@
 </script>
 
 {#if question}
-  <View
-    style={{ position: "absolute", inset: 0, align: "center", justify: "center", background: "#000000aa" }}
-    onpress={() => service.answerConfirmClose("cancel")}
-  >
+  <Modal scrim="#000000aa" onclose={() => service.answerConfirmClose("cancel")}>
     <View
-      style={{ width: 400, padding: 20, gap: 16, radius: radius.lg, background: colors.elevated, borderWidth: 1, borderColor: colors.lineStrong }}
+      style={{ cursor: "default", width: 400, padding: 20, gap: 16, radius: radius.lg, background: colors.elevated, borderWidth: 1, borderColor: colors.lineStrong }}
       onpress={() => {}}
     >
       <View style={{ gap: 6 }}>
@@ -60,5 +58,5 @@
         </Button>
       </View>
     </View>
-  </View>
+  </Modal>
 {/if}

@@ -6,11 +6,13 @@ import { contentSearch } from "./content-search";
 import { diff } from "./diff";
 import { editor } from "./editor";
 import { editorContextMenu } from "./editor-context-menu";
+import { editorDiskSync } from "./editor-disk-sync";
 import { editorPosition } from "./editor-position";
 import { explorer } from "./explorer";
 import { extensionsView } from "./extensions";
 import { agents } from "./agents";
 import { breadcrumbs } from "./breadcrumbs";
+import { checkout } from "./checkout";
 import { brokenEntry, failing } from "./failing";
 import { filePicker } from "./file-picker";
 import { frame } from "./frame";
@@ -63,6 +65,7 @@ export const corePlugins: PluginCatalog = {
   breadcrumbs,
   "editor-context-menu": editorContextMenu,
   "editor-position": editorPosition,
+  "editor-disk-sync": editorDiskSync,
   diff,
   "git-gutter": gitGutter,
   "review-comments": reviewComments,
@@ -73,6 +76,7 @@ export const corePlugins: PluginCatalog = {
   workspace,
   explorer,
   worktrees,
+  checkout,
   "extensions-view": extensionsView,
   agents,
   github,

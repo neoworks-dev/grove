@@ -48,12 +48,29 @@
   let nameInput = $state<ReturnType<typeof Input> | undefined>();
   let name = $state("");
 
-  // Another worktree starts a fresh tree; the same one, shown again, reads again.
+  const rootPath = $derived(explorer.rootPath());
+  /** What the header calls the tree: the opened folder's name, else the worktree's. */
+  const title = $derived.by(() => {
+    if (rootPath !== "") {
+      return rootPath.split("/").pop();
+    }
+    if (worktree === null) {
+      return "";
+    }
+    return worktree.name;
+  });
+
+  /** The worktree and folder the tree was last asked to show. */
+  let shownKey = "";
+
+  // Another worktree or folder starts a fresh tree; the same one, shown again, reads again.
   $effect(() => {
     const showing = worktreeId;
+    const key = `${showing}:${rootPath}`;
     if (!running || showing === null) {
       return;
     }
+    shownKey = key;
     untrack(() => {
       expanded = new Set();
       selected = undefined;
@@ -81,6 +98,9 @@
 
   const directoryChanges = $derived(explorer.directoryChanges());
   const iconSet = $derived(explorer.iconSet());
+
+  /** The height of a row of the tree. A row's content is given it, since the tree's column around it has no height of its own to fill. */
+  const ROW_HEIGHT = 24;
 
   /** The git change an entry shows: its own, or for a folder the strongest one below it. */
   function shownChange(node: FileNode): DiffChangeType | undefined {
@@ -110,7 +130,7 @@
   /** The directory a new entry goes in when made from this entry, opening the entry when it is a folder. */
   function creationDirectory(node: FileNode | undefined): string {
     if (node === undefined) {
-      return "";
+      return rootPath;
     }
     if (!node.isDir) {
       return parentOf(node.relPath);
@@ -247,7 +267,7 @@
     if (kind === "create-directory") {
       what = "New folder";
     }
-    if (directory === "") {
+    if (directory === rootPath) {
       return what;
     }
     return `${what} in ${directory}`;
@@ -285,7 +305,7 @@
   {:else}
     <View style={{ direction: "row", align: "center", gap: 2, height: 28, shrink: 0, paddingLeft: 12, paddingRight: 6 }}>
       <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.xxs, color: colors.dim, uppercase: true }}>
-        {#if worktree}{worktree.name}{/if}
+        {title}
       </Text>
       {#each toolbarActions as action}
         <Button
@@ -358,7 +378,7 @@
         isBranch={(node: FileNode) => node.isDir}
         bind:expanded
         bind:selected
-        rowHeight={24}
+        rowHeight={ROW_HEIGHT}
         indent={12}
         onexpand={(node: FileNode) => void explorer.ensureLoaded(node.relPath)}
         onactivate={(node: FileNode) => {
@@ -371,7 +391,7 @@
         {#snippet row(node: FileNode, info: TreeRow)}
           {@const change = explorer.changeOf(node.relPath)}
           <View
-            style={{ direction: "row", align: "center", gap: 6, flex: 1, minWidth: 0, height: "full", fontSize: fontSize.xs }}
+            style={{ direction: "row", align: "center", gap: 6, minWidth: 0, height: ROW_HEIGHT, fontSize: fontSize.xs }}
             buttons={["right"]}
             ondown={(event: PointerEvent) => openMenu(event, node, info)}
             onpress={(event: PointerEvent) => pressRow(event, node, info)}

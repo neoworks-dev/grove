@@ -6,6 +6,7 @@
 <script lang="ts">
   import { Button, Icon, Input, Scroll, Text, View } from "@neoworks/svelte-gpui/ui";
   import arrowSquareOut from "@phosphor-icons/core/regular/arrow-square-out.svg";
+  import gitBranch from "@phosphor-icons/core/regular/git-branch.svg";
   import type { FileIconSource } from "../explorer/fileIcons";
   import { colors, fontSize, radius } from "../theme/tokens";
   import LabelPill from "./LabelPill.svelte";
@@ -13,14 +14,17 @@
   import type { PullDetail, PullFile } from "./model";
   import { agoOf, commentCount, stateActionLabel } from "./present";
   import PullSections from "./PullSections.svelte";
-  import type { ItemLoad } from "./service";
+  import type { GithubView, ItemLoad } from "./service";
   import StateTag from "./StateTag.svelte";
   import WriteBar from "./WriteBar.svelte";
 
   interface Props {
     item: ItemLoad;
+    /** Whether the pull request can be checked out, and how that stands. */
+    checkout: GithubView["checkout"];
     icons: FileIconSource;
     onbrowser: () => void;
+    oncheckout: () => void;
     onfile: (file: PullFile) => void;
     ondraft: (text: string) => void;
     /** The comment box's button: asks to post the draft. */
@@ -31,7 +35,7 @@
     oncancel: () => void;
   }
 
-  let { item, icons, onbrowser, onfile, ondraft, oncomment, onstate, onconfirm, oncancel }: Props = $props();
+  let { item, checkout, icons, onbrowser, oncheckout, onfile, ondraft, oncomment, onstate, onconfirm, oncancel }: Props = $props();
 
   const now = Date.now();
   const detail = $derived(item.detail);
@@ -58,6 +62,13 @@
   }
   const writing = $derived(item.write.pending !== null || item.write.running);
   const canComment = $derived(item.draft.trim() !== "" && !writing && item.extras !== "loading");
+  const checkingOut = $derived(checkout.status === "running");
+  const checkoutColor = $derived.by(() => {
+    if (checkout.status === "error") {
+      return colors.red;
+    }
+    return colors.muted;
+  });
 </script>
 
 {#if item.status === "error"}
@@ -77,7 +88,7 @@
           {detail.title}
           <Text style={{ color: colors.dim, fontWeight: "normal" }}> #{detail.number}</Text>
         </Text>
-        <View style={{ direction: "row", align: "center", gap: 8 }}>
+        <View style={{ direction: "row", align: "center", gap: 8, wrap: true }}>
           <StateTag state={detail.state} kind={detail.kind} />
           <Button
             style={{ height: 22, paddingX: 8, gap: 4, align: "center", radius: radius.sm, color: colors.dim, fontSize: fontSize.xs }}
@@ -97,7 +108,32 @@
               <Text>{stateLabel}</Text>
             </Button>
           {/if}
+          {#if checkout.available}
+            <Button
+              style={{
+                height: 22,
+                paddingX: 8,
+                gap: 4,
+                align: "center",
+                radius: radius.sm,
+                fontSize: fontSize.xs,
+                background: colors.primary,
+                color: colors.primaryFg,
+              }}
+              onpress={() => {
+                if (!checkingOut) {
+                  oncheckout();
+                }
+              }}
+            >
+              <Icon svg={gitBranch} size={12} />
+              <Text>Check out</Text>
+            </Button>
+          {/if}
         </View>
+        {#if checkout.message !== ""}
+          <Text style={{ fontSize: fontSize.xs, color: checkoutColor }}>{checkout.message}</Text>
+        {/if}
         <Text style={{ fontSize: fontSize.xs, color: colors.muted }}>
           {detail.author} opened this {agoOf(detail.createdAt, now)}, {commentCount(detail.comments)}
         </Text>

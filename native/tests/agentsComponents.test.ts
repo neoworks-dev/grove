@@ -9,6 +9,7 @@ import { GITHUB_PANE_TYPE, GithubService } from "../plugins/github/service";
 import { LayoutService } from "../plugins/layout/service";
 import { AgentsService, serviceOpeners } from "../plugins/agents/service";
 import { FakeHost } from "./support/fakeSuite";
+import { noEditDiffs } from "./support/fakeEditDiffs";
 import { FakeWorkspace, setUpAgents, type AgentsSetup } from "./support/agentsSetup";
 
 /** The agents service with Grove's own components and tools registered, as the plugin does. */
@@ -58,7 +59,7 @@ describe("the components Grove registers", () => {
     expect(presence.app).toBe("grove");
     expect(Object.keys(presence.components ?? {}).sort()).toEqual(["ExplainCard", "IssueCard", "PrCard"]);
     expect(presence.mcp).toEqual({ url: "http://127.0.0.1:1/mcp?v=1", headers: { Authorization: "Bearer token" } });
-    expect(host.tools.served[0].map((tool) => tool.name)).toEqual(["openFile", "openIssue"]);
+    expect(host.tools.served[0].map((tool) => tool.name)).toEqual(["openFile", "openIssue", "checkoutBranch"]);
   });
 
   test("every body passes the daemon's own registration check", () => {
@@ -85,7 +86,7 @@ describe("the components Grove registers", () => {
 
   test("a second window offers neither components nor tools, since the names belong to the app id", async () => {
     const { host, agents } = await setUpWithCards();
-    host.client.connectors = [{ app: "grove", kind: "app", connected: true, v: 1, tools: [] }];
+    host.client.connectors.value = [{ app: "grove", kind: "app", connected: true, v: 1, tools: [] }];
     await agents.ensureStarted();
     const presence = host.client.presences[0];
     expect(presence.app).toBe("grove-2");
@@ -266,6 +267,10 @@ class PathHost implements DocumentHost {
   async setText(): Promise<void> {}
   async reload(): Promise<void> {}
 
+  async sync(): Promise<boolean> {
+    return false;
+  }
+
   onEvent(_handler: (event: DocumentEvent) => void): () => void {
     return () => {};
   }
@@ -283,7 +288,7 @@ describe("the open-file tool", () => {
       apply: (ctx: Context) => {
         const layout = new LayoutService(ctx, "editor", null);
         editor = new EditorService(ctx, new PathHost(), layout);
-        const diff = { showInEditor: async () => true };
+        const diff = { ...noEditDiffs, showInEditor: async () => true };
         agents = new AgentsService(ctx, host, layout, new FakeWorkspace(), undefined, serviceOpeners(editor, diff, { openItem: async () => null }));
       },
     });
@@ -328,6 +333,76 @@ const issueGh: GhRunner = async ({ args }) => {
   return { stdout: "", error: { kind: "failed", message: `nothing answers ${args.join(" ")}`, code: 1 } };
 };
 
+describe("the checkout tool", () => {
+  /** The agents service over a checkout that records what it was asked and can refuse. */
+  async function setUpWithCheckout(refusal: string | null): Promise<{ host: FakeHost; asked: string[] }> {
+    const root = new RootContext();
+    const host = new FakeHost();
+    const asked: string[] = [];
+    let agents!: AgentsService;
+    await root.plugin({
+      name: "checkout-tool-test",
+      apply: (ctx: Context) => {
+        const layout = new LayoutService(ctx, "editor", null);
+        const editor = new EditorService(ctx, new PathHost(), layout);
+        const checkout = {
+          checkoutBranch: async (name: string) => {
+            asked.push(`branch ${name}`);
+            if (refusal !== null) {
+              throw new Error(refusal);
+            }
+            return name;
+          },
+          checkoutPullRequest: async (number: number) => {
+            asked.push(`pull ${number}`);
+            if (refusal !== null) {
+              throw new Error(refusal);
+            }
+            return `pr-${number}`;
+          },
+        };
+        const openers = serviceOpeners(editor, { ...noEditDiffs, showInEditor: async () => true }, { openItem: async () => null }, undefined, checkout);
+        agents = new AgentsService(ctx, host, layout, new FakeWorkspace(), undefined, openers);
+      },
+    });
+    agents.registerTools(groveTools(agents));
+    await agents.ensureStarted();
+    return { host, asked };
+  }
+
+  test("a call with a branch checks that branch out and says which one the worktree is on", async () => {
+    const { host, asked } = await setUpWithCheckout(null);
+    expect(await host.tools.call("checkoutBranch", { branch: "origin/feature" })).toBe("Checked out origin/feature");
+    expect(asked).toEqual(["branch origin/feature"]);
+  });
+
+  test("a call with a pull request number checks its branch out", async () => {
+    const { host, asked } = await setUpWithCheckout(null);
+    expect(await host.tools.call("checkoutBranch", { pullRequest: 7 })).toBe("Checked out pull request #7 as pr-7");
+    expect(asked).toEqual(["pull 7"]);
+  });
+
+  test("a refusal reaches the agent as the reason, so it can tell the user", async () => {
+    const { host } = await setUpWithCheckout("the worktree has uncommitted changes");
+    await expect(host.tools.call("checkoutBranch", { branch: "feature" })).rejects.toThrow("uncommitted changes");
+  });
+
+  test("a call that names neither or both, or a bad number, fails without checking anything out", async () => {
+    const { host, asked } = await setUpWithCheckout(null);
+    await expect(host.tools.call("checkoutBranch", {})).rejects.toThrow("either a branch");
+    await expect(host.tools.call("checkoutBranch", { branch: "a", pullRequest: 1 })).rejects.toThrow("either a branch");
+    await expect(host.tools.call("checkoutBranch", { pullRequest: 0 })).rejects.toThrow("either a branch");
+    await expect(host.tools.call("checkoutBranch", { pullRequest: 1.5 })).rejects.toThrow("either a branch");
+    expect(asked).toEqual([]);
+  });
+
+  test("an app without the checkout plugin says it cannot instead of pretending", async () => {
+    const { host, agents } = await setUpWithCards();
+    await agents.ensureStarted();
+    await expect(host.tools.call("checkoutBranch", { branch: "main" })).rejects.toThrow("cannot check out");
+  });
+});
+
 describe("the open-issue tool", () => {
   /** The agents service over the real GitHub service and layout, so a call goes all the way to the pane. */
   async function setUpWithGithub(): Promise<{ host: FakeHost; layout: LayoutService; github: GithubService; agents: AgentsService }> {
@@ -348,7 +423,7 @@ describe("the open-issue tool", () => {
           openUrl: () => {},
         });
         const editor = new EditorService(ctx, new PathHost(), layout);
-        agents = new AgentsService(ctx, host, layout, new FakeWorkspace(), undefined, serviceOpeners(editor, { showInEditor: async () => true }, github));
+        agents = new AgentsService(ctx, host, layout, new FakeWorkspace(), undefined, serviceOpeners(editor, { ...noEditDiffs, showInEditor: async () => true }, github));
       },
     });
     agents.registerTools(groveTools(agents));

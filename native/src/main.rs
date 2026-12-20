@@ -1,5 +1,6 @@
 //! Grove's native app: a svelte-gpui window whose Svelte side lives in `ui/`, with the
-//! editor drawn by GPUI and registered here as `element("editor")`.
+//! editor from svelte-gpui's editor package registered here as `element("editor")`. Grove's
+//! language servers (`lsp/`) are what the editor asks for completions, hovers and the rest.
 //!
 //! ```text
 //! bun build.mjs
@@ -18,13 +19,16 @@
 //! to start it (see `suite.rs`), and a tool server the daemon's agents call back into (see
 //! `tools.rs`).
 
+mod background;
 mod browser;
+mod clipboard;
 mod data;
 mod diff;
-mod editor;
 mod extensions;
+mod fonts;
 mod gh;
 mod git;
+mod highlight;
 mod lsp;
 mod ripgrep;
 mod sidecar;
@@ -34,13 +38,14 @@ mod terminal;
 mod tools;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use editor::{Editor, SharedDocuments, Signals};
 use lsp::LspStore;
 use serde_json::json;
 use sidecar::{Sidecar, SidecarConfig};
 use svelte_gpui::gpui::AppContext as _;
 use svelte_gpui::{CommandError, Commands, Elements, Options};
+use svelte_gpui_editor::{Editor, SharedDocuments, Signals};
 use terminal::{TerminalView, Terminals};
 
 /// The sample code the scratch file starts from.
@@ -69,13 +74,17 @@ fn main() {
     let commands = gh::register(commands);
     let commands = git::register(commands);
     let commands = ripgrep::register(commands);
+    let commands = background::register(commands);
+    let commands = clipboard::register(commands);
+    let commands = fonts::register(commands);
+    let commands = highlight::register(commands);
     let commands = diff::register(commands, documents.clone());
     let terminals = Terminals::new(commands.emitter());
     let commands = terminals.register(commands);
     let lsp_for_views = lsp.clone();
     let elements = Elements::new().register("editor", move |host, cx| {
         let documents = documents.clone();
-        let lsp = lsp_for_views.clone();
+        let lsp = Arc::new(lsp_for_views.clone());
         let signals = signals.clone();
         cx.new(|cx| Editor::new(documents, lsp, &signals, host, cx))
     });

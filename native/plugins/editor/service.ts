@@ -1,6 +1,6 @@
 // The `editor` service: which files are open, which tab each pane shows, and what happens when
 // one is opened, saved or closed. The text itself lives in Rust, in documents the editor
-// element shows by id (see `src/editor/documents.rs`), so nothing here is lost when a pane is
+// element shows by id (svelte-gpui's editor package keeps them), so nothing here is lost when a pane is
 // drawn again. State is plain fields with a change signal, never `$state` (see the
 // grove-plugins skill).
 //
@@ -10,19 +10,35 @@
 
 import { Service, type Context } from "@neoworks/extension-system";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
-import type { Decoration, TextPosition } from "./decorations";
+import type {
+  Decoration,
+  DocumentEvent,
+  DocumentHost,
+  DocumentSummary,
+  EditorOptions,
+  EditorSelection,
+  EditorViewMethods,
+  IndentStyle,
+} from "@neoworks/svelte-gpui-editor";
 
 export type {
   BlockDecoration,
   Decoration,
+  DocumentEvent,
+  DocumentHost,
+  DocumentSummary,
+  EditorOptions,
+  EditorSelection,
+  EditorViewMethods,
   GutterDecoration,
   GutterMark,
   HighlightDecoration,
+  IndentStyle,
   InlayDecoration,
   LineEndDecoration,
   TextPosition,
   Tone,
-} from "./decorations";
+} from "@neoworks/svelte-gpui-editor";
 
 declare module "@neoworks/extension-system" {
   interface Context {
@@ -32,9 +48,6 @@ declare module "@neoworks/extension-system" {
 
 /** The pane type that shows documents; a pane of any other type is never given tabs. */
 export const EDITOR_PANE_TYPE = "editor";
-
-/** How a file is indented: tabs, or a number of spaces per level. */
-export type IndentStyle = { kind: "tabs" } | { kind: "spaces"; width: number };
 
 /** The styles the palette offers when changing a file's indentation, in the order it lists them. */
 export const INDENT_CHOICES: IndentStyle[] = [
@@ -64,66 +77,6 @@ export function indentFromSetting(value: string): IndentStyle {
   return { kind: "spaces", width: 4 };
 }
 
-/** What the editor's settings tell the host to do. */
-export interface EditorOptions {
-  /** The indentation of files whose own lines do not say. */
-  defaultIndent: IndentStyle;
-  smoothScroll: boolean;
-  indentGuides: boolean;
-  occurrenceHighlights: boolean;
-}
-
-/** A document as the host describes it. */
-export interface DocumentSummary {
-  id: number;
-  path: string | null;
-  title: string;
-  dirty: boolean;
-  /** How the file is indented; a host that does not say leaves it out. */
-  indent?: IndentStyle;
-}
-
-/** What the host tells the service about its documents. */
-export type DocumentEvent =
-  | { type: "opened"; summary: DocumentSummary }
-  | { type: "closed"; id: number }
-  | { type: "dirty"; id: number; dirty: boolean }
-  | { type: "saved"; id: number }
-  | { type: "edited"; id: number }
-  | { type: "syntax"; id: number }
-  | { type: "error"; id: number; message: string }
-  | { type: "selections"; id: number; row: number; column: number; count: number; selected: boolean }
-  | { type: "mode"; pane: string; mode: string; pending: string; commandLine: string | null }
-  | { type: "indent"; id: number; indent: IndentStyle }
-  | { type: "close-request"; id: number; discard: boolean }
-  | { type: "open-request"; id: number; path: string }
-  | { type: "change-request"; id: number; forward: boolean }
-  | { type: "notice"; message: string };
-
-/** The documents the Rust host keeps. A test supplies a fake. */
-export interface DocumentHost {
-  /** Opens a file, or finds the document that already has it. Rejects with the reason it failed. */
-  open(path: string): Promise<DocumentSummary>;
-  /** Closes a document, throwing away unsaved changes. */
-  close(id: number): Promise<void>;
-  /** Writes a document to its file. Rejects with the reason it failed. */
-  save(id: number): Promise<void>;
-  /** Replaces what one source has put on top of a document's text. An empty list removes the source's. */
-  setDecorations(id: number, source: string, decorations: Decoration[]): Promise<void>;
-  /** Tells the host what the editor's settings say. A host that has nothing to configure leaves it out. */
-  configure?(options: EditorOptions): Promise<void>;
-  /** Makes a document of text that belongs to no file; `name`'s extension says what language it is. */
-  openText(name: string, text: string): Promise<DocumentSummary>;
-  /** The text of a document. */
-  text(id: number): Promise<string>;
-  /** Replaces the text of a document made by `openText`. */
-  setText(id: number, text: string): Promise<void>;
-  /** Reads a document's file from disk again, dropping its edits. */
-  reload(id: number): Promise<void>;
-  /** Hears of everything that happens to documents. Returns the function that stops it. */
-  onEvent(handler: (event: DocumentEvent) => void): () => void;
-}
-
 /** What the service needs from the layout: where the focus is and when panes come and go. */
 export interface PaneHost {
   readonly focusedLeafId: string;
@@ -134,45 +87,6 @@ export interface PaneHost {
   onPaneClosed(listener: (leafId: string) => void): () => void;
 }
 
-/** The methods the editor element has, which a pane's view registers so commands can reach it. */
-export interface EditorViewMethods {
-  apply(command: { type: string; [field: string]: unknown }): Promise<{ changed: boolean }>;
-  /** Draws the view again, such as after the decorations of its document changed. */
-  refresh(): Promise<void>;
-  /** Shows what the language server says about the symbol at the cursor. */
-  hover(): Promise<void>;
-  /** Goes to the definition of the symbol at the cursor. */
-  definition(): Promise<void>;
-  /** Opens the completion panel at the cursor. */
-  complete(): Promise<void>;
-  /** Lists where the symbol at the cursor is used. */
-  references(): Promise<void>;
-  /** Goes to the type of the symbol at the cursor. */
-  typeDefinition(): Promise<void>;
-  /** Goes to the implementations of the symbol at the cursor. */
-  implementation(): Promise<void>;
-  /** Asks for a new name for the symbol at the cursor and renames it everywhere. */
-  rename(): Promise<void>;
-  /** Lists the fixes and refactors the language server offers at the cursor. */
-  codeActions(): Promise<void>;
-  /** Shows the signature of the call the cursor is in. */
-  signature(): Promise<void>;
-  /** Formats the document. */
-  format(): Promise<void>;
-  /** Scrolls so the row under a pointer at this y in the window, over the minimap, is in the middle of the editor. */
-  minimapScroll(windowY: number): Promise<void>;
-  /** Puts the cursor at a line and UTF-16 column, counted from zero, and scrolls to it. */
-  goto(line: number, character: number): Promise<void>;
-  /**
-   * Handles a right press at a point in window coordinates: the cursor moves there unless a
-   * selection covers it. Answers whether text is selected afterwards. A view that has no menu,
-   * such as a test's stand-in, leaves it out.
-   */
-  contextClick?(x: number, y: number): Promise<{ selected: boolean }>;
-  /** Every selection, as the positions of its two ends. A view that cannot say, such as a test's stand-in, leaves it out. */
-  selections?(): Promise<EditorSelection[]>;
-}
-
 /** A right press in an editor, where a menu of its actions is to open. */
 export interface ContextMenuRequest {
   leafId: string;
@@ -181,12 +95,6 @@ export interface ContextMenuRequest {
   y: number;
   /** Whether text is selected, which cut and copy act on. */
   hasSelection: boolean;
-}
-
-/** A selection as the positions of its two ends, counted from zero; the ends are equal for a bare cursor. */
-export interface EditorSelection {
-  anchor: TextPosition;
-  head: TextPosition;
 }
 
 /** A place to put the cursor once the document that has it is shown. */
@@ -244,10 +152,63 @@ export type CloseChoice = "save" | "discard" | "cancel";
 /** A question the shell is waiting on, drawn by an overlay. */
 export type Prompt = { kind: "confirm-close"; documentId: number; title: string } | { kind: "open-file" };
 
-/** The tabs of one pane: documents in the order they were opened there, and the one shown. */
+/** What a tab shows of its document: the text itself, or how it differs from a base. */
+export type TabKind = "file" | "diff";
+
+/** A document a tab draws read-only left of its own, and what the two sides are called, left first. */
+export interface Companion {
+  documentId: number;
+  labels: [string, string];
+}
+
+/** One tab of a pane. A pane has at most one tab of each kind for a document. */
+interface PaneTab {
+  documentId: number;
+  kind: TabKind;
+}
+
+/** A tab as the tab strip and other plugins see it: its document, what it shows of it, and the key that names it in its pane. */
+export interface TabInfo extends BufferInfo {
+  kind: TabKind;
+  key: string;
+}
+
+/** The tabs of one pane: in the order they were opened there, and the one shown. */
 interface PaneTabs {
-  tabs: number[];
-  active: number | null;
+  tabs: PaneTab[];
+  active: PaneTab | null;
+}
+
+/** The key that names a tab in its pane, such as `7` for a file and `7:diff` for its diff. */
+export function tabKey(documentId: number, kind: TabKind): string {
+  if (kind === "diff") {
+    return `${documentId}:diff`;
+  }
+  return String(documentId);
+}
+
+/** The document and kind a tab key names. */
+function parseTabKey(key: string): PaneTab {
+  if (key.endsWith(":diff")) {
+    return { documentId: Number(key.slice(0, -":diff".length)), kind: "diff" };
+  }
+  return { documentId: Number(key), kind: "file" };
+}
+
+/**
+ * The id of the editor view that draws a pane's tab of a kind. A diff tab has a view of its own,
+ * so decorations a source puts under `view:<id>:` show on the diff tab alone.
+ */
+export function viewIdOf(leafId: string, kind: TabKind): string {
+  if (kind === "diff") {
+    return `${leafId}~diff`;
+  }
+  return leafId;
+}
+
+/** Whether two tabs are the same tab. */
+function sameTab(first: PaneTab, second: PaneTab): boolean {
+  return first.documentId === second.documentId && first.kind === second.kind;
 }
 
 /** What a pane hides when nothing asked it to; one array, so a view does not see a new value each time. */
@@ -258,8 +219,11 @@ export class EditorService extends Service {
   private paneTabs = new Map<string, PaneTabs>();
   private viewsByLeaf = new Map<string, EditorViewMethods>();
   private cursorsById = new Map<number, CursorInfo>();
-  /** The decoration sources a pane leaves out, by `leafId:documentId`. */
+  /** The decoration sources a pane's tab leaves out, by `leafId:tabKey`. */
   private hiddenSources = new Map<string, string[]>();
+  /** The document a pane's tab draws read-only beside its own, by `leafId:tabKey`: the old side of a side-by-side diff. */
+  private companions = new Map<string, Companion>();
+  private diffTabListeners = new Set<(leafId: string, documentId: number) => void>();
   private promptState: Prompt | null = null;
   private answerClose: ((choice: CloseChoice) => void) | null = null;
   private messageText = "";
@@ -325,6 +289,30 @@ export class EditorService extends Service {
   }
 
   /**
+   * Shows a document's diff tab in the pane an opened document goes to, giving it one if it has
+   * none, and gives that pane the focus. Resolves to the pane, or null when there is no editor
+   * pane. What the tab compares with is the diff plugin's business.
+   */
+  showDiffTab(documentId: number): string | null {
+    const leafId = this.targetLeafId();
+    if (leafId === null) {
+      return null;
+    }
+    this.showIn(leafId, documentId, true, "diff");
+    this.panes.focus(leafId);
+    this.setMessage("");
+    return leafId;
+  }
+
+  /** Hears when a pane's diff tab goes, closed or with its document. Returns the function that stops it. */
+  onDiffTabClosed(listener: (leafId: string, documentId: number) => void): () => void {
+    this.diffTabListeners.add(listener);
+    return () => {
+      this.diffTabListeners.delete(listener);
+    };
+  }
+
+  /**
    * Opens a file as a document without showing it in any pane, for a view that draws it itself,
    * such as a diff. Resolves to the document's id, or null when it could not be opened. Pair it
    * with `releaseDocument`.
@@ -372,6 +360,26 @@ export class EditorService extends Service {
   }
 
   /**
+   * Brings the document open on a file up to date after another program, such as an agent,
+   * changed the file. Nothing happens when the file is not open or its document has unsaved
+   * changes, which are kept rather than overwritten.
+   */
+  async syncFile(path: string): Promise<void> {
+    const info = this.bufferAt(path);
+    if (info === null) {
+      return;
+    }
+    try {
+      const changed = await this.host.sync(info.id);
+      if (changed) {
+        await this.refreshViews();
+      }
+    } catch (error) {
+      this.setMessage(describeError(error));
+    }
+  }
+
+  /**
    * Lets go of a document `openDocument` or `openText` made once the view that drew it is done.
    * A document no pane has a tab for is closed, unless it has unsaved changes: that one gets a
    * tab, so the changes are not lost out of sight.
@@ -402,35 +410,54 @@ export class EditorService extends Service {
     return this.activeIn(this.panes.focusedLeafId);
   }
 
-  /** The document a pane shows, or null. Reactive. */
+  /** The document a pane shows, whichever kind of tab shows it, or null. Reactive. */
   activeIn(leafId: string): BufferInfo | null {
     this.changes.track();
-    const activeId = this.paneTabs.get(leafId)?.active;
-    if (activeId === undefined || activeId === null) {
+    const active = this.paneTabs.get(leafId)?.active;
+    if (active === undefined || active === null) {
       return null;
     }
-    const info = this.documentsById.get(activeId);
+    const info = this.documentsById.get(active.documentId);
     if (!info) {
       return null;
     }
     return info;
   }
 
+  /** The tab a pane shows, or null. Reactive. */
+  activeTabIn(leafId: string): TabInfo | null {
+    this.changes.track();
+    const active = this.paneTabs.get(leafId)?.active;
+    if (active === undefined || active === null) {
+      return null;
+    }
+    return this.tabInfoOf(active);
+  }
+
   /** The tabs of a pane, in order. Reactive. */
-  tabsIn(leafId: string): BufferInfo[] {
+  tabsIn(leafId: string): TabInfo[] {
     this.changes.track();
     const pane = this.paneTabs.get(leafId);
     if (!pane) {
       return [];
     }
-    const tabs: BufferInfo[] = [];
-    for (const id of pane.tabs) {
-      const info = this.documentsById.get(id);
-      if (info) {
+    const tabs: TabInfo[] = [];
+    for (const tab of pane.tabs) {
+      const info = this.tabInfoOf(tab);
+      if (info !== null) {
         tabs.push(info);
       }
     }
     return tabs;
+  }
+
+  /** What is known about a tab's document, with the tab's kind and key; null for a document that is gone. */
+  private tabInfoOf(tab: PaneTab): TabInfo | null {
+    const info = this.documentsById.get(tab.documentId);
+    if (!info) {
+      return null;
+    }
+    return { ...info, kind: tab.kind, key: tabKey(tab.documentId, tab.kind) };
   }
 
   /** Where the newest cursor of a document is, or null before it has moved. Reactive. */
@@ -653,8 +680,8 @@ export class EditorService extends Service {
    * Sets which decoration sources a pane leaves out when it shows a document, such as the git bars
    * under a diff that draws its own. An empty list shows them again.
    */
-  hideSources(leafId: string, documentId: number, sources: string[]): void {
-    const key = `${leafId}:${documentId}`;
+  hideSources(leafId: string, documentId: number, sources: string[], kind: TabKind = "file"): void {
+    const key = `${leafId}:${tabKey(documentId, kind)}`;
     if (sources.length === 0) {
       this.hiddenSources.delete(key);
     } else {
@@ -663,14 +690,48 @@ export class EditorService extends Service {
     this.changes.notify();
   }
 
-  /** The decoration sources a pane leaves out for a document. Reactive. */
-  hiddenSourcesIn(leafId: string, documentId: number): string[] {
+  /** The decoration sources a pane's tab of a document leaves out. Reactive. */
+  hiddenSourcesIn(leafId: string, documentId: number, kind: TabKind = "file"): string[] {
     this.changes.track();
-    const sources = this.hiddenSources.get(`${leafId}:${documentId}`);
+    const sources = this.hiddenSources.get(`${leafId}:${tabKey(documentId, kind)}`);
     if (sources === undefined) {
       return NO_SOURCES;
     }
     return sources;
+  }
+
+  /**
+   * Sets the document a pane's tab draws read-only to the left of its own, scrolled with it, such
+   * as the old side of a side-by-side diff, with what each side is called; null takes it away.
+   */
+  setCompanion(leafId: string, documentId: number, companion: Companion | null, kind: TabKind = "diff"): void {
+    const key = `${leafId}:${tabKey(documentId, kind)}`;
+    if (companion === null) {
+      this.companions.delete(key);
+    } else {
+      this.companions.set(key, companion);
+    }
+    this.changes.notify();
+  }
+
+  /** The document a pane's tab draws beside its own, or null. Reactive. */
+  companionOf(leafId: string, documentId: number, kind: TabKind): number | null {
+    this.changes.track();
+    const companion = this.companions.get(`${leafId}:${tabKey(documentId, kind)}`);
+    if (companion === undefined) {
+      return null;
+    }
+    return companion.documentId;
+  }
+
+  /** What the two sides of a pane's tab are called, `[left, right]`, when it draws a companion; empty otherwise. Reactive. */
+  sideLabelsOf(leafId: string, documentId: number, kind: TabKind): string[] {
+    this.changes.track();
+    const companion = this.companions.get(`${leafId}:${tabKey(documentId, kind)}`);
+    if (companion === undefined) {
+      return [];
+    }
+    return [...companion.labels];
   }
 
   /** The newest selection of a pane's editor, or null when the pane has none or cannot say. */
@@ -746,15 +807,22 @@ export class EditorService extends Service {
     };
   }
 
-  /** Shows a document the pane already has a tab for, and gives that pane the focus. */
-  select(leafId: string, documentId: number): void {
-    const pane = this.paneTabs.get(leafId);
-    if (!pane || !pane.tabs.includes(documentId)) {
+  /** Shows a document's tab of a kind that the pane already has, and gives that pane the focus. */
+  select(leafId: string, documentId: number, kind: TabKind = "file"): void {
+    const tab = this.findTab(leafId, { documentId, kind });
+    if (tab === null) {
       return;
     }
-    pane.active = documentId;
+    const pane = this.paneTabs.get(leafId) as PaneTabs;
+    pane.active = tab;
     this.panes.focus(leafId);
     this.setMessage("");
+  }
+
+  /** Like `select`, for the tab a key names, as the tab strip has it. */
+  selectKey(leafId: string, key: string): void {
+    const tab = parseTabKey(key);
+    this.select(leafId, tab.documentId, tab.kind);
   }
 
   /** Moves to the next tab of the focused pane (1) or the previous one (-1), wrapping at the ends. */
@@ -763,7 +831,8 @@ export class EditorService extends Service {
     if (!pane || pane.tabs.length < 2 || pane.active === null) {
       return;
     }
-    const position = pane.tabs.indexOf(pane.active);
+    const active = pane.active;
+    const position = pane.tabs.findIndex((tab) => sameTab(tab, active));
     const next = (position + step + pane.tabs.length) % pane.tabs.length;
     pane.active = pane.tabs[next];
     this.changes.notify();
@@ -775,29 +844,35 @@ export class EditorService extends Service {
   }
 
   /**
-   * Closes a pane's tab. The document stays open while another pane has a tab for it; closing
-   * its last tab closes the document, and asks first when it has unsaved changes. Resolves to
-   * false when the person chose to keep it.
+   * Closes a pane's tab of a document. The document stays open while it has another tab, in this
+   * pane or another; closing its last tab closes the document, and asks first when it has unsaved
+   * changes. Resolves to false when the person chose to keep it.
    */
-  async closeTab(leafId: string, documentId: number): Promise<boolean> {
-    const pane = this.paneTabs.get(leafId);
-    if (!pane || !pane.tabs.includes(documentId)) {
+  async closeTab(leafId: string, documentId: number, kind: TabKind = "file"): Promise<boolean> {
+    const tab = this.findTab(leafId, { documentId, kind });
+    if (tab === null) {
       return false;
     }
-    if (this.isShownElsewhere(documentId, leafId)) {
-      this.removeTab(leafId, documentId);
+    if (this.hasOtherTab(leafId, tab)) {
+      this.removeTab(leafId, tab);
       return true;
     }
     return this.close(documentId);
   }
 
+  /** Like `closeTab`, for the tab a key names, as the tab strip has it. */
+  closeKey(leafId: string, key: string): Promise<boolean> {
+    const tab = parseTabKey(key);
+    return this.closeTab(leafId, tab.documentId, tab.kind);
+  }
+
   /** Closes the focused pane's active tab, as the Close Tab menu item does. */
   async closeActiveTab(): Promise<boolean> {
-    const active = this.active();
+    const active = this.activeTabIn(this.panes.focusedLeafId);
     if (!active) {
       return false;
     }
-    return this.closeTab(this.panes.focusedLeafId, active.id);
+    return this.closeTab(this.panes.focusedLeafId, active.id, active.kind);
   }
 
   /**
@@ -903,60 +978,93 @@ export class EditorService extends Service {
     return editorPane;
   }
 
-  /** Gives a pane a tab for a document, and shows it there when `activate` is set. */
-  private showIn(leafId: string, documentId: number, activate: boolean): void {
+  /** Gives a pane a tab of a kind for a document, and shows it there when `activate` is set. */
+  private showIn(leafId: string, documentId: number, activate: boolean, kind: TabKind = "file"): void {
     let pane = this.paneTabs.get(leafId);
     if (!pane) {
       pane = { tabs: [], active: null };
       this.paneTabs.set(leafId, pane);
     }
-    if (!pane.tabs.includes(documentId)) {
-      pane.tabs.push(documentId);
+    let tab = this.findTab(leafId, { documentId, kind });
+    if (tab === null) {
+      tab = { documentId, kind };
+      pane.tabs.push(tab);
     }
     if (activate || pane.active === null) {
-      pane.active = documentId;
+      pane.active = tab;
     }
     this.changes.notify();
   }
 
-  /** Whether a pane other than `leafId` has a tab for the document. */
-  private isShownElsewhere(documentId: number, leafId: string): boolean {
+  /** The pane's tab that is the same as `wanted`, or null when it has none. */
+  private findTab(leafId: string, wanted: PaneTab): PaneTab | null {
+    const pane = this.paneTabs.get(leafId);
+    if (!pane) {
+      return null;
+    }
+    const found = pane.tabs.find((tab) => sameTab(tab, wanted));
+    if (found === undefined) {
+      return null;
+    }
+    return found;
+  }
+
+  /** Whether the tab's document has a tab other than it, in its pane or another. */
+  private hasOtherTab(leafId: string, tab: PaneTab): boolean {
     for (const [otherLeafId, pane] of this.paneTabs) {
-      if (otherLeafId !== leafId && pane.tabs.includes(documentId)) {
+      const others = pane.tabs.filter((other) => other.documentId === tab.documentId && !(otherLeafId === leafId && sameTab(other, tab)));
+      if (others.length > 0) {
         return true;
       }
     }
     return false;
   }
 
-  /** Takes a tab out of a pane; if it was the shown one, the tab beside it is shown instead. */
-  private removeTab(leafId: string, documentId: number): void {
+  /** Whether a pane other than `leafId` has a tab for the document. */
+  private isShownElsewhere(documentId: number, leafId: string): boolean {
+    for (const [otherLeafId, pane] of this.paneTabs) {
+      if (otherLeafId !== leafId && pane.tabs.some((tab) => tab.documentId === documentId)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Takes a tab out of a pane; if it was the shown one, the tab beside it is shown instead. A diff tab's listeners hear it went. */
+  private removeTab(leafId: string, removed: PaneTab): void {
     const pane = this.paneTabs.get(leafId);
     if (!pane) {
       return;
     }
-    const position = pane.tabs.indexOf(documentId);
+    const position = pane.tabs.findIndex((tab) => sameTab(tab, removed));
     if (position === -1) {
       return;
     }
     pane.tabs.splice(position, 1);
-    if (pane.active === documentId) {
+    if (pane.active !== null && sameTab(pane.active, removed)) {
       pane.active = null;
       if (pane.tabs.length > 0) {
         pane.active = pane.tabs[Math.min(position, pane.tabs.length - 1)];
       }
     }
+    this.hiddenSources.delete(`${leafId}:${tabKey(removed.documentId, removed.kind)}`);
+    this.companions.delete(`${leafId}:${tabKey(removed.documentId, removed.kind)}`);
     this.changes.notify();
+    if (removed.kind === "diff") {
+      for (const listener of [...this.diffTabListeners]) {
+        listener(leafId, removed.documentId);
+      }
+    }
   }
 
-  /** Forgets a document that is closed, taking its tab out of every pane. */
+  /** Forgets a document that is closed, taking its tabs out of every pane. */
   private forget(documentId: number): void {
     for (const leafId of [...this.paneTabs.keys()]) {
-      this.removeTab(leafId, documentId);
+      this.removeTab(leafId, { documentId, kind: "diff" });
+      this.removeTab(leafId, { documentId, kind: "file" });
     }
     this.documentsById.delete(documentId);
     this.cursorsById.delete(documentId);
-    this.dropHiddenSources((key) => key.endsWith(`:${documentId}`));
     this.changes.notify();
   }
 
@@ -1003,7 +1111,7 @@ export class EditorService extends Service {
     return active.id;
   }
 
-  /** A pane was split: the new one shows what the old one shows. */
+  /** A pane was split: the new one shows the file the old one shows. A diff stays with its pane. */
   private paneSplit(newLeafId: string, sourceLeafId: string): void {
     if (this.panes.paneTypeOf(newLeafId) !== EDITOR_PANE_TYPE) {
       return;
@@ -1012,13 +1120,21 @@ export class EditorService extends Service {
     if (sourceActive === undefined || sourceActive === null) {
       return;
     }
-    this.showIn(newLeafId, sourceActive, true);
+    this.showIn(newLeafId, sourceActive.documentId, true);
   }
 
-  /** A pane closed: documents only it showed move to a pane that is still there, so none is lost from view. */
+  /**
+   * A pane closed: documents only it showed move to a pane that is still there, so none is lost
+   * from view. They move as files; the diff plugin takes the pane's diffs away with it.
+   */
   private paneClosed(leafId: string): void {
     this.vimStates.delete(leafId);
     this.dropHiddenSources((key) => key.startsWith(`${leafId}:`));
+    for (const key of [...this.companions.keys()]) {
+      if (key.startsWith(`${leafId}:`)) {
+        this.companions.delete(key);
+      }
+    }
     const closed = this.paneTabs.get(leafId);
     if (!closed) {
       return;
@@ -1029,9 +1145,9 @@ export class EditorService extends Service {
       this.changes.notify();
       return;
     }
-    for (const documentId of closed.tabs) {
-      if (!this.isShownElsewhere(documentId, leafId)) {
-        this.showIn(survivor, documentId, false);
+    for (const tab of closed.tabs) {
+      if (!this.isShownElsewhere(tab.documentId, leafId)) {
+        this.showIn(survivor, tab.documentId, false);
       }
     }
     this.changes.notify();

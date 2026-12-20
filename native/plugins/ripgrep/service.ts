@@ -68,11 +68,11 @@ export class RipgrepService extends Service {
     super(ctx, "ripgrep");
   }
 
-  /** The directory the pickers search: the worktree the workspace shows, else its repository. Null when none is open. */
+  /** The directory the pickers search: the opened folder in the worktree the workspace shows, else its repository. Null when none is open. */
   root(): string | null {
-    const worktree = this.ctx.workspace.selectedWorktree();
-    if (worktree !== null) {
-      return worktree.path;
+    const folder = this.ctx.workspace.folder();
+    if (folder !== null) {
+      return folder;
     }
     const repo = this.ctx.workspace.repo();
     if (repo !== null) {

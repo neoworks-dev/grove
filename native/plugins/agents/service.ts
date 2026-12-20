@@ -8,12 +8,14 @@
 // The service follows a session while at least one pane shows it.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { AgentFocus, AppPresence, ConnectorInfo, SessionInfo } from "@suite/protocol/types";
+import type { AgentFocus, AppPresence, ConnectorInfo, SecretRequest, SessionInfo } from "@suite/protocol/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { SplitDirection } from "../layout/layoutTree";
 import type { Worktree } from "../../../src/shared/types";
 import { ChatSession } from "./chatSession";
 import { NamedRegistry, type AppComponent, type AppTool } from "./contributions";
+import { showEditQuestion, type EditDiffOpener, type ShownEdit } from "./editDiffs";
+import type { EditQuestion } from "./editQuestions";
 import { groupSessions, sessionTitle, siblingsOf, type SessionGroup } from "./sessions";
 import type { ConnectionState, DaemonAddress, SuiteClient, SuiteHost } from "./suiteClient";
 
@@ -28,6 +30,13 @@ export const AGENT_PANE_TYPE = "agent";
 
 /** What the client is called in the daemon's hello, and the connector name its windows register under. */
 const CLIENT_NAME = "grove";
+
+/**
+ * What the agent is told Grove is for when it connects. Without it the agent only sees the tool
+ * names, and has no reason to show the user code in the editor instead of pasting it in the chat.
+ */
+const GROVE_DESCRIPTION =
+  "The code editor the user reviews code in. Show them code with openFile (a file and a line), pull requests and issues with openIssue, and switch the open worktree to a branch or pull request with checkoutBranch.";
 
 /** How long the service waits on the daemon before it says the daemon is unavailable. */
 export interface AgentsTiming {
@@ -92,11 +101,19 @@ export interface Openers {
    * when the app has no diff view, which leaves the caller to show the file instead.
    */
   openDiff(path: string, texts?: { oldText: string; newText: string }): boolean;
+  /** Shows an edit the agent asks about as a diff in the editor, until it is closed again. */
+  showEditQuestion(question: EditQuestion): ShownEdit;
   /**
    * Shows an issue or a pull request in a GitHub pane. `repo` is `owner/name`; `kind` null looks
    * up which the number is. False when the app has no GitHub pane or none could be made.
    */
   openGithubItem(request: GithubItemRequest): Promise<boolean>;
+  /** Checks a branch out in the shown worktree and resolves to the branch it is on; rejects with the reason when refused. */
+  checkoutBranch(name: string): Promise<string>;
+  /** Checks a pull request's branch out in the shown worktree and resolves to the branch it is on; rejects with the reason when refused. */
+  checkoutPullRequest(number: number): Promise<string>;
+  /** Every file below a directory, relative to it, for `@` mentions; empty when there is no way to list them. */
+  listFiles(directory: string): Promise<readonly string[]>;
 }
 
 /** An issue or pull request the chat asks to be shown in Grove. */
@@ -114,7 +131,7 @@ export interface EditorOpener {
 }
 
 /** What the diff plugin offers the chat. */
-export interface DiffOpener {
+export interface DiffOpener extends EditDiffOpener {
   /** Shows how a file differs from HEAD, or from a text a caller names, drawn over the file in an editor. */
   showInEditor(path: string, base?: { text: string; label: string }): Promise<boolean>;
 }
@@ -125,17 +142,50 @@ export interface GithubOpener {
   openItem(request: GithubItemRequest): Promise<string | null>;
 }
 
+/** What the checkout plugin offers the chat. */
+export interface CheckoutOpener {
+  checkoutBranch(name: string): Promise<string>;
+  checkoutPullRequest(number: number): Promise<string>;
+}
+
 /** Openers for a service started without the editor and diff views, as in tests: nothing opens. */
 const NO_OPENERS: Openers = {
   openFile: () => {},
   revealFile: async () => {},
   openDiff: () => false,
+  showEditQuestion: () => ({ opened: Promise.resolve(), close: () => {} }),
   openGithubItem: async () => false,
+  checkoutBranch: async () => {
+    throw new Error("this window cannot check out branches");
+  },
+  checkoutPullRequest: async () => {
+    throw new Error("this window cannot check out branches");
+  },
+  listFiles: async () => [],
 };
 
-/** The editor, diff and GitHub services as the chat opens things in them. */
-export function serviceOpeners(editor: EditorOpener, diff: DiffOpener, github: GithubOpener): Openers {
+/** What the ripgrep service lists for `@` mentions. */
+export interface FileLister {
+  listFiles(directory: string): Promise<{ files: readonly string[] }>;
+}
+
+/** The editor, diff, GitHub, ripgrep and checkout services as the chat opens things in them. */
+export function serviceOpeners(
+  editor: EditorOpener,
+  diff: DiffOpener,
+  github: GithubOpener,
+  ripgrep?: FileLister,
+  checkout: CheckoutOpener = NO_OPENERS,
+): Openers {
   return {
+    checkoutBranch: (name) => checkout.checkoutBranch(name),
+    checkoutPullRequest: (number) => checkout.checkoutPullRequest(number),
+    listFiles: async (directory) => {
+      if (ripgrep === undefined) {
+        return [];
+      }
+      return (await ripgrep.listFiles(directory)).files;
+    },
     openFile: (path) => {
       editor.open(path);
     },
@@ -150,6 +200,7 @@ export function serviceOpeners(editor: EditorOpener, diff: DiffOpener, github: G
       void diff.showInEditor(path, { text: texts.oldText, label: "the agent's start" });
       return true;
     },
+    showEditQuestion: (question) => showEditQuestion(diff, question),
     openGithubItem: async (request) => {
       const leafId = await github.openItem(request);
       return leafId !== null;
@@ -193,6 +244,10 @@ export class AgentsService extends Service {
   private starting: Promise<void> | null = null;
   private current: AgentsState = { connection: "idle" };
   private sessionList: readonly SessionInfo[] = [];
+  private connectorList: readonly ConnectorInfo[] = [];
+  /** What the daemon asks this window for in secret, such as an API key typed for `/login`; never logged or kept past its answer. */
+  private secretRequests: readonly SecretRequest[] = [];
+  private stopSecrets: (() => void) | null = null;
   private address: DaemonAddress | null = null;
   private appName = CLIENT_NAME;
   /** The neoui components Grove offers the agent, and the tools their buttons call. */
@@ -267,6 +322,16 @@ export class AgentsService extends Service {
     return this.openers.openGithubItem(request);
   }
 
+  /** Checks a branch out in the shown worktree; resolves to the branch it is on, and rejects with the reason when refused. */
+  checkoutBranch(name: string): Promise<string> {
+    return this.openers.checkoutBranch(name);
+  }
+
+  /** Checks a pull request's branch out in the shown worktree; resolves to the branch it is on, and rejects with the reason when refused. */
+  checkoutPullRequest(number: number): Promise<string> {
+    return this.openers.checkoutPullRequest(number);
+  }
+
   /** The absolute path a tool call names: a relative one is taken from the shown worktree. Throws when there is none to take it from. */
   resolvePath(path: string): string {
     if (path.startsWith("/")) {
@@ -285,7 +350,7 @@ export class AgentsService extends Service {
   }
 
   /**
-   * Shows how a file changed in a diff pane: against HEAD, or between the two texts a tool call
+   * Shows how a file changed in a diff tab: against HEAD, or between the two texts a tool call
    * reported when they are given. Without a diff view the file itself is shown.
    */
   openDiff(path: string, texts?: { oldText: string; newText: string }): void {
@@ -293,6 +358,36 @@ export class AgentsService extends Service {
       return;
     }
     this.openers.openFile(path);
+  }
+
+  /**
+   * Shows an edit a session's agent asks about as a diff tab in the editor. Opening it focuses the
+   * editor, so the focus then goes to the pane that shows the session, where the question is
+   * answered. Returns the function that takes the diff away again.
+   */
+  showEditQuestion(sessionId: string, question: EditQuestion): () => void {
+    const shown = this.openers.showEditQuestion(question);
+    void shown.opened.then(() => {
+      const chatLeafId = this.paneOfSession(sessionId);
+      if (chatLeafId !== null) {
+        this.panes.focus(chatLeafId);
+      }
+    });
+    return () => shown.close();
+  }
+
+  /** The pane that shows a session's chat, the focused one when several do, or null when none does. */
+  private paneOfSession(sessionId: string): string | null {
+    const showing = this.panes
+      .leafIds()
+      .filter((leafId) => this.panes.paneTypeOf(leafId) === AGENT_PANE_TYPE && this.sessionOfPane(leafId) === sessionId);
+    if (showing.includes(this.panes.focusedLeafId)) {
+      return this.panes.focusedLeafId;
+    }
+    if (showing.length === 0) {
+      return null;
+    }
+    return showing[0];
   }
 
   /** How the connection to the daemon is doing. Reactive. */
@@ -307,6 +402,32 @@ export class AgentsService extends Service {
     return this.sessionList;
   }
 
+  /** The oldest question the daemon has asked this window for a secret in the session, or undefined. Reactive. */
+  secretRequestFor(sessionId: string): SecretRequest | undefined {
+    this.changes.track();
+    return this.secretRequests.find((request) => request.session === sessionId);
+  }
+
+  /** Answers a secret question with what was typed, or with nothing when the user gave up. The value goes to the daemon and nowhere else. */
+  answerSecret(id: string, value?: string): void {
+    this.secretRequests = this.secretRequests.filter((request) => request.id !== id);
+    this.changes.notify();
+    if (this.client === null) {
+      return;
+    }
+    try {
+      this.client.answerSecret(id, value);
+    } catch (error) {
+      this.fail(error);
+    }
+  }
+
+  /** Every connector the daemon knows: apps, and the language servers and MCP servers it runs. Reactive. */
+  connectors(): readonly ConnectorInfo[] {
+    this.changes.track();
+    return this.connectorList;
+  }
+
   /** The sessions of the open repository grouped by worktree, the shown worktree first. Reactive. */
   groups(): SessionGroup[] {
     const selected = this.workspace.selectedWorktree();
@@ -315,6 +436,40 @@ export class AgentsService extends Service {
       selectedId = selected.id;
     }
     return groupSessions(this.sessions(), this.workspace.worktrees(), selectedId);
+  }
+
+  /**
+   * The session an agent pane that shows none takes up: the most recently active one in the
+   * shown worktree, leaving out those whose tab the user closed. Null when there is none. Reactive.
+   */
+  latestSession(): SessionInfo | null {
+    this.changes.track();
+    const shown = this.groups().find((group) => group.selected);
+    if (shown === undefined) {
+      return null;
+    }
+    let latest: SessionInfo | null = null;
+    for (const row of shown.rows) {
+      if (this.closedTabs.has(row.info.id)) {
+        continue;
+      }
+      if (latest === null || row.info.lastActivity > latest.lastActivity) {
+        latest = row.info;
+      }
+    }
+    return latest;
+  }
+
+  /** Makes a pane that shows no session show the latest one of the shown worktree, when there is one. */
+  showLatestSession(leafId: string): void {
+    if (this.sessionOfPane(leafId) !== null) {
+      return;
+    }
+    const latest = this.latestSession();
+    if (latest === null) {
+      return;
+    }
+    this.showSession(leafId, latest.id);
   }
 
   /** The sessions in the same worktree as this one, the tabs of its pane. Reactive. */
@@ -468,6 +623,28 @@ export class AgentsService extends Service {
     return this.chat(sessionId);
   }
 
+  /** The conversation of the focused agent pane, else of the first agent pane there is, or undefined when no pane shows one. Reactive. */
+  shownChat(): ChatSession | undefined {
+    const focused = this.focusedChat();
+    if (focused !== undefined) {
+      return focused;
+    }
+    for (const leafId of this.panes.leafIds()) {
+      if (this.panes.paneTypeOf(leafId) !== AGENT_PANE_TYPE) {
+        continue;
+      }
+      const sessionId = this.sessionOfPane(leafId);
+      if (sessionId === null) {
+        continue;
+      }
+      const chat = this.chat(sessionId);
+      if (chat !== undefined) {
+        return chat;
+      }
+    }
+    return undefined;
+  }
+
   /** Whether a pane shows the session. Reactive. */
   isShown(sessionId: string): boolean {
     return this.panes
@@ -554,6 +731,7 @@ export class AgentsService extends Service {
       openFile: (path) => this.openFile(path),
       openDiff: (path, texts) => this.openDiff(path, texts),
       directory: () => this.sessionInfo(sessionId)?.cwd,
+      appName: () => this.appName,
     });
     chat.start();
     return chat;
@@ -627,6 +805,21 @@ export class AgentsService extends Service {
     }
     this.panes.splitFocused("row", AGENT_PANE_TYPE);
     this.panes.setPaneState(this.panes.focusedLeafId, { sessionId });
+  }
+
+  /**
+   * Opens the latest session of the shown worktree in a pane, whoever started it, and starts a
+   * new one only when the worktree has none. Resolves to the session's id, or null when the
+   * daemon could not be reached or refused.
+   */
+  async openLatestOrNewSession(): Promise<string | null> {
+    await this.ensureStarted();
+    const latest = this.latestSession();
+    if (latest === null) {
+      return this.newSession();
+    }
+    this.openSession(latest.id);
+    return latest.id;
   }
 
   /**
@@ -773,6 +966,15 @@ export class AgentsService extends Service {
       this.sessionList = sessions;
       this.changes.notify();
     });
+    this.stopSecrets = client.onSecretRequest((request) => {
+      this.secretRequests = [...this.secretRequests.filter((known) => known.id !== request.id), request];
+      this.changes.notify();
+    });
+    this.connectorList = client.connectors.value;
+    client.connectors.on((connectors) => {
+      this.connectorList = connectors;
+      this.changes.notify();
+    });
     this.sessionList = await client.listSessions();
     this.changes.notify();
     await this.register(client);
@@ -830,6 +1032,7 @@ export class AgentsService extends Service {
       kind: "app",
       title: "Grove",
       open: true,
+      description: GROVE_DESCRIPTION,
       context: this.presenceContext(),
     };
     if (this.appName !== CLIENT_NAME) {
@@ -972,7 +1175,11 @@ export class AgentsService extends Service {
       entry.chat = new ChatSession(client, sessionId, (source) => this.assetSource(source), {
         openFile: (path) => this.openFile(path),
         openDiff: (path, texts) => this.openDiff(path, texts),
+        showEditQuestion: (question) => this.showEditQuestion(sessionId, question),
         directory: () => this.sessionInfo(sessionId)?.cwd,
+        waiting: () => this.sessionInfo(sessionId)?.waiting,
+        listFiles: (directory) => this.openers.listFiles(directory),
+        appName: () => this.appName,
       });
       entry.chat.start();
     }
@@ -1010,6 +1217,10 @@ export class AgentsService extends Service {
     this.clearRetryTimer();
     this.registered = false;
     this.movingTo = null;
+    // The daemon drops a question when its client goes, so none is kept for the next connection.
+    this.stopSecrets?.();
+    this.stopSecrets = null;
+    this.secretRequests = [];
     for (const entry of this.followed.values()) {
       if (entry.chat !== null) {
         entry.chat.stop();

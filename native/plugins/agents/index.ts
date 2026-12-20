@@ -16,9 +16,10 @@ import { createSuiteHost } from "./suiteHost";
 
 export const agents = {
   name: "agents",
-  inject: ["slots", "sidebar", "workspace", "commands", "keymap", "layout", "sidecar", "editor", "diff", "explorer", "github"],
+  inject: ["slots", "sidebar", "workspace", "commands", "keymap", "layout", "sidecar", "editor", "diff", "explorer", "github", "ripgrep", "checkout"],
   apply(ctx: Context) {
-    const service = new AgentsService(ctx, createSuiteHost(), ctx.layout, ctx.workspace, undefined, serviceOpeners(ctx.editor, ctx.diff, ctx.github));
+    const openers = serviceOpeners(ctx.editor, ctx.diff, ctx.github, ctx.ripgrep, ctx.checkout);
+    const service = new AgentsService(ctx, createSuiteHost(), ctx.layout, ctx.workspace, undefined, openers);
     ctx.effect(() => service.registerTools(groveTools(service)), "agents.tools");
     ctx.effect(() => service.registerComponents(groveComponents), "agents.components");
     ctx.slots.register("main", {
@@ -52,8 +53,9 @@ export const agents = {
 };
 
 /**
- * Opens a fresh chat beside the editor once the first repository is open, as Grove's default
- * layout. The pane closes like any other; the editor keeps the focus.
+ * Opens a chat beside the editor once the first repository is open, as Grove's default layout:
+ * the latest session of the shown worktree, else a fresh one. The pane closes like any other;
+ * the editor keeps the focus.
  */
 function openChatOnStart(ctx: Context, service: AgentsService): void {
   const stop = ctx.workspace.onSelectionChange((worktree: unknown) => {
@@ -62,7 +64,7 @@ function openChatOnStart(ctx: Context, service: AgentsService): void {
     }
     stop();
     const editorLeafId = ctx.layout.focusedLeafId;
-    void service.newSession().then(() => ctx.layout.focus(editorLeafId));
+    void service.openLatestOrNewSession().then(() => ctx.layout.focus(editorLeafId));
   });
 }
 

@@ -1200,6 +1200,8 @@ export interface RepoInfo {
   path: string
   name: string
   currentBranch: string
+  /** A folder in no git repository: its one worktree is the folder itself, with no branch. */
+  plainFolder?: boolean
 }
 
 /** One line a worktree's browser tab logged to its console. */

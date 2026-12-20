@@ -65,8 +65,10 @@
   {:else if view.place.view === "item"}
     <ItemPage
       item={view.item}
+      checkout={view.checkout}
       {icons}
       onbrowser={() => github.openInBrowser(leafId)}
+      oncheckout={() => void github.checkOutPullRequest(leafId)}
       onfile={(file: PullFile) => void github.openFile(leafId, file)}
       ondraft={(text: string) => github.setDraft(leafId, text)}
       oncomment={() => github.askToComment(leafId)}

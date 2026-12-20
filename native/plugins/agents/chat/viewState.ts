@@ -9,7 +9,10 @@ export class ChatViewState {
   private expandedResults = false;
   private thoughtsShown = false;
   private openedRefs: ReadonlySet<string> = new Set();
+  private hoveredRef: string | undefined;
   private changes: ChangeSignal = createChangeSignal();
+  /** Apart from `changes`, so moving the pointer does not lay the chat's rows out again. */
+  private hoverChanges: ChangeSignal = createChangeSignal();
 
   /** Whether tool results and cards are shown in full. Reactive. */
   get expanded(): boolean {
@@ -49,6 +52,24 @@ export class ChatViewState {
     }
     this.openedRefs = next;
     this.changes.notify();
+  }
+
+  /** The ref of the reply under the pointer: its rows are apart, its copy button shows for any of them. Reactive. */
+  get hoveredReply(): string | undefined {
+    this.hoverChanges.track();
+    return this.hoveredRef;
+  }
+
+  /** Notes that the pointer entered or left a row of the reply `ref`. */
+  hoverReply(ref: string, over: boolean): void {
+    if (over) {
+      this.hoveredRef = ref;
+    } else if (this.hoveredRef === ref) {
+      this.hoveredRef = undefined;
+    } else {
+      return;
+    }
+    this.hoverChanges.notify();
   }
 
   /** The items to draw: thoughts only while they are shown. */

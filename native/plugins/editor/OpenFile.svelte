@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import { Input, Text, View } from "@neoworks/svelte-gpui/ui";
+  import Modal from "../frame/Modal.svelte";
   import { colors, fontSize, overlayPanel, radius } from "../theme/tokens";
   import type { EditorService } from "./service";
 
@@ -32,11 +33,8 @@
 </script>
 
 {#if open}
-  <View
-    style={{ position: "absolute", inset: 0, align: "center", background: "#00000066", paddingTop: 96 }}
-    onpress={() => service.cancelPrompt()}
-  >
-    <View style={{ ...overlayPanel, width: 520, padding: 12, gap: 8 }} onpress={() => {}}>
+  <Modal top={96} scrim="#00000066" onclose={() => service.cancelPrompt()}>
+    <View style={{ ...overlayPanel, width: 520, padding: 12, gap: 8, cursor: "default" }} onpress={() => {}}>
       <Text style={{ fontSize: fontSize.xs, color: colors.muted }}>Open file</Text>
       <Input
         bind:this={field}
@@ -48,5 +46,5 @@
         onsubmit={(text) => service.submitOpenFile(text)}
       />
     </View>
-  </View>
+  </Modal>
 {/if}

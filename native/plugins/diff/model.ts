@@ -15,9 +15,32 @@ export type DiffMode = "inline" | "split";
 /**
  * What the old side of a file's diff is. `head` and `index` compare the file with the commit or
  * the index; `staged` compares the index with the commit, which is what a commit would contain;
- * a text is anything else, such as what an agent started from.
+ * a text is anything else, such as what an agent started from; a commit is the file as that
+ * commit has it, such as the point a pull request's branch left its base at.
  */
-export type DiffBase = "head" | "index" | "staged" | { text: string; label: string };
+export type DiffBase = "head" | "index" | "staged" | TextBase | CommitBase;
+
+/** An old side that is a text a caller names. */
+export interface TextBase {
+  text: string;
+  label: string;
+}
+
+/** An old side that is a commit, by its hexadecimal id. */
+export interface CommitBase {
+  commit: string;
+  label: string;
+}
+
+/** Whether a base is a text a caller gave. */
+export function isTextBase(base: DiffBase): base is TextBase {
+  return typeof base === "object" && "text" in base;
+}
+
+/** Whether a base is a commit. */
+export function isCommitBase(base: DiffBase): base is CommitBase {
+  return typeof base === "object" && "commit" in base;
+}
 
 /** What the old side is called in the diff tab's strip. */
 export function baseLabel(base: DiffBase): string {

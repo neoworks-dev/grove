@@ -30,6 +30,7 @@ import { voiceRoutes } from './voice'
 import { settingsRoutes } from './settings'
 import { miscRoutes } from './misc'
 import { debugRoutes } from './debug'
+import { pullReviewRoutes } from './pullReview'
 import { switchboardHarnesses } from '../agents/switchboard/harnesses'
 import { debugAdapterPlugins } from '../debug/adapters'
 
@@ -63,6 +64,7 @@ export const routePlugins = [
   settingsRoutes,
   miscRoutes,
   debugRoutes,
+  pullReviewRoutes,
   // Debug adapters, one plugin each, registered into the adapter registry.
   ...debugAdapterPlugins,
   // Agent harnesses. Each registers itself into the harness registry and can be

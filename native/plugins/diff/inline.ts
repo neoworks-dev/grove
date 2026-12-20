@@ -10,7 +10,7 @@
 
 import { viewIdOf, type EditorService } from "../editor/service";
 import type { DiffHost, GitBase } from "./diffHost";
-import { baseLabel, type DiffBase, type DiffMode, type Hunk } from "./model";
+import { baseLabel, isCommitBase, isTextBase, type DiffBase, type DiffMode, type Hunk } from "./model";
 
 /** How long edits are gathered before the difference is worked out again. */
 const REAPPLY_DELAY_MS = 120;
@@ -140,12 +140,12 @@ export class InlineDiffs {
 
   /** Shows a file that cannot be opened, as a deleted one cannot, as nothing against its base. Null when the base has no such file either. */
   private async showGone(path: string, base: DiffBase): Promise<DiffTab | null> {
-    const gitBase = gitBaseOf(base);
-    if (gitBase === null) {
+    const revision = revisionOf(base);
+    if (revision === null) {
       return this.showDetached(path, base, "");
     }
     try {
-      const known = await this.host.baseText(path, gitBase);
+      const known = await this.host.baseText(path, revision);
       if (!known.exists) {
         return null;
       }
@@ -390,8 +390,11 @@ export class InlineDiffs {
 
   /** The old text a base names: HEAD for the staged changes. */
   private async oldTextOf(path: string, base: DiffBase): Promise<string> {
-    if (typeof base === "object") {
+    if (isTextBase(base)) {
       return base.text;
+    }
+    if (isCommitBase(base)) {
+      return (await this.host.baseText(path, base.commit)).text;
     }
     if (base === "index") {
       return (await this.host.baseText(path, "index")).text;
@@ -489,7 +492,7 @@ function newLabelOf(overlay: Overlay): string {
   if (overlay.base === "staged") {
     return "Index";
   }
-  if (typeof overlay.base === "object") {
+  if (isTextBase(overlay.base)) {
     return "After";
   }
   return "Working tree (deleted)";
@@ -500,7 +503,21 @@ function sameBase(first: DiffBase, second: DiffBase): boolean {
   if (typeof first === "string" || typeof second === "string") {
     return first === second;
   }
-  return first.text === second.text && first.label === second.label;
+  if (isCommitBase(first) && isCommitBase(second)) {
+    return first.commit === second.commit;
+  }
+  if (isTextBase(first) && isTextBase(second)) {
+    return first.text === second.text && first.label === second.label;
+  }
+  return false;
+}
+
+/** What git reads an old side from when it is HEAD, the index or a commit: the name `git_base_text` takes. */
+function revisionOf(base: DiffBase): string | null {
+  if (isCommitBase(base)) {
+    return base.commit;
+  }
+  return gitBaseOf(base);
 }
 
 /** The git base an overlay's old side is, when it is one. */

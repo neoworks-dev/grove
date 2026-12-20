@@ -33,6 +33,7 @@
   { "id": "explorer", "plugin": "explorer" },
   { "id": "worktrees", "plugin": "worktrees" },
   { "id": "checkout", "plugin": "checkout" },
+  { "id": "pull-review", "plugin": "pull-review" },
   { "id": "extensions-view", "plugin": "extensions-view" },
   { "id": "agents", "plugin": "agents" },
   { "id": "github", "plugin": "github" },

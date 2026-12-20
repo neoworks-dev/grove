@@ -44,6 +44,7 @@ export class CheckoutService extends Service {
   private noticeText = "";
   private busyNow = false;
   private changes: ChangeSignal = createChangeSignal();
+  private checkoutListeners = new Set<() => void>();
 
   constructor(
     ctx: Context,
@@ -68,6 +69,14 @@ export class CheckoutService extends Service {
   busy(): boolean {
     this.changes.track();
     return this.busyNow;
+  }
+
+  /** Hears when a branch or a pull request was checked out. Returns the function that stops. */
+  onChanged(listener: () => void): () => void {
+    this.checkoutListeners.add(listener);
+    return () => {
+      this.checkoutListeners.delete(listener);
+    };
   }
 
   /** The local and remote branches of the shown worktree's repository, for a picker. */
@@ -156,7 +165,11 @@ export class CheckoutService extends Service {
     this.busyNow = true;
     this.changes.notify();
     try {
-      return await run();
+      const result = await run();
+      for (const listener of [...this.checkoutListeners]) {
+        listener();
+      }
+      return result;
     } finally {
       this.busyNow = false;
       this.changes.notify();

@@ -19,8 +19,8 @@
 //!   `hunk_unstage { path, row }` takes the hunk at `row` of the index out of it again.
 //!   `hunk_revert { id, base, row }` puts the old lines of the hunk against `head` or `index` back
 //!   in the document. Each answers `{ ok }` or fails with what git said.
-//! - `git_base_text { path, base }` answers `{ exists, text }` for the file as `head` or `index`
-//!   has it.
+//! - `git_base_text { path, base }` answers `{ exists, text }` for the file as `head`, `index` or
+//!   a commit (its hexadecimal id) has it.
 //! - `git_discard { paths: [{ path, untracked }] }` puts files back as the index has them, and
 //!   deletes the untracked ones.
 
@@ -33,7 +33,7 @@ use editor_core::{Command as EditorCommand, Decoration, DocumentId};
 use serde_json::{Value, json};
 use svelte_gpui::{CommandError, Commands};
 use svelte_gpui_editor::SharedDocuments;
-use crate::git::run_git;
+use crate::git::{is_commit_id, run_git};
 
 /// Registers the diff and hunk commands over the documents.
 pub fn register(commands: Commands, documents: SharedDocuments) -> Commands {
@@ -159,13 +159,17 @@ fn repository_file(path: &Path) -> Result<RepositoryFile, CommandError> {
     Ok(RepositoryFile { root, relative: relative.to_string_lossy().replace('\\', "/") })
 }
 
-/// The text of a file as `head` or `index` has it, or none when that has no such file.
+/// The text of a file as `head`, `index` or a commit has it, or none when that has no such file.
 fn base_text(file: &RepositoryFile, base: &str) -> Result<Option<String>, CommandError> {
     let spec = match base {
         "head" => format!("HEAD:{}", file.relative),
         "index" => format!(":{}", file.relative),
+        commit if is_commit_id(commit) => format!("{commit}:{}", file.relative),
         other => {
-            return Err(CommandError::with_code("InvalidArguments", format!("a base is head or index, not {other:?}")));
+            return Err(CommandError::with_code(
+                "InvalidArguments",
+                format!("a base is head, index or a commit id, not {other:?}"),
+            ));
         }
     };
     Ok(run_git(&file.root, &["show", &spec]))
@@ -455,6 +459,23 @@ mod tests {
         assert_eq!(git_base_text(&json!({ "path": path, "base": "index" })).unwrap()["text"], "2\n");
         let fresh = directory.join("new.txt").display().to_string();
         assert_eq!(git_base_text(&json!({ "path": fresh, "base": "head" })).unwrap()["exists"], false);
+    }
+
+    #[test]
+    fn base_text_reads_a_file_as_a_commit_has_it_and_refuses_other_names() {
+        let directory = repository("base-commit", "1\n");
+        let file = directory.join("a.txt");
+        let first = git_output(&directory, &["rev-parse", "HEAD"]).trim().to_string();
+        std::fs::write(&file, "2\n").unwrap();
+        git_output(
+            &directory,
+            &["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "commit", "-q", "-am", "Second"],
+        );
+        let path = file.display().to_string();
+        assert_eq!(git_base_text(&json!({ "path": path, "base": first })).unwrap()["text"], "1\n");
+        assert_eq!(git_base_text(&json!({ "path": path, "base": "head" })).unwrap()["text"], "2\n");
+        let error = git_base_text(&json!({ "path": path, "base": "main; rm -rf" })).unwrap_err();
+        assert_eq!(error.code.as_deref(), Some("InvalidArguments"));
     }
 
     #[test]

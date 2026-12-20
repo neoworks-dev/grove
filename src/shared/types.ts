@@ -63,6 +63,21 @@ export interface DiffFile {
   staged: boolean
 }
 
+/** The commit a branch is reviewed against: where it left the base branch, and the ref that was used to find it. */
+export interface ReviewBase {
+  commit: string
+  /** The ref the merge base was taken against, such as `origin/main`. */
+  ref: string
+}
+
+/** One file that differs between a commit and the working tree, for a review. */
+export interface ReviewFile {
+  path: string
+  /** Where a renamed file was. */
+  oldPath?: string
+  changeType: DiffChangeType
+}
+
 export interface DiffSides {
   path: string
   original: string // content at base/HEAD (empty for added/untracked)

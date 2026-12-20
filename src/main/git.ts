@@ -25,7 +25,7 @@ import type {
   MergeCommitSummary
 } from '../shared/types'
 
-function gitFor(repoPath: string): SimpleGit {
+export function gitFor(repoPath: string): SimpleGit {
   return simpleGit({ baseDir: repoPath })
 }
 

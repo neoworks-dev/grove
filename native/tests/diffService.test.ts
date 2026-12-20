@@ -120,6 +120,50 @@ describe("a file that is gone", () => {
   });
 });
 
+describe("a commit as the old side", () => {
+  const COMMIT = "1a2b3c4d5e6f";
+
+  test("shows the file's own document against the text the commit has, and says which commit that is", async () => {
+    const setup = await setUp();
+    setup.host.commits.set(COMMIT, new Map([[FILE, "from the commit\n"]]));
+    expect(await setup.diff.showInEditor(FILE, { commit: COMMIT, label: "main @ 1a2b3c4" })).toBe(true);
+    const { leafId, documentId } = focused(setup);
+    expect(setup.editor.activeTabIn(leafId)).toMatchObject({ kind: "diff", path: FILE });
+    expect(setup.host.calls).toEqual([`apply inline new=${documentId} old=- "from the commit\n"`]);
+    expect(setup.diff.inlineView(leafId, documentId)).toMatchObject({ baseLabel: "main @ 1a2b3c4", newLabel: "Working tree", staged: false });
+  });
+
+  test("cannot be staged or reverted, since the hunks are not the index's", async () => {
+    const setup = await setUp();
+    setup.host.commits.set(COMMIT, new Map([[FILE, "from the commit\n"]]));
+    await setup.diff.showInEditor(FILE, { commit: COMMIT, label: "main @ 1a2b3c4" });
+    await setup.diff.stageHunk();
+    expect(setup.diff.notice()).toBe("Only a diff of a file against HEAD or the index can be staged.");
+    await setup.diff.revertHunk();
+    expect(setup.diff.notice()).toBe("Only a diff of a file against HEAD or the index can be reverted.");
+  });
+
+  test("a file the pull request deleted shows as nothing against what the commit had, and a file neither has shows nothing", async () => {
+    const setup = await setUp();
+    setup.host.commits.set(COMMIT, new Map([["/repo/gone.rs", "was here\n"]]));
+    expect(await setup.diff.showInEditor("/repo/gone.rs", { commit: COMMIT, label: "base" })).toBe(true);
+    expect(setup.diff.inlineView(focused(setup).leafId, focused(setup).documentId)).toMatchObject({ newLabel: "Working tree (deleted)" });
+    expect(await setup.diff.showInEditor("/repo/nowhere.rs", { commit: COMMIT, label: "base" })).toBe(false);
+  });
+
+  test("shown again for another commit, the same tab shows the new base", async () => {
+    const setup = await setUp();
+    setup.host.commits.set(COMMIT, new Map([[FILE, "first\n"]]));
+    setup.host.commits.set("9f8e7d6c5b4a", new Map([[FILE, "second\n"]]));
+    await setup.diff.showInEditor(FILE, { commit: COMMIT, label: "one" });
+    await setup.diff.showInEditor(FILE, { commit: "9f8e7d6c5b4a", label: "two" });
+    const { leafId, documentId } = focused(setup);
+    expect(setup.editor.tabsIn(leafId)).toHaveLength(1);
+    expect(setup.host.calls.at(-1)).toBe(`apply inline new=${documentId} old=- "second\n"`);
+    expect(setup.diff.inlineView(leafId, documentId)?.baseLabel).toBe("two");
+  });
+});
+
 describe("two texts", () => {
   test("shown again reuse their tab, and different texts get one of their own", async () => {
     const setup = await setUp();

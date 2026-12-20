@@ -15,7 +15,7 @@ describe("which-key's vim table", () => {
   test("g, z and the brackets list what finishes them", () => {
     expect(keysAfter("g")).toContain("g");
     expect(keysAfter("g")).toContain("U");
-    expect(keysAfter("z")).toEqual(["t", "z", "b"]);
+    expect(keysAfter("z")).toEqual(["t", "z .", "b -"]);
     expect(keysAfter("]")).toEqual(["c"]);
   });
 

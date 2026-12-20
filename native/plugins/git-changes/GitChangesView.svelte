@@ -9,8 +9,10 @@
   import arrowClockwise from "@phosphor-icons/core/regular/arrow-clockwise.svg";
   import arrowCounterClockwise from "@phosphor-icons/core/regular/arrow-counter-clockwise.svg";
   import check from "@phosphor-icons/core/regular/check.svg";
+  import checkSquare from "@phosphor-icons/core/regular/check-square.svg";
   import minus from "@phosphor-icons/core/regular/minus.svg";
   import plus from "@phosphor-icons/core/regular/plus.svg";
+  import square from "@phosphor-icons/core/regular/square.svg";
   import { untrack } from "svelte";
   import ChangeTree from "../explorer/ChangeTree.svelte";
   import type { ChangeTreeNode } from "../explorer/changeTree";
@@ -202,7 +204,17 @@
           </View>
         {/snippet}
         {#snippet trailing(node: ChangeTreeNode<ChangeEntry>, hovered: boolean)}
-          {#if hovered && node.item !== undefined && node.item.review !== true}
+          {#if node.item !== undefined && node.item.review === true}
+            <!-- A file of the review: the box that says it was read, always drawn so what is left can be seen at a glance. -->
+            {@const reviewed = node.item}
+            <Button
+              style={{ ...buttonStyle, color: reviewed.viewed === true ? colors.green : colors.dim }}
+              hover={{ background: colors.hover, color: colors.text }}
+              onpress={() => changes.toggleViewed(reviewed)}
+            >
+              <Icon svg={reviewed.viewed === true ? checkSquare : square} size={14} />
+            </Button>
+          {:else if hovered && node.item !== undefined}
             {@const entry = node.item}
             {#if !entry.staged}
               <Button style={{ ...buttonStyle, color: colors.dim }} hover={{ background: colors.redSoft, color: colors.red }} onpress={() => changes.beginDiscard([entry])}>

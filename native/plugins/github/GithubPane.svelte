@@ -70,6 +70,8 @@
       oncheckout={() => void github.checkOutPullRequest(leafId)}
       onreview={() => void github.reviewPullRequest(leafId)}
       onfile={(file: PullFile) => void github.openFile(leafId, file)}
+      viewed={view.viewed}
+      ontoggleViewed={(path: string) => github.toggleViewed(leafId, path)}
     />
   {:else}
     <ItemList list={view.list} kind={view.place.listKind} onopen={(item: ItemSummary) => void github.showItem(leafId, item)} />

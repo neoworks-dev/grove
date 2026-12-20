@@ -4,7 +4,9 @@ import type { ReviewBase, ReviewFile, RepoInfo, Worktree } from "../../src/share
 import type { GhRunner } from "../plugins/github/client";
 import { baseCommitLabel, parseBranchPull, reviewTitle, statusText, type ActiveReview } from "../plugins/pull-review/model";
 import { PullReviewService, type ReviewCheckout } from "../plugins/pull-review/service";
+import { ViewedStore } from "../plugins/pull-review/store";
 import { bootWorkspace, settle, type Route } from "./support/fakeSidecar";
+import { MemoryReviewFiles } from "./support/memoryReviewFiles";
 
 const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "feature" };
 const worktree: Worktree = {
@@ -22,8 +24,8 @@ const worktree: Worktree = {
 const MERGE_BASE = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b";
 
 const pullFiles: ReviewFile[] = [
-  { path: "src/a.ts", changeType: "modified" },
-  { path: "docs/new.md", changeType: "added" },
+  { path: "src/a.ts", changeType: "modified", blob: "blob-a" },
+  { path: "docs/new.md", changeType: "added", blob: "blob-new" },
 ];
 
 describe("what gh says about a branch", () => {
@@ -49,6 +51,7 @@ describe("saying what a review compares with", () => {
     baseRef: "origin/main",
     baseCommit: MERGE_BASE,
     files: pullFiles,
+    viewed: {},
   };
 
   test("a pull request is named by its number, and a base picked by hand by the branch", () => {
@@ -68,12 +71,15 @@ interface Boot {
   pull?: string | null;
   files?: ReviewFile[];
   picked?: string;
+  /** Where the viewed marks are kept; a second boot over the same files is a restart. */
+  memory?: MemoryReviewFiles;
 }
 
 /** The review service over a worktree on `feature`, with git answering from a table and `gh` from `pull`. */
 async function bootReview(options: Boot = {}) {
   const calls: { channel: string; args: unknown[] }[] = [];
   const state = { files: options.files ?? pullFiles };
+  const memory = options.memory ?? new MemoryReviewFiles();
   const harness = await bootWorkspace({
     "repo:open": () => ({ info, worktrees: [worktree] }),
     "state:getRepo": () => ({}),
@@ -131,6 +137,9 @@ async function bootReview(options: Boot = {}) {
       service = new PullReviewService(ctx, {
         runGh,
         checkout,
+        worktrees: { createDetached: async () => worktree, removeClean: async () => {} },
+        store: new ViewedStore(memory),
+        showChanges: () => {},
         onFilesChanged: (handler) => {
           filesChanged = handler;
           return () => {};
@@ -145,6 +154,7 @@ async function bootReview(options: Boot = {}) {
     calls,
     ghCalls,
     state,
+    memory,
     setPull: (answer: string | null) => {
       pull = answer;
     },
@@ -194,7 +204,7 @@ describe("a worktree whose branch has an open pull request", () => {
     const harness = await bootReview();
     let heard = 0;
     harness.service.onBaseChanged(() => (heard += 1));
-    harness.state.files = [...pullFiles, { path: "src/b.ts", changeType: "added" }];
+    harness.state.files = [...pullFiles, { path: "src/b.ts", changeType: "added", blob: "blob-b" }];
     harness.filesChanged();
     await settle(600);
     expect(harness.service.active()?.files).toHaveLength(3);
@@ -241,5 +251,109 @@ describe("a worktree without a pull request", () => {
     await harness.service.chooseBase();
     expect(harness.service.active()).toBeNull();
     expect(harness.service.notice()).toBe("Could not find where this branch left develop.");
+  });
+});
+
+describe("marking files as viewed", () => {
+  test("a file marked as viewed is not left to read, and the others still are", async () => {
+    const { service } = await bootReview();
+    expect(service.remaining()).toBe(2);
+    service.setViewed("src/a.ts", true);
+    expect(service.remaining()).toBe(1);
+    expect(service.reviewedChanges()).toMatchObject({ summary: "1 of 2 left" });
+    expect([...(service.reviewedChanges()?.viewed ?? [])]).toEqual(["src/a.ts"]);
+    service.setViewed("src/a.ts", false);
+    expect(service.remaining()).toBe(2);
+  });
+
+  test("a mark on a path the review does not list is ignored, and every file viewed reads as all viewed", async () => {
+    const { service } = await bootReview();
+    service.setViewed("not/listed.ts", true);
+    expect(service.remaining()).toBe(2);
+    service.setViewed("src/a.ts", true);
+    service.setViewed("docs/new.md", true);
+    expect(service.remaining()).toBe(0);
+    expect(service.reviewedChanges()?.summary).toBe("all 2 viewed");
+  });
+
+  test("the mark goes away when the file's content changes, and the file is back in the queue", async () => {
+    const harness = await bootReview();
+    harness.service.setViewed("src/a.ts", true);
+    harness.service.setViewed("docs/new.md", true);
+    harness.state.files = [
+      { path: "src/a.ts", changeType: "modified", blob: "blob-a-after-a-push" },
+      { path: "docs/new.md", changeType: "added", blob: "blob-new" },
+    ];
+    harness.filesChanged();
+    await settle(600);
+    expect(harness.service.remaining()).toBe(1);
+    expect([...(harness.service.reviewedChanges()?.viewed ?? [])]).toEqual(["docs/new.md"]);
+    harness.state.files = pullFiles;
+    harness.filesChanged();
+    await settle(600);
+    expect(harness.service.remaining()).toBe(1);
+  });
+
+  test("marks are kept across a restart, for that worktree and pull request", async () => {
+    const first = await bootReview();
+    first.service.setViewed("src/a.ts", true);
+    await settle(20);
+    const second = await bootReview({ memory: first.memory });
+    expect(second.service.remaining()).toBe(1);
+    expect([...(second.service.reviewedChanges()?.viewed ?? [])]).toEqual(["src/a.ts"]);
+  });
+
+  test("a restart finds a file that changed meanwhile unmarked, and keeps that for the next one", async () => {
+    const first = await bootReview();
+    first.service.setViewed("src/a.ts", true);
+    await settle(20);
+    const changed: ReviewFile[] = [
+      { path: "src/a.ts", changeType: "modified", blob: "blob-a-new" },
+      { path: "docs/new.md", changeType: "added", blob: "blob-new" },
+    ];
+    const second = await bootReview({ memory: first.memory, files: changed });
+    expect(second.service.remaining()).toBe(2);
+    await settle(20);
+    const third = await bootReview({ memory: first.memory, files: pullFiles });
+    expect(third.service.remaining()).toBe(2);
+  });
+
+  test("another pull request, or another base, has marks of its own", async () => {
+    const first = await bootReview();
+    first.service.setViewed("src/a.ts", true);
+    await settle(20);
+    const other = await bootReview({ memory: first.memory, pull: '{"number":13,"baseRefName":"main"}' });
+    expect(other.service.remaining()).toBe(2);
+    expect(other.service.viewedPathsOfPull(13)?.size).toBe(0);
+    expect(other.service.viewedPathsOfPull(12)).toBeNull();
+  });
+
+  test("toggling a file by its absolute path marks it, and unmarks it again, but only for files of the review", async () => {
+    const { service } = await bootReview();
+    expect(service.toggleViewedAt("/work/repo/src/a.ts")).toBe(true);
+    expect(service.remaining()).toBe(1);
+    expect(service.toggleViewedAt("/work/repo/src/a.ts")).toBe(true);
+    expect(service.remaining()).toBe(2);
+    expect(service.toggleViewedAt("/work/repo/README.md")).toBe(false);
+    expect(service.toggleViewedAt("/elsewhere/src/a.ts")).toBe(false);
+  });
+
+  test("the next file to read follows the current one in path order, skips what is viewed, and comes round to the first", async () => {
+    const { service } = await bootReview();
+    expect(service.nextUnviewed(null)?.path).toBe("docs/new.md");
+    expect(service.nextUnviewed("docs/new.md")?.path).toBe("src/a.ts");
+    expect(service.nextUnviewed("src/a.ts")?.path).toBe("docs/new.md");
+    service.setViewed("src/a.ts", true);
+    expect(service.nextUnviewed("docs/new.md")?.path).toBe("docs/new.md");
+    service.setViewed("docs/new.md", true);
+    expect(service.nextUnviewed("docs/new.md")).toBeNull();
+  });
+
+  test("a failed write is logged and the mark still shows", async () => {
+    const { service, memory } = await bootReview();
+    memory.failNextWrite = "disk full";
+    service.setViewed("src/a.ts", true);
+    await settle(20);
+    expect(service.remaining()).toBe(1);
   });
 });

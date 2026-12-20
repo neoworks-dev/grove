@@ -104,6 +104,8 @@ export interface GithubView {
    * state tells how reviewing it in a worktree of its own stands, since only one of the two runs at a time.
    */
   checkout: CheckoutState & { available: boolean; reviewAvailable: boolean };
+  /** The paths of the pull request's files marked as viewed, when it is the one being reviewed in the shown worktree; else null. */
+  viewed: ReadonlySet<string> | null;
 }
 
 /** What the service needs to know about the open folder. */
@@ -145,6 +147,10 @@ export interface GithubCheckout {
 export interface GithubReview {
   /** Opens the pull request in its own worktree; resolves to the worktree's name, and rejects with the reason when refused. */
   reviewPullRequest(number: number): Promise<string>;
+  /** The paths of the files marked as viewed when the pull request is the one reviewed in the shown worktree, else null. Reactive. */
+  viewedPathsOfPull(number: number): ReadonlySet<string> | null;
+  /** Marks a file of that review as viewed, or takes the mark away. */
+  setViewed(path: string, viewed: boolean): void;
 }
 
 /** What the service asks of the app beyond its own plugins. */
@@ -242,7 +248,26 @@ export class GithubService extends Service {
     const place = this.placeOf(leafId);
     const record = this.recordOf(leafId);
     const checkout = { ...record.checkout, available: this.canCheckOut(record), reviewAvailable: this.canReview(record) };
-    return { place, repo: this.repoOf(place, record), failure: record.failure, list: record.list, item: record.item, checkout };
+    return { place, repo: this.repoOf(place, record), failure: record.failure, list: record.list, item: record.item, checkout, viewed: this.viewedOf(record) };
+  }
+
+  /** Marks a file of the pull request a pane shows as viewed, or takes the mark away, when that pull request is being reviewed. */
+  toggleViewed(leafId: string, path: string): void {
+    const record = this.recordOf(leafId);
+    const viewed = this.viewedOf(record);
+    if (this.deps.review === undefined || viewed === null) {
+      return;
+    }
+    this.deps.review.setViewed(path, !viewed.has(path));
+  }
+
+  /** The viewed files of the pull request a pane shows, when it is the one under review. */
+  private viewedOf(record: PaneRecord): ReadonlySet<string> | null {
+    const detail = record.item.detail;
+    if (this.deps.review === undefined || detail === null || detail.kind !== "pull") {
+      return null;
+    }
+    return this.deps.review.viewedPathsOfPull(detail.number);
   }
 
   /** The title of a GitHub pane. Reactive. */

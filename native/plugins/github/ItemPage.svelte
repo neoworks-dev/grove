@@ -27,9 +27,13 @@
     /** Opens the pull request in a worktree of its own. */
     onreview: () => void;
     onfile: (file: PullFile) => void;
+    /** The files marked as viewed when the pull request is under review in the shown worktree; else null. */
+    viewed: ReadonlySet<string> | null;
+    /** Marks a file as viewed, or takes the mark away. */
+    ontoggleViewed: (path: string) => void;
   }
 
-  let { item, checkout, icons, onbrowser, oncheckout, onreview, onfile }: Props = $props();
+  let { item, checkout, icons, onbrowser, oncheckout, onreview, onfile, viewed, ontoggleViewed }: Props = $props();
 
   const now = Date.now();
   const detail = $derived(item.detail);
@@ -142,7 +146,7 @@
       </View>
 
       {#if pull !== null}
-        <PullSections checks={item.checks} reviews={item.reviews} files={item.files} loaded={item.extras !== "loading"} {icons} {onfile} />
+        <PullSections checks={item.checks} reviews={item.reviews} files={item.files} loaded={item.extras !== "loading"} {icons} {onfile} {viewed} {ontoggleViewed} />
       {/if}
 
       {#if item.extrasMessage !== ""}

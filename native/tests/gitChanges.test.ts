@@ -249,25 +249,61 @@ describe("a review's files", () => {
     baseLabel: "main @ 1a2b3c4",
     baseCommit: "1a2b3c4d5e6f",
     files: [
-      { path: "src/b.ts", changeType: "modified" as const },
-      { path: "docs/new.md", changeType: "added" as const },
+      { path: "src/b.ts", changeType: "modified" as const, blob: "blob-b" },
+      { path: "docs/new.md", changeType: "added" as const, blob: "blob-new" },
     ],
+    viewed: new Set<string>(),
+    summary: "2 of 2 left",
   };
+  const noMarks = { setViewed: () => {} };
 
   test("are a section of their own before the staged and unstaged ones, named for the review", async () => {
     const { service } = await setUp({ files: changed });
     expect(service.reviewSection()).toBeNull();
-    service.registerReview({ active: () => review });
+    service.registerReview({ active: () => review, ...noMarks });
     const section = service.reviewSection();
     expect(section?.title).toBe("Pull request #12");
     expect(section?.entries.map((entry) => entry.key)).toEqual(["review:docs/new.md", "review:src/b.ts"]);
     const names = sectionsOf(service.files(), section).map((node) => node.name);
-    expect(names).toEqual(["Pull request #12 · 2", "Staged Changes · 1", "Changes · 2"]);
+    expect(names).toEqual(["Pull request #12 · 2 of 2 left", "Staged Changes · 1", "Changes · 2"]);
+  });
+
+  test("carry the viewed mark of each file, and the heading says how many are left", async () => {
+    const { service } = await setUp({ files: changed });
+    service.registerReview({ active: () => ({ ...review, viewed: new Set(["src/b.ts"]), summary: "1 of 2 left" }), ...noMarks });
+    const section = service.reviewSection();
+    expect(section?.entries.map((entry) => entry.viewed)).toEqual([false, true]);
+    expect(section?.summary).toBe("1 of 2 left");
+  });
+
+  test("toggling a file's mark asks the review to set the opposite of what it has, and ignores a file that is not the review's", async () => {
+    const { service } = await setUp({ files: changed });
+    const asked: [string, boolean][] = [];
+    service.registerReview({
+      active: () => ({ ...review, viewed: new Set(["src/b.ts"]) }),
+      setViewed: (path, viewed) => asked.push([path, viewed]),
+    });
+    const entries = service.reviewSection()?.entries as ChangeEntry[];
+    service.toggleViewed(entries[0]);
+    service.toggleViewed(entries[1]);
+    service.toggleViewed(service.files().staged[0]);
+    expect(asked).toEqual([
+      ["docs/new.md", true],
+      ["src/b.ts", false],
+    ]);
+  });
+
+  test("a file of the review opens by its path, and a path that is not one opens nothing", async () => {
+    const { service, spies } = await setUp({ files: changed });
+    service.registerReview({ active: () => review, ...noMarks });
+    expect(await service.openReviewFile("docs/new.md")).toBe(true);
+    expect(await service.openReviewFile("a.txt")).toBe(false);
+    expect(spies.opened.map((opened) => opened.path)).toEqual(["/work/repo/docs/new.md"]);
   });
 
   test("open against the review's base commit, not the index", async () => {
     const { service, spies } = await setUp({ files: changed });
-    service.registerReview({ active: () => review });
+    service.registerReview({ active: () => review, ...noMarks });
     const entry = service.reviewSection()?.entries[1];
     await service.open(entry as ChangeEntry);
     expect(spies.opened).toEqual([{ path: "/work/repo/src/b.ts", base: { commit: "1a2b3c4d5e6f", label: "main @ 1a2b3c4" } }]);
@@ -277,7 +313,7 @@ describe("a review's files", () => {
   test("go when the worktree has no review any more, or the source is taken away", async () => {
     const { service } = await setUp({ files: changed });
     let current: typeof review | null = review;
-    const stop = service.registerReview({ active: () => current });
+    const stop = service.registerReview({ active: () => current, ...noMarks });
     current = null;
     expect(service.reviewSection()).toBeNull();
     current = review;

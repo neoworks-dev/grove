@@ -98,13 +98,15 @@ interface Setup {
   reviewed: number[];
   /** Why the checkout or the review refuses, or null to let it through. */
   refusal: string | null;
+  /** The pull request being reviewed in the shown worktree and its files marked as viewed, or null when none is. */
+  reviewing: { number: number; viewed: Set<string> } | null;
 }
 
 /** The service over a fake `gh`, a real layout, and fakes for the diffs and the browser. */
 async function setUp(): Promise<Setup> {
   const root = new RootContext();
   const gh = fakeGh();
-  const setup = { gh, shown: [], opened: [], head: new Map<string, string>(), urls: [], checkedOut: [], reviewed: [], refusal: null } as unknown as Setup;
+  const setup = { gh, shown: [], opened: [], head: new Map<string, string>(), urls: [], checkedOut: [], reviewed: [], refusal: null, reviewing: null } as unknown as Setup;
   const diffs: GithubDiffs = {
     async showInEditor(path, base) {
       setup.shown.push({ path, base });
@@ -148,6 +150,22 @@ async function setUp(): Promise<Setup> {
               throw new Error(setup.refusal);
             }
             return `pr-${number}`;
+          },
+          viewedPathsOfPull(number) {
+            if (setup.reviewing === null || setup.reviewing.number !== number) {
+              return null;
+            }
+            return setup.reviewing.viewed;
+          },
+          setViewed(path, viewed) {
+            if (setup.reviewing === null) {
+              return;
+            }
+            if (viewed) {
+              setup.reviewing.viewed.add(path);
+            } else {
+              setup.reviewing.viewed.delete(path);
+            }
           },
         },
       });
@@ -549,6 +567,28 @@ describe("checking a pull request out", () => {
     await other.github.reviewPullRequest(otherLeaf);
     expect(other.reviewed).toEqual([]);
     expect(other.github.view(otherLeaf).checkout.status).toBe("error");
+  });
+
+  test("the page carries the viewed files only for the pull request that is being reviewed here", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup);
+    expect(setup.github.view(leafId).viewed).toBeNull();
+    setup.reviewing = { number: 8, viewed: new Set() };
+    expect(setup.github.view(leafId).viewed).toBeNull();
+    setup.reviewing = { number: 9, viewed: new Set(["src/a.ts"]) };
+    expect([...(setup.github.view(leafId).viewed ?? [])]).toEqual(["src/a.ts"]);
+  });
+
+  test("pressing a file's box marks it viewed, and again takes the mark away, but only while the pull request is under review", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup);
+    setup.github.toggleViewed(leafId, "src/a.ts");
+    expect(setup.reviewing).toBeNull();
+    setup.reviewing = { number: 9, viewed: new Set() };
+    setup.github.toggleViewed(leafId, "src/a.ts");
+    expect([...setup.reviewing.viewed]).toEqual(["src/a.ts"]);
+    setup.github.toggleViewed(leafId, "src/a.ts");
+    expect([...setup.reviewing.viewed]).toEqual([]);
   });
 
   test("showing another item clears what the last checkout said", async () => {

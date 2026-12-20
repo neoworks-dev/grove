@@ -21,6 +21,65 @@ export interface ActiveReview {
   baseCommit: string;
   /** The files that differ from that commit. */
   files: ReviewFile[];
+  /** The files marked as viewed, by path, each with the content it was viewed at. A file whose content moved on is not in it. */
+  viewed: ViewedMarks;
+}
+
+/** The files marked as viewed, by path, each with the blob its content had when it was marked. */
+export type ViewedMarks = Record<string, string>;
+
+/** Whether a file is marked as viewed at the content it has now. */
+export function isViewedFile(marks: ViewedMarks, file: ReviewFile): boolean {
+  return marks[file.path] === file.blob;
+}
+
+/** The marks that still hold: those of files that are still listed with the content they were viewed at. */
+export function currentMarks(marks: ViewedMarks, files: ReviewFile[]): ViewedMarks {
+  const kept: ViewedMarks = {};
+  for (const file of files) {
+    if (isViewedFile(marks, file)) {
+      kept[file.path] = file.blob;
+    }
+  }
+  return kept;
+}
+
+/** The files not yet viewed, in path order. */
+export function unviewedFiles(files: ReviewFile[], marks: ViewedMarks): ReviewFile[] {
+  return sortedByPath(files).filter((file) => !isViewedFile(marks, file));
+}
+
+/**
+ * The file to read next: the first one after `afterPath` in path order that is not viewed, going
+ * back to the first of them after the last. Null when every file is viewed. With no `afterPath`,
+ * or one that is not listed, it is the first unviewed file.
+ */
+export function nextUnviewedFile(files: ReviewFile[], marks: ViewedMarks, afterPath: string | null): ReviewFile | null {
+  const unviewed = unviewedFiles(files, marks);
+  if (unviewed.length === 0) {
+    return null;
+  }
+  if (afterPath === null) {
+    return unviewed[0];
+  }
+  const later = unviewed.find((file) => file.path.localeCompare(afterPath) > 0);
+  if (later !== undefined) {
+    return later;
+  }
+  return unviewed[0];
+}
+
+/** How many files are left, as the heading says it: "3 of 5 left", or "all 5 viewed". */
+export function remainingText(total: number, remaining: number): string {
+  if (remaining === 0) {
+    return `all ${total} viewed`;
+  }
+  return `${remaining} of ${total} left`;
+}
+
+/** The files by path, which is the order the tree lists them in. */
+function sortedByPath(files: ReviewFile[]): ReviewFile[] {
+  return [...files].sort((first, second) => first.path.localeCompare(second.path));
 }
 
 /** The pull request `gh pr view` names for a branch. A merged or closed one counts: its changes are still worth reading. */

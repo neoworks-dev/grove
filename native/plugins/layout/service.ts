@@ -20,7 +20,11 @@ import {
   type LayoutNode,
   type SplitDirection,
 } from "./layoutTree";
+import type { LayoutStore } from "./store";
 import { nextZoom, ZOOM_FIELD, zoomOfState, type ZoomDirection } from "./zoom";
+
+/** How long the layout waits after a change before it is written, so a drag is written once. */
+const SAVE_DELAY_MS = 500;
 
 declare module "@neoworks/extension-system" {
   interface Context {
@@ -45,6 +49,12 @@ export class LayoutService extends Service implements LayoutHost {
   private splitListeners: PaneSplitListener[] = [];
   private closedListeners: PaneClosedListener[] = [];
   private changes: ChangeSignal = createChangeSignal();
+  /** Where the layout is kept between runs, once `restoreFrom` was given one. */
+  private store: LayoutStore | null = null;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Settles once the layout of the last run is in place, or there was none. */
+  private restoring: Promise<void> = Promise.resolve();
+  private restoredFromSave = false;
 
   /** `newPaneTypeId` is what a split opens; null opens another pane of the type that was split. */
   constructor(ctx: Context, defaultPaneTypeId: string, newPaneTypeId: string | null) {
@@ -53,6 +63,65 @@ export class LayoutService extends Service implements LayoutHost {
     this.rootNode = first;
     this.focusedId = first.id;
     this.newPaneTypeId = newPaneTypeId;
+  }
+
+  /**
+   * Puts back the layout the store kept from the last run, and keeps every change in it from then
+   * on. A layout that cannot be read leaves the default one.
+   */
+  restoreFrom(store: LayoutStore): Promise<void> {
+    this.restoring = this.restore(store);
+    return this.restoring;
+  }
+
+  /** Settles once the layout of the last run is in place, so a plugin opening panes at start does not race it. */
+  ready(): Promise<void> {
+    return this.restoring;
+  }
+
+  /** Whether the layout shown is the one kept from the last run, rather than the default. */
+  wasRestored(): boolean {
+    return this.restoredFromSave;
+  }
+
+  /** Reads the kept layout and shows it, then starts keeping changes. */
+  private async restore(store: LayoutStore): Promise<void> {
+    try {
+      const saved = await store.load();
+      if (saved !== null) {
+        this.rootNode = saved.root;
+        this.focusedId = saved.focusedLeafId;
+        this.restoredFromSave = true;
+        this.changes.notify();
+      }
+    } catch (error) {
+      this.ctx.logger.warn(`layout: could not read the saved layout: ${String(error)}`);
+    }
+    this.store = store;
+  }
+
+  /** Reruns the layout's readers, and keeps the layout a moment later, once a drag or a burst of changes is over. */
+  private changed(): void {
+    this.changes.notify();
+    if (this.store === null) {
+      return;
+    }
+    if (this.saveTimer !== null) {
+      clearTimeout(this.saveTimer);
+    }
+    this.saveTimer = setTimeout(() => this.save(), SAVE_DELAY_MS);
+  }
+
+  /** Writes the layout as it is now. */
+  private save(): void {
+    this.saveTimer = null;
+    const store = this.store;
+    if (store === null) {
+      return;
+    }
+    store.save({ root: this.rootNode, focusedLeafId: this.focusedId }).catch((error) => {
+      this.ctx.logger.warn(`layout: could not save the layout: ${String(error)}`);
+    });
   }
 
   /** The tree of panes. Reactive. */
@@ -75,7 +144,7 @@ export class LayoutService extends Service implements LayoutHost {
 
   set collapsingLeafId(leafId: string | null) {
     this.collapsingId = leafId;
-    this.changes.notify();
+    this.changed();
   }
 
   /** How many panes are open. Reactive. */
@@ -127,7 +196,7 @@ export class LayoutService extends Service implements LayoutHost {
       return;
     }
     this.rootNode = updateLeafState(this.rootNode, leafId, patch);
-    this.changes.notify();
+    this.changed();
   }
 
   /** How far a pane is zoomed, 1 for as drawn. Kept in its state, so it moves with the pane. Reactive. */
@@ -165,7 +234,7 @@ export class LayoutService extends Service implements LayoutHost {
     const created = createLeaf(newPaneType);
     this.rootNode = splitLeaf(this.rootNode, source.id, direction, created, "after");
     this.focusedId = created.id;
-    this.changes.notify();
+    this.changed();
     for (const listener of this.splitListeners) {
       listener(created.id, source.id);
     }
@@ -177,7 +246,7 @@ export class LayoutService extends Service implements LayoutHost {
       return;
     }
     this.focusedId = leafId;
-    this.changes.notify();
+    this.changed();
   }
 
   /** Moves the focus to the next pane in reading order, wrapping at the end. */
@@ -197,14 +266,14 @@ export class LayoutService extends Service implements LayoutHost {
     const remaining = removeLeaf(this.rootNode, leafId);
     this.collapsingId = null;
     if (remaining === null) {
-      this.changes.notify();
+      this.changed();
       return;
     }
     this.rootNode = remaining;
     if (!findLeaf(remaining, this.focusedId)) {
       this.focusedId = leaves(remaining)[0].id;
     }
-    this.changes.notify();
+    this.changed();
     for (const listener of this.closedListeners) {
       listener(leafId);
     }
@@ -214,7 +283,7 @@ export class LayoutService extends Service implements LayoutHost {
   dropPane(draggedLeafId: string, targetLeafId: string, zone: DropZone): void {
     this.rootNode = moveLeaf(this.rootNode, draggedLeafId, targetLeafId, zone);
     this.focusedId = draggedLeafId;
-    this.changes.notify();
+    this.changed();
   }
 
   /** Panes here share the window by fractions; none holds a fixed size. */
@@ -230,7 +299,7 @@ export class LayoutService extends Service implements LayoutHost {
   /** Moves the boundary between two children of a split. */
   resize(splitId: string, gutterIndex: number, deltaFraction: number, minBefore: number, minAfter: number): void {
     this.rootNode = resizeGutter(this.rootNode, splitId, gutterIndex, deltaFraction, minBefore, minAfter);
-    this.changes.notify();
+    this.changed();
   }
 
   /** Panes here never hold pixels, so there is nothing to record. */

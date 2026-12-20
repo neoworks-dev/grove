@@ -1,0 +1,87 @@
+import { describe, expect, test } from "bun:test";
+import { Context as RootContext, type Context } from "@neoworks/extension-system";
+import { leaves } from "../plugins/layout/layoutTree";
+import { LayoutService } from "../plugins/layout/service";
+import { LayoutStore, layoutPath, parseLayout, type LayoutFiles } from "../plugins/layout/store";
+
+/** A data directory in memory. */
+function memoryFiles(): LayoutFiles & { written: Map<string, string> } {
+  const written = new Map<string, string>();
+  return {
+    written,
+    async dataDirectory() {
+      return "/data";
+    },
+    async readIfExists(path) {
+      const text = written.get(path);
+      if (text === undefined) {
+        return null;
+      }
+      return text;
+    },
+    async writeText(path, text) {
+      written.set(path, text);
+    },
+  };
+}
+
+/** A layout service of one editor pane, as the plugin makes it. */
+async function makeLayout(): Promise<LayoutService> {
+  const root = new RootContext();
+  let layout!: LayoutService;
+  await root.plugin({
+    name: "layout-test",
+    apply: (ctx: Context) => {
+      layout = new LayoutService(ctx, "editor", null);
+    },
+  });
+  return layout;
+}
+
+describe("the layout between runs", () => {
+  test("is put back with its panes, the focus and each pane's zoom", async () => {
+    const files = memoryFiles();
+    const first = await makeLayout();
+    await first.restoreFrom(new LayoutStore(files));
+    expect(first.wasRestored()).toBe(false);
+    first.splitFocused("row", "agent");
+    first.setPaneState(first.focusedLeafId, { sessionId: "s1" });
+    first.zoomFocused("in");
+    const focused = first.focusedLeafId;
+    await Bun.sleep(600);
+    expect(files.written.has(layoutPath("/data"))).toBe(true);
+
+    const second = await makeLayout();
+    await second.restoreFrom(new LayoutStore(files));
+    expect(second.wasRestored()).toBe(true);
+    expect(leaves(second.root).map((leaf) => leaf.paneTypeId)).toEqual(["editor", "agent"]);
+    expect(second.focusedLeafId).toBe(focused);
+    expect(second.paneState(focused)).toEqual({ sessionId: "s1", zoom: 1.1 });
+  });
+
+  test("is written once after a burst of changes, not on every one", async () => {
+    const files = memoryFiles();
+    let writes = 0;
+    const counting: LayoutFiles = {
+      ...files,
+      async writeText(path, text) {
+        writes += 1;
+        await files.writeText(path, text);
+      },
+    };
+    const layout = await makeLayout();
+    await layout.restoreFrom(new LayoutStore(counting));
+    for (let step = 0; step < 10; step += 1) {
+      layout.zoomFocused("in");
+    }
+    await Bun.sleep(600);
+    expect(writes).toBe(1);
+  });
+
+  test("falls back to the default for a file that is not a layout, and a focus that names no pane", () => {
+    expect(parseLayout("not json")).toBeNull();
+    expect(parseLayout(JSON.stringify({ root: { kind: "nothing" } }))).toBeNull();
+    const parsed = parseLayout(JSON.stringify({ root: { kind: "leaf", id: "leaf-1", paneTypeId: "editor" }, focusedLeafId: "leaf-9" }));
+    expect(parsed?.focusedLeafId).toBe("leaf-1");
+  });
+});

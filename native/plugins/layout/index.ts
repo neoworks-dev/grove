@@ -6,7 +6,9 @@
 import type { Context } from "@neoworks/extension-system";
 import EmptyPane from "./EmptyPane.svelte";
 import LayoutView from "./LayoutView.svelte";
+import { hostLayoutFiles } from "./hostFiles";
 import { LayoutService } from "./service";
+import { LayoutStore } from "./store";
 
 export interface LayoutConfig {
   /** The pane type of the first pane; "editor" by default. */
@@ -28,6 +30,7 @@ export const layout = {
       newPane = config.newPane;
     }
     const service = new LayoutService(ctx, defaultPane, newPane);
+    void service.restoreFrom(new LayoutStore(hostLayoutFiles));
     ctx.slots.register("main", { id: "workbench", key: "workbench", component: LayoutView, props: { layout: service } });
     ctx.slots.register("main", { id: "empty", key: "empty", component: EmptyPane, props: { title: "Empty" } });
     registerCommands(ctx, service);

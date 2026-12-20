@@ -41,6 +41,13 @@ describe("content search rows", () => {
     });
   });
 
+  test("the line is drawn as code, in the language of the file it is from", () => {
+    const item = matchItem("/project", match, 0);
+    expect(item.titleIsCode).toBe(true);
+    expect(item.target.path.endsWith(".ts")).toBe(true);
+    expect(fileItem("/project", "src/a/b.ts").titleIsCode).toBeUndefined();
+  });
+
   test("two matches on the same line of a file stay separate rows", () => {
     const ids = matchItems("/project", [match, match]).map((item) => item.id);
     expect(new Set(ids).size).toBe(2);

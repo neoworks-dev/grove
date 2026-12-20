@@ -19,6 +19,7 @@ export function matchItem(root: string, match: ContentMatch, index: number): Pic
     title: match.text.trim().slice(0, MAX_TITLE_LENGTH),
     detail: `${baseName(match.path)}:${match.line + 1}`,
     location: `${match.path}:${match.line + 1}`,
+    titleIsCode: true,
     target: { path: `${root}/${match.path}`, line: match.line, column: match.column, endColumn: match.endColumn },
   };
 }

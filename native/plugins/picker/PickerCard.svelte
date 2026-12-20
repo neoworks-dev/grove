@@ -10,6 +10,7 @@
   import type { KeyEvent } from "@neoworks/svelte-gpui/ui";
   import type { EditorService } from "../editor/service";
   import { colors, fontSize, overlayPanel, radius } from "../theme/tokens";
+  import CodeTitle from "./CodeTitle.svelte";
   import PickerPreview from "./PickerPreview.svelte";
   import type { PickerItem, PickerService, PickerSession } from "./service";
 
@@ -224,7 +225,15 @@
               onpress={() => picker.choose(item)}
               onhover={(hovered) => highlightOnHover(hovered, index)}
             >
-              <Text style={{ ...titleStyle, fontSize: fontSize.sm, color: colors.text }}>{item.title}</Text>
+              {#if item.titleIsCode}
+                <CodeTitle
+                  text={item.title}
+                  path={item.target.path}
+                  style={{ ...titleStyle, fontFamily: "mono", fontSize: fontSize.xs, color: colors.text }}
+                />
+              {:else}
+                <Text style={{ ...titleStyle, fontSize: fontSize.sm, color: colors.text }}>{item.title}</Text>
+              {/if}
               {#if item.detail}
                 <Text style={{ ...detailStyle, fontSize: fontSize.xxs, color: colors.dim }}>{item.detail}</Text>
               {/if}

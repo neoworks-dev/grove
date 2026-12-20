@@ -128,7 +128,7 @@
       {#if source !== undefined}
         <Text style={{ color: p.muted, fontSize: 12 }}>{source}</Text>
       {/if}
-      <View style={{ direction: "row", align: "center", gap: 4, opacity: hover ? 1 : 0, color: p.muted }}>
+      <View style={{ direction: "row", align: "center", gap: 4, opacity: hover ? 1 : 0, color: p.muted, selectable: false }}>
         {#if sent !== undefined}
           <Text style={{ fontSize: 12 }}>{clockTime(sent)}</Text>
         {/if}

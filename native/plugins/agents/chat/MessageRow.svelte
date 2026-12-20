@@ -33,7 +33,7 @@
     {#if !split}
       <AgentItem {item} />
     {/if}
-    <View style={{ direction: "row", align: "center", gap: 6, paddingX: 4, paddingTop: 2, opacity: shown ? 1 : 0, color: p.muted }}>
+    <View style={{ direction: "row", align: "center", gap: 6, paddingX: 4, paddingTop: 2, opacity: shown ? 1 : 0, color: p.muted, selectable: false }}>
       <CopyButton text={componentText(item.component)} size={22} />
       {#if at !== undefined}
         <Text style={{ fontSize: 12 }}>{clockTime(at)}</Text>

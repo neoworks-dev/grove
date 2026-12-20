@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@neoworks/extension-system": "link:@neoworks/extension-system",
-    "@neoworks/svelte-gpui": "github:neoworks-dev/svelte-gpui#333b0879cd689aacf2969e45c4cc5a90f8e8efe8",
+    "@neoworks/svelte-gpui": "github:neoworks-dev/svelte-gpui#22d41a95fabcf9cae6a6f1cea0df53ae44aef5ba",
     "@phosphor-icons/core": "^2.1.1",
     "@suite/protocol": "link:@suite/protocol",
     "@suite/sdk": "link:@suite/sdk",

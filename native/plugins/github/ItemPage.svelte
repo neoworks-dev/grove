@@ -61,7 +61,7 @@
           {detail.title}
           <Text style={{ color: colors.dim, fontWeight: "normal" }}> #{detail.number}</Text>
         </Text>
-        <View style={{ direction: "row", align: "center", gap: 8 }}>
+        <View style={{ direction: "row", align: "center", gap: 8, wrap: true }}>
           <StateTag state={detail.state} kind={detail.kind} />
           <Button
             style={{ height: 22, paddingX: 8, gap: 4, align: "center", radius: radius.sm, color: colors.dim, fontSize: fontSize.xs }}

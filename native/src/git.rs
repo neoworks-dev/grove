@@ -5,8 +5,9 @@
 //!
 //! Commands:
 //!
-//! - `git_file_changes { path }` answers `{ "state": "clean" | "changed" | "untracked" | "outside",
+//! - `git_file_changes { path, base? }` answers `{ "state": "clean" | "changed" | "untracked" | "outside",
 //!   "hunks": [{ "oldStart", "oldCount", "newStart", "newCount" }] }`, with lines counted from 1.
+//!   The file is compared with `HEAD`, or with the commit whose hexadecimal id `base` is.
 //!   A file outside any repository is `outside`, and a file git does not track is `untracked`,
 //!   whose lines are all new.
 //! - `git_blame_line { path, line }` answers the commit that last changed a line (counted from 1)
@@ -32,7 +33,8 @@ pub fn register(commands: Commands) -> Commands {
     commands
         .command("git_file_changes", |args| {
             let path = path_argument(&args)?;
-            Ok::<_, CommandError>(file_changes(Path::new(&path)))
+            let base = base_argument(&args)?;
+            Ok::<_, CommandError>(file_changes(Path::new(&path), &base))
         })
         .command("git_blame_line", |args| {
             let path = path_argument(&args)?;
@@ -49,8 +51,25 @@ fn path_argument(args: &Value) -> Result<String, CommandError> {
     }
 }
 
-/// How a file differs from `HEAD`, in the form `git_file_changes` answers.
-fn file_changes(path: &Path) -> Value {
+/// What a file is compared with: the `base` argument, a commit's hexadecimal id, or `HEAD` when
+/// there is none. Anything else is refused, since the value ends up on git's command line.
+fn base_argument(args: &Value) -> Result<String, CommandError> {
+    let Some(base) = args.get("base").and_then(Value::as_str) else {
+        return Ok("HEAD".to_string());
+    };
+    if is_commit_id(base) {
+        return Ok(base.to_string());
+    }
+    Err(CommandError::with_code("InvalidArguments", format!("a base is a commit id, not {base:?}")))
+}
+
+/// Whether text is the hexadecimal id of a commit, abbreviated or whole.
+pub(crate) fn is_commit_id(text: &str) -> bool {
+    (7..=64).contains(&text.len()) && text.chars().all(|character| character.is_ascii_hexdigit())
+}
+
+/// How a file differs from `base` (`HEAD` or a commit), in the form `git_file_changes` answers.
+fn file_changes(path: &Path, base: &str) -> Value {
     let Some(directory) = path.parent() else {
         return changes_json("outside", &[]);
     };
@@ -61,7 +80,7 @@ fn file_changes(path: &Path) -> Value {
     if run_git(directory, &["ls-files", "--error-unmatch", "--", &file]).is_none() {
         return changes_json("untracked", &[]);
     }
-    let Some(diff) = run_git(directory, &["diff", "-U0", "--no-color", "--no-ext-diff", "HEAD", "--", &file]) else {
+    let Some(diff) = run_git(directory, &["diff", "-U0", "--no-color", "--no-ext-diff", base, "--", &file]) else {
         return changes_json("untracked", &[]);
     };
     let hunks = parse_hunks(&diff);
@@ -211,9 +230,9 @@ mod tests {
     fn a_changed_file_reports_its_hunks_and_a_clean_one_none() {
         let directory = repository("changes");
         let file = directory.join("a.txt");
-        assert_eq!(file_changes(&file)["state"], "clean");
+        assert_eq!(file_changes(&file, "HEAD")["state"], "clean");
         fs::write(&file, "one\nTWO\nthree\nfour\n").unwrap();
-        let changes = file_changes(&file);
+        let changes = file_changes(&file, "HEAD");
         assert_eq!(changes["state"], "changed");
         assert_eq!(changes["hunks"][0]["newStart"], 2);
         assert_eq!(changes["hunks"][0]["oldCount"], 1);
@@ -222,14 +241,36 @@ mod tests {
     }
 
     #[test]
+    fn a_file_can_be_compared_with_an_earlier_commit_instead_of_head() {
+        let directory = repository("since");
+        let file = directory.join("a.txt");
+        let first = run_git(&directory, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        fs::write(&file, "one\nTWO\nthree\n").unwrap();
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(&directory)
+            .args(["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "commit", "-q", "-am", "Second"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(file_changes(&file, "HEAD")["state"], "clean");
+        let changes = file_changes(&file, &first);
+        assert_eq!(changes["state"], "changed");
+        assert_eq!(changes["hunks"][0]["newStart"], 2);
+        assert!(base_argument(&json!({ "base": "main; rm -rf" })).is_err());
+        assert_eq!(base_argument(&json!({})).unwrap(), "HEAD");
+        assert_eq!(base_argument(&json!({ "base": first })).unwrap(), first);
+    }
+
+    #[test]
     fn files_git_does_not_know_are_untracked_or_outside() {
         let directory = repository("untracked");
         fs::write(directory.join("new.txt"), "x\n").unwrap();
-        assert_eq!(file_changes(&directory.join("new.txt"))["state"], "untracked");
+        assert_eq!(file_changes(&directory.join("new.txt"), "HEAD")["state"], "untracked");
         let outside = std::env::temp_dir().join(format!("grove-native-git-outside-{}", std::process::id()));
         fs::create_dir_all(&outside).unwrap();
         fs::write(outside.join("x.txt"), "x\n").unwrap();
-        assert_eq!(file_changes(&outside.join("x.txt"))["state"], "outside");
+        assert_eq!(file_changes(&outside.join("x.txt"), "HEAD")["state"], "outside");
     }
 
     #[test]

@@ -10,6 +10,7 @@
   import type { SlotEntry } from "../../kernel/slots/registry";
   import { colors, fontSize } from "../theme/tokens";
   import PaneLeaf from "./PaneLeaf.svelte";
+  import PaneZoomScope from "./PaneZoomScope.svelte";
   import SplitTree from "./SplitTree.svelte";
   import type { LayoutService } from "./service";
 
@@ -92,7 +93,9 @@
       >
         <View style={{ flex: 1, minHeight: 0, zoom: contentZoomFor(node.paneTypeId, node.id) }} ondown={() => layout.focus(node.id)}>
           {#if entryFor(node.paneTypeId)}
-            <Slot name="main" key={node.paneTypeId} props={{ leafId: node.id }} />
+            <PaneZoomScope zoom={contentZoomFor(node.paneTypeId, node.id)}>
+              <Slot name="main" key={node.paneTypeId} props={{ leafId: node.id }} />
+            </PaneZoomScope>
           {:else}
             <Text style={{ padding: 12, fontSize: fontSize.xs, color: colors.dim }}>No plugin shows "{node.paneTypeId}" panes.</Text>
           {/if}

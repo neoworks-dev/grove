@@ -23,6 +23,7 @@
   import { Button, Text, View } from "@neoworks/svelte-gpui/ui";
   import type { Layout } from "@neoworks/svelte-gpui/ui";
   import type { ViewItem } from "@suite/protocol/types";
+  import { paneZoom } from "../../layout/paneZoom";
   import { palette } from "../palette";
   import Component from "./Component.svelte";
   import { componentText, plainLines } from "./components";
@@ -50,6 +51,7 @@
   // A row is built per item (the list is keyed by ref), so the item's ref does not change under it.
   let natural = $state<number | undefined>(untrack(() => naturalWidths.get(item.ref)));
   let column = $state(lastColumn);
+  const zoom = paneZoom();
 
   const width = $derived(bubbleWidth(natural, column));
   const text = $derived(componentText(item.component));
@@ -84,16 +86,20 @@
     return Math.min(Math.ceil(measured) + PADDING * 2 + 1, most);
   }
 
-  /** Keeps the measured width for when the row is built again as it scrolls back in. */
+  /**
+   * Keeps the measured width for when the row is built again as it scrolls back in. Measured in
+   * window pixels, it is kept in the pane's units, which stay the same whatever the pane's zoom.
+   */
   function remember(box: Layout): void {
-    naturalWidths.set(item.ref, box.width);
-    natural = box.width;
+    const units = box.width / zoom.zoom;
+    naturalWidths.set(item.ref, units);
+    natural = units;
   }
 
-  /** Notes the column's width as the row is laid out. */
+  /** Notes the column's width as the row is laid out, in the pane's units. */
   function measured(box: Layout): void {
-    column = box.width;
-    lastColumn = box.width;
+    column = box.width / zoom.zoom;
+    lastColumn = column;
   }
 </script>
 

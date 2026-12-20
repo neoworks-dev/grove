@@ -130,7 +130,7 @@ export class LayoutService extends Service implements LayoutHost {
     this.changes.notify();
   }
 
-  /** How far a pane is zoomed, 1 for as drawn. Kept in its state, so it outlasts a restart. Reactive. */
+  /** How far a pane is zoomed, 1 for as drawn. Kept in its state, so it moves with the pane. Reactive. */
   zoomOf(leafId: string): number {
     return zoomOfState(this.paneState(leafId));
   }

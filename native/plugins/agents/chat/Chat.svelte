@@ -1,7 +1,7 @@
 <script lang="ts">
   // The session's chat: its items as rows (rows.ts: a finished turn's work folded under "Worked
   // for", tool calls grouped, a reply split by block), each drawn by the renderer for its kind,
-  // following the end as the agent writes. Thoughts only show once they are switched on.
+  // following the end as the agent writes. A thought is a row of its first line until thoughts are switched on.
   import { untrack } from "svelte";
   import { window } from "@neoworks/svelte-gpui";
   import { Button, Icon, Image, List, Text, View } from "@neoworks/svelte-gpui/ui";
@@ -10,6 +10,7 @@
   import type { ViewItem } from "@suite/protocol/types";
   import type { FileIconSource } from "../../explorer/fileIcons";
   import type { ChatSession } from "../chatSession";
+  import { paneZoom } from "../../layout/paneZoom";
   import { palette } from "../palette";
   import { provideChat, provideColumn, provideIcons } from "./context";
   import { Follow } from "./follow";
@@ -46,14 +47,16 @@
   provideIcons(untrack(() => icons));
 
   // What the rows are laid out in: the chat's own width, which is not the window's once the pane
-  // shares it. Until the pane has been laid out, the window's width stands in.
+  // shares it. Until the pane has been laid out, the window's width stands in. Both are window
+  // pixels, so a zoomed pane's width is divided by its zoom to be in the units the rows are drawn in.
   let paneWidth = $state<number>();
+  const zoom = paneZoom();
   provideColumn({
     get width() {
       if (paneWidth === undefined) {
-        return window.size.width;
+        return window.size.width / zoom.zoom;
       }
-      return paneWidth;
+      return paneWidth / zoom.zoom;
     },
   });
 

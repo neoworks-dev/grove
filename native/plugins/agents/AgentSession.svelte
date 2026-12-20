@@ -10,6 +10,7 @@
   import { View } from "@neoworks/svelte-gpui/ui";
   import type { Layout } from "@neoworks/svelte-gpui/ui";
   import type { FileIconSource } from "../explorer/fileIcons";
+  import { paneZoom } from "../layout/paneZoom";
   import type { WorkspaceService } from "../workspace/service";
   import AgentChatView from "./AgentChatView.svelte";
   import AgentsList from "./AgentsList.svelte";
@@ -54,6 +55,7 @@
   );
 
   let width = $state(0);
+  const zoom = paneZoom();
   let composer: ReturnType<typeof Composer> | undefined = $state();
   let agentsList: ReturnType<typeof AgentsList> | undefined = $state();
   /** What the user chose for the plan and files column; undefined while the pane's width decides. */
@@ -145,8 +147,9 @@
     panelChoice = !sidePanelShown;
   }
 
+  /** Notes the pane's width, in its own units: a zoomed pane's layout is reported in window pixels. */
   function measured(box: Layout): void {
-    width = box.width;
+    width = box.width / zoom.zoom;
   }
 </script>
 

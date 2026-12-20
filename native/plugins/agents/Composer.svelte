@@ -12,6 +12,7 @@
   import stopIcon from "@phosphor-icons/core/regular/stop.svg";
   import type { KeyEvent, Layout } from "@neoworks/svelte-gpui/ui";
   import { isModalOpen } from "../frame/modal";
+  import { paneZoom } from "../layout/paneZoom";
   import type { ChatSession } from "./chatSession";
   import AttachedImages from "./AttachedImages.svelte";
   import { createClipboardAccess } from "./clipboardAccess";
@@ -60,6 +61,7 @@
   let input: ReturnType<typeof Input> | undefined = $state();
   let scroller: ReturnType<typeof Scroll> | undefined = $state();
   let width = $state(0);
+  const zoom = paneZoom();
   /** How many characters fit a row, roughly; the input does not say where its cursor is. */
   const columns = $derived(Math.floor(width / (p.text.body * 0.6)));
 
@@ -292,8 +294,9 @@
     return roundButton(p.accent, p.bg);
   }
 
+  /** Notes the input's width, in the pane's units: a zoomed pane's layout is reported in window pixels. */
   function layout(box: Layout): void {
-    width = box.width;
+    width = box.width / zoom.zoom;
   }
 
   /** Follows the end of the text while it grows past the cap. */

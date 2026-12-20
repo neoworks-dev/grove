@@ -48,7 +48,7 @@ describe("zooming a pane", () => {
     expect(layout.zoomOf(pane.id)).toBe(ZOOM_STEPS[ZOOM_STEPS.length - 1]);
   });
 
-  test("is kept in the pane's state, which the layout saves", async () => {
+  test("is kept in the pane's state", async () => {
     const layout = await setUp();
     const [pane] = leaves(layout.root);
     layout.zoomFocused("in");

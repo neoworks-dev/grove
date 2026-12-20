@@ -15,7 +15,7 @@
   import { activeEditorTheme, type EditorTheme } from "../theme/editorTheme";
   import { colors, fontSize } from "../theme/tokens";
   import gitDiff from "@phosphor-icons/core/regular/git-diff.svg";
-  import { viewIdOf, type EditorService, type EditorViewMethods, type TabInfo } from "./service";
+  import { viewIdOf, type EditorService, type EditorViewMethods, type RevealRequest, type TabInfo } from "./service";
 
   /** How wide the minimap is, in pixels: the strip the editor paints and the view over it that takes the pointer. */
   const MINIMAP_WIDTH = 90;
@@ -90,13 +90,22 @@
 
   // A go-to-definition into another file opens it, and the cursor moves once this pane shows it.
   $effect(() => {
-    const request = service.pendingReveal();
-    if (!view || !request || active?.id !== request.documentId || !service.isFocusedPane(leafId)) {
+    if (!view || !active || !service.isFocusedPane(leafId)) {
+      return;
+    }
+    const request = service.pendingRevealFor(active.id);
+    if (!request) {
       return;
     }
     service.finishReveal(request);
-    void view.goto(request.line, request.character);
+    void goToRequest(view, request);
   });
+
+  /** Puts the cursor where a reveal asked, and tells the service once it is there. */
+  async function goToRequest(target: ElementMethods<EditorViewMethods>, request: RevealRequest): Promise<void> {
+    await target.goto(request.line, request.character);
+    service.revealReached(request);
+  }
 
   /** The editor reports where its lines and keyed blocks are, so plugins can lay widgets over them. */
   function placeRows(event: PlacesEvent): void {

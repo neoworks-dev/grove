@@ -12,6 +12,7 @@ import { explorer } from "./explorer";
 import { extensionsView } from "./extensions";
 import { agents } from "./agents";
 import { breadcrumbs } from "./breadcrumbs";
+import { checkout } from "./checkout";
 import { brokenEntry, failing } from "./failing";
 import { filePicker } from "./file-picker";
 import { frame } from "./frame";
@@ -75,6 +76,7 @@ export const corePlugins: PluginCatalog = {
   workspace,
   explorer,
   worktrees,
+  checkout,
   "extensions-view": extensionsView,
   agents,
   github,

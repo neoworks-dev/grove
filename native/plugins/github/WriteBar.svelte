@@ -7,7 +7,7 @@
   import { Button, Text, View } from "@neoworks/svelte-gpui/ui";
   import { colors, fontSize, radius } from "../theme/tokens";
   import type { ItemKind } from "./model";
-  import { commentPreview, writeConfirmLabel, writeQuestion } from "./present";
+  import { writeConfirmLabel, writePreview, writeQuestion } from "./present";
   import type { WriteState } from "./service";
 
   interface Props {
@@ -32,10 +32,10 @@
     return writeQuestion(pending, repo, number, kind);
   });
   const preview = $derived.by(() => {
-    if (pending !== null && pending.kind === "comment") {
-      return commentPreview(pending.body, 80);
+    if (pending === null) {
+      return [];
     }
-    return "";
+    return writePreview(pending, 80);
   });
   const quiet = { height: 26, paddingX: 10, align: "center", radius: radius.sm, fontSize: fontSize.xs, color: colors.muted } as const;
 </script>
@@ -43,9 +43,9 @@
 {#if pending !== null}
   <View style={{ shrink: 0, gap: 6, padding: 10, borderTopWidth: 1, borderColor: colors.line, background: colors.raised }}>
     <Text style={{ fontSize: fontSize.sm, color: colors.text }}>{question}</Text>
-    {#if preview !== ""}
-      <Text style={{ truncate: true, fontSize: fontSize.xs, color: colors.muted }}>{preview}</Text>
-    {/if}
+    {#each preview as line}
+      <Text style={{ truncate: true, fontSize: fontSize.xs, color: colors.muted }}>{line}</Text>
+    {/each}
     <View style={{ direction: "row", align: "center", gap: 8 }}>
       <Button
         style={{ ...quiet, background: colors.accent, color: colors.inverse, fontWeight: "bold" }}

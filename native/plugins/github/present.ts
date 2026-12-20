@@ -1,7 +1,7 @@
 // How the GitHub pane words and colours things, as pure functions so they run under `bun test`.
 
 import { relativeTime } from "../git-gutter/changes";
-import type { CheckState, ItemKind, ItemState, ReviewState } from "./model";
+import type { CheckState, ItemKind, ItemState, ReviewEvent, ReviewState } from "./model";
 import type { PendingWrite } from "./service";
 
 /** The word an item's tag says. */
@@ -115,6 +115,9 @@ export function writeQuestion(pending: PendingWrite, repo: string, number: numbe
   if (pending.kind === "comment") {
     return `Post this comment on ${repo}#${number}?`;
   }
+  if (pending.kind === "review") {
+    return reviewQuestion(pending, `${repo}#${number}`);
+  }
   if (pending.state === "closed") {
     return `Close ${kindNoun(kind)} ${repo}#${number}?`;
   }
@@ -126,10 +129,91 @@ export function writeConfirmLabel(pending: PendingWrite, kind: ItemKind): string
   if (pending.kind === "comment") {
     return "Post comment";
   }
+  if (pending.kind === "review") {
+    return reviewEventWord(pending.event, "Submit review");
+  }
   if (pending.state === "closed") {
     return `Close ${kindNoun(kind)}`;
   }
   return `Reopen ${kindNoun(kind)}`;
+}
+
+/** What a review decides, in the words of the buttons: Approve, Comment and Request changes. */
+export function reviewEventWord(event: ReviewEvent, commentWord: string): string {
+  if (event === "APPROVE") {
+    return "Approve";
+  }
+  if (event === "REQUEST_CHANGES") {
+    return "Request changes";
+  }
+  return commentWord;
+}
+
+/** The question a review's confirmation asks: what it decides, and how many comments on lines go with it. */
+function reviewQuestion(pending: Extract<PendingWrite, { kind: "review" }>, target: string): string {
+  const carries = reviewCarries(pending.comments.length);
+  if (pending.event === "APPROVE") {
+    return `Approve ${target}${carries}?`;
+  }
+  if (pending.event === "REQUEST_CHANGES") {
+    return `Request changes on ${target}${carries}?`;
+  }
+  return `Submit your review of ${target}${carries}?`;
+}
+
+/** " with 2 comments on lines", or nothing when there are none. */
+function reviewCarries(count: number): string {
+  if (count === 0) {
+    return "";
+  }
+  if (count === 1) {
+    return " with 1 comment on a line";
+  }
+  return ` with ${count} comments on lines`;
+}
+
+/** The lines a confirmation shows under its question, for a write that has more to say than one line. */
+export function writePreview(pending: PendingWrite, limit: number): string[] {
+  if (pending.kind === "comment") {
+    return [commentPreview(pending.body, limit)];
+  }
+  if (pending.kind === "state") {
+    return [];
+  }
+  return reviewPreview(pending, limit);
+}
+
+/** How many comments a review's confirmation lists by place before it says "and 3 more". */
+const PREVIEW_COMMENTS = 4;
+
+/** What a review's confirmation shows: its text, each comment's place, and those left out. */
+function reviewPreview(pending: Extract<PendingWrite, { kind: "review" }>, limit: number): string[] {
+  const lines: string[] = [];
+  if (pending.body !== "") {
+    lines.push(commentPreview(pending.body, limit));
+  }
+  for (const comment of pending.comments.slice(0, PREVIEW_COMMENTS)) {
+    lines.push(`${commentPlace(comment)}  ${commentPreview(comment.body, limit - 20)}`);
+  }
+  const hidden = pending.comments.length - PREVIEW_COMMENTS;
+  if (hidden > 0) {
+    lines.push(`and ${hidden} more`);
+  }
+  if (pending.leftOut === 1) {
+    lines.push("1 more comment stays local: its lines are not as the pull request has them.");
+  }
+  if (pending.leftOut > 1) {
+    lines.push(`${pending.leftOut} more comments stay local: their lines are not as the pull request has them.`);
+  }
+  return lines;
+}
+
+/** The lines a comment is on as people count them: `src/a.ts:12` or `src/a.ts:12-14`. */
+export function commentPlace(comment: { path: string; startLine: number; line: number }): string {
+  if (comment.startLine === comment.line) {
+    return `${comment.path}:${comment.line}`;
+  }
+  return `${comment.path}:${comment.startLine}-${comment.line}`;
 }
 
 /** The first line of a comment, cut to a length that fits a confirmation. */

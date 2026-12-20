@@ -25,6 +25,8 @@ import {
   type PullDetail,
   type PullFile,
   type Review,
+  type ReviewEvent,
+  type ReviewLineComment,
 } from "./model";
 
 declare module "@neoworks/extension-system" {
@@ -65,8 +67,53 @@ export interface ListLoad {
   message: string;
 }
 
+/** A comment written on lines of the open folder's changes, which a review can be made of. */
+export interface ReviewDraftComment {
+  id: string;
+  /** The file, from the worktree's root. */
+  path: string;
+  /** The first and last row of the lines commented on, counted from zero. */
+  startRow: number;
+  endRow: number;
+  /** The text of those lines when the comment was written. */
+  quoted: readonly string[];
+  text: string;
+  /** Whether the lines it was written on can no longer be found in the file. */
+  outdated: boolean;
+}
+
+/** Where the service reads the local comments a review is made of, and where it gives them back once GitHub has them. */
+export interface ReviewDrafts {
+  /** The comments written in a worktree, in the order they were written. Reactive. */
+  commentsIn(worktreePath: string): readonly ReviewDraftComment[];
+  /** Deletes comments of a worktree, such as the ones a submitted review took. */
+  discard(worktreePath: string, ids: readonly string[]): Promise<void>;
+}
+
+/** The review a pull request's page offers to submit: what it would carry, and whether it can be submitted at all. */
+export interface ReviewView {
+  /** Whether the page is a pull request that is still open, with a source for local comments. */
+  available: boolean;
+  /** The local comments the review would carry. Empty when the open folder is another repository. */
+  comments: readonly ReviewDraftComment[];
+}
+
 /** A write the pane has asked for and is waiting for the person to confirm. */
-export type PendingWrite = { kind: "comment"; body: string } | { kind: "state"; state: "open" | "closed" };
+export type PendingWrite =
+  | { kind: "comment"; body: string }
+  | { kind: "state"; state: "open" | "closed" }
+  | {
+      kind: "review";
+      event: ReviewEvent;
+      body: string;
+      /** The commit the line comments are on: the pull request's head. */
+      commitId: string;
+      /** The worktree the line comments were written in. */
+      worktreePath: string;
+      comments: ReviewLineComment[];
+      /** How many local comments stay out because their lines are not as the pull request's head has them. */
+      leftOut: number;
+    };
 
 /** Where an item's writes stand: what waits for a confirmation, whether one is running, and why the last failed. */
 export interface WriteState {
@@ -90,6 +137,8 @@ export interface ItemLoad {
   checks: Check[];
   /** The comment being written, kept here so it survives the pane redrawing. */
   draft: string;
+  /** What the review being written says as a whole, kept here for the same reason. */
+  reviewBody: string;
   write: WriteState;
 }
 
@@ -117,6 +166,8 @@ export interface GithubView {
   item: ItemLoad;
   /** Whether the page can offer to check the pull request out, and how that stands. */
   checkout: CheckoutState & { available: boolean };
+  /** What submitting a review would carry. */
+  review: ReviewView;
 }
 
 /** What the service needs to know about the open folder. */
@@ -202,6 +253,7 @@ function emptyItem(): ItemLoad {
     reviews: [],
     checks: [],
     draft: "",
+    reviewBody: "",
     write: { pending: null, running: false, message: "" },
   };
 }
@@ -209,6 +261,19 @@ function emptyItem(): ItemLoad {
 /** The place a new pane starts at: open issues. */
 export function initialPlace(repo: string | null): GithubPlace {
   return { repo, view: "list", listKind: "issue", filter: { state: "open", mine: false }, search: "", item: null };
+}
+
+/** Whether a comment's quoted lines are the lines of a file at the rows the comment names. */
+function quotesMatch(lines: readonly string[], comment: ReviewDraftComment): boolean {
+  if (comment.endRow >= lines.length) {
+    return false;
+  }
+  for (let offset = 0; offset < comment.quoted.length; offset += 1) {
+    if (lines[comment.startRow + offset] !== comment.quoted[offset]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** The sentence for an error that is not a `GithubError`. */
@@ -227,6 +292,8 @@ export class GithubService extends Service {
   /** The repository of the open folder, once `gh` has said which it is. */
   private folderRepo: { directory: string; repo: string } | null = null;
   private resolving: Promise<string> | null = null;
+  /** Where the comments written in the editor come from, once the review-comments plugin has said. */
+  private reviewDrafts: ReviewDrafts | null = null;
 
   constructor(
     ctx: Context,
@@ -249,7 +316,35 @@ export class GithubService extends Service {
     const place = this.placeOf(leafId);
     const record = this.recordOf(leafId);
     const checkout = { ...record.checkout, available: this.canCheckOut(record) };
-    return { place, repo: this.repoOf(place, record), failure: record.failure, list: record.list, item: record.item, checkout };
+    const review = this.reviewViewOf(record);
+    return { place, repo: this.repoOf(place, record), failure: record.failure, list: record.list, item: record.item, checkout, review };
+  }
+
+  /** Where the local comments a review is made of come from, until the returned call is made. */
+  useReviewDrafts(source: ReviewDrafts): () => void {
+    this.reviewDrafts = source;
+    this.changes.notify();
+    return () => {
+      if (this.reviewDrafts === source) {
+        this.reviewDrafts = null;
+        this.changes.notify();
+      }
+    };
+  }
+
+  /** The review the shown page would submit: available for an open pull request, carrying the open folder's comments when it is the same repository. */
+  private reviewViewOf(record: PaneRecord): ReviewView {
+    const detail = record.item.detail;
+    const source = this.reviewDrafts;
+    if (source === null || detail === null || detail.kind !== "pull" || detail.state !== "open") {
+      return { available: false, comments: [] };
+    }
+    const worktree = this.deps.workspace.selectedWorktree();
+    const folder = this.folderRepo;
+    if (worktree === null || folder === null || folder.repo.toLowerCase() !== detail.repo.toLowerCase()) {
+      return { available: true, comments: [] };
+    }
+    return { available: true, comments: source.commentsIn(worktree.path) };
   }
 
   /** The title of a GitHub pane. Reactive. */
@@ -435,6 +530,49 @@ export class GithubService extends Service {
     this.ask(leafId, { kind: "comment", body: draft });
   }
 
+  /** Keeps what is being written as the review's own text. */
+  setReviewBody(leafId: string, text: string): void {
+    const record = this.recordOf(leafId);
+    record.item = { ...record.item, reviewBody: text };
+    this.changes.notify();
+  }
+
+  /**
+   * Asks the pane to confirm submitting a review of the shown pull request: what it decides, what
+   * it says, and the open folder's comments on lines that are as the pull request's head has
+   * them. Nothing is sent until `confirmWrite`. A review that would say nothing is refused with
+   * the reason in the write's message.
+   */
+  async askToReview(leafId: string, event: ReviewEvent): Promise<void> {
+    const record = this.recordOf(leafId);
+    const detail = record.item.detail;
+    if (detail === null || detail.kind !== "pull" || record.item.write.running) {
+      return;
+    }
+    const pull = detail as PullDetail;
+    const generation = record.itemGeneration;
+    const body = record.item.reviewBody.trim();
+    try {
+      const { comments, worktreePath, leftOut } = await this.commentsForReview(pull);
+      if (generation !== record.itemGeneration) {
+        return;
+      }
+      if (event !== "APPROVE" && body === "" && comments.length === 0) {
+        this.setWrite(record, { pending: null, running: false, message: this.emptyReviewSentence(leftOut) });
+        return;
+      }
+      this.setWrite(record, {
+        pending: { kind: "review", event, body, commitId: pull.headSha, worktreePath, comments, leftOut },
+        running: false,
+        message: "",
+      });
+    } catch (error) {
+      if (generation === record.itemGeneration) {
+        this.setWrite(record, { pending: null, running: false, message: this.failureOf(error).message });
+      }
+    }
+  }
+
   /** Asks the pane to confirm closing or reopening the shown item; nothing is sent until `confirmWrite`. */
   askToSetState(leafId: string, state: "open" | "closed"): void {
     this.ask(leafId, { kind: "state", state });
@@ -496,6 +634,16 @@ export class GithubService extends Service {
       this.foldComment(record, comment, pending.body, idle);
       return;
     }
+    if (pending.kind === "review") {
+      const { commitId, event, body, comments } = pending;
+      const review = await this.deps.client.submitReview(detail.repo, detail.number, { commitId, event, body, comments });
+      await this.releaseSentComments(pending);
+      if (generation !== record.itemGeneration) {
+        return;
+      }
+      this.foldReview(record, review, pending.body, idle);
+      return;
+    }
     const updated = await this.deps.client.setItemState(detail.repo, detail.number, pending.state);
     if (generation !== record.itemGeneration) {
       return;
@@ -517,6 +665,71 @@ export class GithubService extends Service {
     record.item = { ...item, detail, comments: [...item.comments, comment], draft, write };
     this.updateListRow(record, detail.number, (row) => ({ ...row, comments: row.comments + 1 }));
     this.changes.notify();
+  }
+
+  /** Adds a submitted review to the page, and empties the review's text if it still holds what was sent. */
+  private foldReview(record: PaneRecord, review: Review, sent: string, write: WriteState): void {
+    const item = record.item;
+    let reviewBody = item.reviewBody;
+    if (reviewBody.trim() === sent) {
+      reviewBody = "";
+    }
+    record.item = { ...item, reviews: [...item.reviews, review], reviewBody, write };
+    this.changes.notify();
+  }
+
+  /** Deletes the local comments a submitted review carried, now that GitHub has them. */
+  private async releaseSentComments(sent: Extract<PendingWrite, { kind: "review" }>): Promise<void> {
+    const source = this.reviewDrafts;
+    if (source === null || sent.comments.length === 0) {
+      return;
+    }
+    await source.discard(sent.worktreePath, sent.comments.map((comment) => comment.id));
+  }
+
+  /**
+   * The open folder's comments that a review of this pull request can carry. A comment goes only
+   * when the pull request's head has the lines it quotes at the place it names, since GitHub
+   * places it by line number and a worktree that is behind, ahead or edited would put it on the
+   * wrong lines. The others stay local and are counted.
+   */
+  private async commentsForReview(pull: PullDetail): Promise<{ comments: ReviewLineComment[]; worktreePath: string; leftOut: number }> {
+    const source = this.reviewDrafts;
+    const worktree = this.deps.workspace.selectedWorktree();
+    if (source === null || worktree === null) {
+      return { comments: [], worktreePath: "", leftOut: 0 };
+    }
+    const folder = await this.folderRepository();
+    if (folder.toLowerCase() !== pull.repo.toLowerCase()) {
+      return { comments: [], worktreePath: worktree.path, leftOut: 0 };
+    }
+    const comments: ReviewLineComment[] = [];
+    const headLines = new Map<string, string[]>();
+    let leftOut = 0;
+    for (const local of source.commentsIn(worktree.path)) {
+      let lines = headLines.get(local.path);
+      if (lines === undefined) {
+        lines = (await this.deps.client.fetchFileText(pull.repo, local.path, pull.headSha)).split("\n");
+        headLines.set(local.path, lines);
+      }
+      if (local.outdated || !quotesMatch(lines, local)) {
+        leftOut += 1;
+        continue;
+      }
+      comments.push({ id: local.id, path: local.path, startLine: local.startRow + 1, line: local.endRow + 1, body: local.text });
+    }
+    return { comments, worktreePath: worktree.path, leftOut };
+  }
+
+  /** Why a comment or request-changes review with nothing to say is refused. */
+  private emptyReviewSentence(leftOut: number): string {
+    if (leftOut === 1) {
+      return "Your comment is not on lines the pull request's head has, so it cannot go with this review. Check the pull request out, or write something to say.";
+    }
+    if (leftOut > 1) {
+      return "Your comments are not on lines the pull request's head has, so none can go with this review. Check the pull request out, or write something to say.";
+    }
+    return "Write what you think of it, or comment on some lines, before submitting.";
   }
 
   /** Takes the state GitHub gives for an item after a close or reopen into the page and the list's row. */

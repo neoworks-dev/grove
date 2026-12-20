@@ -12,7 +12,7 @@ import { CommentStore } from "./store";
 
 export const reviewComments = {
   name: "review-comments",
-  inject: ["slots", "commands", "keymap", "menus", "editor", "diff", "layout", "workspace", "agents"],
+  inject: ["slots", "commands", "keymap", "menus", "editor", "diff", "layout", "workspace", "agents", "github"],
   apply(ctx: Context) {
     const service = new ReviewCommentsService(
       ctx,
@@ -27,6 +27,15 @@ export const reviewComments = {
     ctx.slots.register("diff.inline.actions", { id: "review.bar", order: 10, component: ReviewBar, props: { review: service } });
     ctx.slots.register("agents.files.review", { id: "review.bar", order: 10, component: ReviewBar, props: { review: service } });
     registerReviewCommands(ctx, service);
+    // The GitHub pane submits these comments as the line comments of a pull request review.
+    ctx.effect(
+      () =>
+        ctx.github.useReviewDrafts({
+          commentsIn: (worktreePath) => service.commentsIn(worktreePath),
+          discard: (worktreePath, ids) => service.discard(worktreePath, ids),
+        }),
+      "reviewComments.github",
+    );
   },
 };
 

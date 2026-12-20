@@ -10,7 +10,7 @@
   import { colors } from "../theme/tokens";
   import ItemList from "./ItemList.svelte";
   import ItemPage from "./ItemPage.svelte";
-  import { parseReference, type ItemKind, type ItemSummary, type ListFilter, type PullFile } from "./model";
+  import { parseReference, type ItemKind, type ItemSummary, type ListFilter, type PullFile, type ReviewEvent } from "./model";
   import type { GithubService } from "./service";
   import Toolbar from "./Toolbar.svelte";
   import Unavailable from "./Unavailable.svelte";
@@ -75,6 +75,9 @@
       onstate={(state: "open" | "closed") => github.askToSetState(leafId, state)}
       onconfirm={() => void github.confirmWrite(leafId)}
       oncancel={() => github.cancelWrite(leafId)}
+      review={view.review}
+      onreviewbody={(text: string) => github.setReviewBody(leafId, text)}
+      onreview={(event: ReviewEvent) => void github.askToReview(leafId, event)}
     />
   {:else}
     <ItemList list={view.list} kind={view.place.listKind} onopen={(item: ItemSummary) => void github.showItem(leafId, item)} />

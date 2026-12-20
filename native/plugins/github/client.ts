@@ -23,6 +23,8 @@ import {
   type PullDetail,
   type PullFile,
   type Review,
+  type ReviewEvent,
+  type ReviewLineComment,
   type SearchResult,
 } from "./model";
 
@@ -34,6 +36,26 @@ export interface GhAnswer {
 
 /** One call to the host. A test supplies a fake. */
 export type GhRunner = (request: { args: string[]; cwd?: string }) => Promise<GhAnswer>;
+
+/**
+ * Where a request body that is too structured for `gh api`'s `-f` fields (a review with line
+ * comments) is kept for the length of one call, since `gh` is run with no standard input.
+ */
+export interface GhPayloads {
+  /** Writes the text to a file of its own and resolves to its path. */
+  write(text: string): Promise<string>;
+  /** Deletes a file `write` made. */
+  remove(path: string): Promise<void>;
+}
+
+/** A review as it is submitted: what it decides, what it says, and its comments on lines of the commit. */
+export interface ReviewSubmission {
+  /** The commit the line comments are on. */
+  commitId: string;
+  event: ReviewEvent;
+  body: string;
+  comments: readonly ReviewLineComment[];
+}
 
 /** A run of `gh` that did not succeed, with what the person can do about it. */
 export class GithubError extends Error {
@@ -62,10 +84,30 @@ const ITEM_FIELDS =
 /** The fields of a comment, as the list of comments and a new comment both print them. */
 const COMMENT_FIELDS = "{id, body, created_at, user: .user.login}";
 
+/** The JSON body GitHub's create-a-review endpoint takes. A comment on one line has no start line. */
+export function reviewPayload(submission: ReviewSubmission): Record<string, unknown> {
+  const comments = submission.comments.map((comment) => {
+    const placed: Record<string, unknown> = { path: comment.path, body: comment.body, line: comment.line, side: "RIGHT" };
+    if (comment.startLine < comment.line) {
+      placed["start_line"] = comment.startLine;
+      placed["start_side"] = "RIGHT";
+    }
+    return placed;
+  });
+  const payload: Record<string, unknown> = { commit_id: submission.commitId, event: submission.event, comments };
+  if (submission.body !== "") {
+    payload["body"] = submission.body;
+  }
+  return payload;
+}
+
 export class GithubClient {
   private authenticated = false;
 
-  constructor(private run: GhRunner) {}
+  constructor(
+    private run: GhRunner,
+    private payloads?: GhPayloads,
+  ) {}
 
   /** Fails with why GitHub cannot be read: `gh` is missing, or no one is logged in to it. Remembers a success. */
   async checkAccess(): Promise<void> {
@@ -189,6 +231,26 @@ export class GithubClient {
     await this.checkAccess();
     const text = await this.api(`repos/${repo}/issues/${number}`, ["-X", "PATCH", "-f", `state=${state}`], ITEM_FIELDS);
     return parseDetail(repo, parseObject(text));
+  }
+
+  /** Submits a review of a pull request, with its line comments, and returns it as GitHub stored it. */
+  async submitReview(repo: string, number: number, submission: ReviewSubmission): Promise<Review> {
+    await this.checkAccess();
+    const payloads = this.payloads;
+    if (payloads === undefined) {
+      throw new GithubError("failed", "This window cannot send a review.");
+    }
+    const path = await payloads.write(JSON.stringify(reviewPayload(submission)));
+    try {
+      const text = await this.api(
+        `repos/${repo}/pulls/${number}/reviews`,
+        ["-X", "POST", "--input", path],
+        "{id, body, state, submitted_at, user: .user.login}",
+      );
+      return parseReviews([parseObject(text)])[0];
+    } finally {
+      await payloads.remove(path).catch(() => {});
+    }
   }
 
   /** A `gh api` call whose answer is cut down by a `--jq` program. Parameters go in the path, since `-f` would make it a POST. */

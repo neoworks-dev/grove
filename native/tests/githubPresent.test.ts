@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { parseMarkdown } from "../plugins/github/markdown";
-import type { PullFile } from "../plugins/github/model";
-import { agoOf, commentCount, commentPreview, labelColors, stateActionLabel, writeConfirmLabel, writeQuestion } from "../plugins/github/present";
+import type { PullFile, ReviewEvent } from "../plugins/github/model";
+import { agoOf, commentCount, commentPlace, commentPreview, labelColors, stateActionLabel, writeConfirmLabel, writePreview, writeQuestion } from "../plugins/github/present";
+import type { PendingWrite } from "../plugins/github/service";
 import { changeOf, pullFileTree } from "../plugins/github/tree";
 
 /** A changed file. */
@@ -102,5 +103,47 @@ describe("confirming a write", () => {
   test("a comment is previewed by its first line, cut to fit", () => {
     expect(commentPreview("one\ntwo", 80)).toBe("one");
     expect(commentPreview("abcdefghij", 5)).toBe("abcd…");
+  });
+
+  describe("a review", () => {
+    const comment = (line: number, body: string) => ({ id: `c${line}`, path: "src/a.ts", startLine: line, line, body });
+    const review = (event: ReviewEvent, count: number, leftOut = 0): PendingWrite => ({
+      kind: "review",
+      event,
+      body: "",
+      commitId: "sha",
+      worktreePath: "/w",
+      comments: Array.from({ length: count }, (_, index) => comment(index + 1, "x")),
+      leftOut,
+    });
+
+    test("the question says what it decides and how many comments go with it", () => {
+      expect(writeQuestion(review("APPROVE", 0), "o/r", 5, "pull")).toBe("Approve o/r#5?");
+      expect(writeQuestion(review("REQUEST_CHANGES", 1), "o/r", 5, "pull")).toBe("Request changes on o/r#5 with 1 comment on a line?");
+      expect(writeQuestion(review("COMMENT", 3), "o/r", 5, "pull")).toBe("Submit your review of o/r#5 with 3 comments on lines?");
+    });
+
+    test("the button names the decision", () => {
+      expect(writeConfirmLabel(review("APPROVE", 0), "pull")).toBe("Approve");
+      expect(writeConfirmLabel(review("REQUEST_CHANGES", 0), "pull")).toBe("Request changes");
+      expect(writeConfirmLabel(review("COMMENT", 0), "pull")).toBe("Submit review");
+    });
+
+    test("the preview lists the text, the first comments by place, and the ones left out", () => {
+      const pending = { ...review("COMMENT", 6, 2), body: "Looks fine\nsecond line" } as PendingWrite;
+      expect(writePreview(pending, 80)).toEqual([
+        "Looks fine",
+        "src/a.ts:1  x",
+        "src/a.ts:2  x",
+        "src/a.ts:3  x",
+        "src/a.ts:4  x",
+        "and 2 more",
+        "2 more comments stay local: their lines are not as the pull request has them.",
+      ]);
+    });
+
+    test("a comment on several lines is placed as a range", () => {
+      expect(commentPlace({ path: "src/a.ts", startLine: 4, line: 9 })).toBe("src/a.ts:4-9");
+    });
   });
 });

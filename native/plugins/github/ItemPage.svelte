@@ -11,9 +11,10 @@
   import { colors, fontSize, radius } from "../theme/tokens";
   import LabelPill from "./LabelPill.svelte";
   import Markdown from "./Markdown.svelte";
-  import type { PullDetail, PullFile } from "./model";
+  import type { PullDetail, PullFile, ReviewEvent } from "./model";
   import { agoOf, commentCount, stateActionLabel } from "./present";
   import PullSections from "./PullSections.svelte";
+  import ReviewBox from "./ReviewBox.svelte";
   import type { GithubView, ItemLoad } from "./service";
   import StateTag from "./StateTag.svelte";
   import WriteBar from "./WriteBar.svelte";
@@ -33,9 +34,15 @@
     onstate: (state: "open" | "closed") => void;
     onconfirm: () => void;
     oncancel: () => void;
+    /** What submitting a review would carry, and whether the page offers one. */
+    review: GithubView["review"];
+    /** The review's own text changed. */
+    onreviewbody: (text: string) => void;
+    /** A review button: asks to submit it with this decision. */
+    onreview: (event: ReviewEvent) => void;
   }
 
-  let { item, checkout, icons, onbrowser, oncheckout, onfile, ondraft, oncomment, onstate, onconfirm, oncancel }: Props = $props();
+  let { item, checkout, icons, onbrowser, oncheckout, onfile, ondraft, oncomment, onstate, onconfirm, oncancel, review, onreviewbody, onreview }: Props = $props();
 
   const now = Date.now();
   const detail = $derived(item.detail);
@@ -163,6 +170,10 @@
 
       {#if pull !== null}
         <PullSections checks={item.checks} reviews={item.reviews} files={item.files} loaded={item.extras !== "loading"} {icons} {onfile} />
+      {/if}
+
+      {#if review.available}
+        <ReviewBox body={item.reviewBody} comments={review.comments} busy={writing || item.extras === "loading"} onbody={onreviewbody} onsubmit={onreview} />
       {/if}
 
       {#if item.extrasMessage !== ""}

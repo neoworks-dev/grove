@@ -8,7 +8,7 @@ import type { Context } from "@neoworks/extension-system";
 import githubLogo from "@phosphor-icons/core/regular/github-logo.svg";
 import { gpuiDiffHost } from "../diff/diffHost";
 import { GithubClient } from "./client";
-import { openUrlOnHost, runOnHost } from "./host";
+import { openUrlOnHost, payloadsOnHost, runOnHost } from "./host";
 import GithubPane from "./GithubPane.svelte";
 import { GITHUB_PANE_TYPE, GithubService } from "./service";
 
@@ -18,7 +18,7 @@ export const github = {
   apply(ctx: Context) {
     const diffHost = gpuiDiffHost();
     const service = new GithubService(ctx, {
-      client: new GithubClient(runOnHost),
+      client: new GithubClient(runOnHost, payloadsOnHost),
       workspace: ctx.workspace,
       layout: ctx.layout,
       diffs: {

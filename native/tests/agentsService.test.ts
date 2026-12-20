@@ -324,6 +324,16 @@ describe("a pane that shows no session", () => {
     expect(agents.siblingSessions("latest").map((tab) => tab.id)).toEqual(["latest", "older"]);
   });
 
+  test("a pane kept from an earlier run on a session the daemon no longer has takes up the latest", async () => {
+    const { host, layout, agents } = await setUp();
+    const leafId = emptyAgentPane(layout);
+    layout.setPaneState(leafId, { sessionId: "gone" });
+    host.client.sessions.set([sessionInfo({ id: "latest", cwd: "/repo", lastActivity: 9 })]);
+    await agents.ensureStarted();
+    agents.forgetMissingSessions();
+    expect(agents.sessionOfPane(leafId)).toBe("latest");
+  });
+
   test("stays empty while the worktree has no session", async () => {
     const { host, layout, agents } = await setUp();
     const leafId = emptyAgentPane(layout);

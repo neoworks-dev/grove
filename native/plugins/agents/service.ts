@@ -988,6 +988,26 @@ export class AgentsService extends Service {
   }
 
   /**
+   * Empties the agent panes that name a session the daemon does not list, as a layout kept from an
+   * earlier run can, so each shows the latest session of its worktree instead of an error. Call
+   * once the daemon's list is in.
+   */
+  forgetMissingSessions(): void {
+    const listed = new Set(this.sessionList.map((session) => session.id));
+    for (const leafId of this.panes.leafIds()) {
+      if (this.panes.paneTypeOf(leafId) !== AGENT_PANE_TYPE) {
+        continue;
+      }
+      const sessionId = this.sessionOfPane(leafId);
+      if (sessionId === null || listed.has(sessionId)) {
+        continue;
+      }
+      this.panes.setPaneState(leafId, { sessionId: null });
+      this.showLatestSession(leafId);
+    }
+  }
+
+  /**
    * Follows the client's connection. A connection that drops is retried by the client without
    * end, so the service gives up on it when it has been down for the reconnect timeout.
    */

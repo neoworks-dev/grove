@@ -66,6 +66,7 @@ function openChatOnStart(ctx: Context, service: AgentsService): void {
     stop();
     void ctx.layout.ready().then(() => {
       if (ctx.layout.wasRestored()) {
+        void service.ensureStarted().then(() => service.forgetMissingSessions());
         return;
       }
       const editorLeafId = ctx.layout.focusedLeafId;

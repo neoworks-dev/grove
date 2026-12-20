@@ -12,6 +12,11 @@ const FOLDER = "/work/grove";
 /** The worktree the workspace shows. */
 const WORKTREE = { id: "w1", path: FOLDER, branch: "main" } as Worktree;
 
+/** A folder of another repository, opened in place of the first. */
+const OTHER_REPO = "neoworks-dev/other";
+const OTHER_FOLDER = "/work/other";
+const OTHER_WORKTREE = { id: "w2", path: OTHER_FOLDER, branch: "main" } as Worktree;
+
 /** What a fake `gh` is asked and what it answers, by the first path or command word of the arguments. */
 interface FakeGh {
   run: GhRunner;
@@ -25,11 +30,14 @@ interface FakeGh {
 function fakeGh(): FakeGh {
   const answers = new Map<string, GhAnswer | (() => Promise<GhAnswer>)>();
   const calls: string[][] = [];
-  const run: GhRunner = async ({ args }) => {
+  const run: GhRunner = async ({ args, cwd }) => {
     calls.push(args);
     const line = args.join(" ");
     if (args[0] === "auth") {
       return { stdout: "", error: null };
+    }
+    if (args[0] === "repo" && cwd === OTHER_FOLDER) {
+      return { stdout: `${OTHER_REPO}\n`, error: null };
     }
     if (args[0] === "repo") {
       return { stdout: `${REPO}\n`, error: null };
@@ -108,6 +116,8 @@ interface Setup {
   reviewedSince: number[];
   /** The request bodies the client kept in files for `gh`, as objects, in order. */
   payloads: Record<string, unknown>[];
+  /** Opens another folder: the workspace shows this worktree and tells its listeners. */
+  openFolder(worktree: Worktree): void;
 }
 
 /** The service over a fake `gh`, a real layout, and fakes for the diffs and the browser. */
@@ -115,6 +125,22 @@ async function setUp(): Promise<Setup> {
   const root = new RootContext();
   const gh = fakeGh();
   const setup = { gh, shown: [], opened: [], head: new Map<string, string>(), urls: [], checkedOut: [], reviewed: [], refusal: null, reviewing: null, sinceReview: null, countedUpTo: [], reviewedSince: [], payloads: [] } as unknown as Setup;
+  let shownWorktree: Worktree = WORKTREE;
+  const selectionListeners = new Set<(worktree: Worktree | null) => void>();
+  setup.openFolder = (worktree) => {
+    shownWorktree = worktree;
+    for (const listener of selectionListeners) {
+      listener(worktree);
+    }
+  };
+  const workspace = {
+    selectedWorktree: () => shownWorktree,
+    repo: () => null,
+    onSelectionChange(listener: (worktree: Worktree | null) => void) {
+      selectionListeners.add(listener);
+      return () => selectionListeners.delete(listener);
+    },
+  };
   const diffs: GithubDiffs = {
     async showInEditor(path, base) {
       setup.shown.push({ path, base });
@@ -144,7 +170,7 @@ async function setUp(): Promise<Setup> {
           },
           async remove() {},
         }),
-        workspace: { selectedWorktree: () => WORKTREE, repo: () => null, onSelectionChange: () => () => {} },
+        workspace,
         layout: setup.layout,
         diffs,
         openUrl: (url) => setup.urls.push(url),
@@ -267,6 +293,34 @@ describe("lists", () => {
     releaseSlow();
     await overtaken;
     expect(setup.github.view(leafId).list.items.map((item) => item.title)).toEqual(["fresh"]);
+  });
+});
+
+describe("opening another folder", () => {
+  test("a pane on the old repository's item goes back to the list and reads the new repository", async () => {
+    const setup = await setUp();
+    setup.gh.answers.set("issues/5/comments", printed(""));
+    setup.gh.answers.set("repos/neoworks-dev/grove/issues/5 --jq", pageAnswer(5));
+    setup.gh.answers.set("search/issues", searchAnswer(9, "Elsewhere"));
+    const leafId = (await setup.github.openItem({ repo: null, number: 5, kind: "issue" }))!;
+    setup.openFolder(OTHER_WORKTREE);
+    await settle();
+    const view = setup.github.view(leafId);
+    expect(view.place.view).toBe("list");
+    expect(view.repo).toBe(OTHER_REPO);
+    expect(lastQuery(setup)).toBe(`repo:${OTHER_REPO} is:issue is:open`);
+  });
+
+  test("a pane that names its own repository stays where it is", async () => {
+    const setup = await setUp();
+    setup.gh.answers.set("issues/5/comments", printed(""));
+    setup.gh.answers.set("repos/acme/tools/issues/5 --jq", pageAnswer(5));
+    const leafId = (await setup.github.openItem({ repo: "acme/tools", number: 5, kind: "issue" }))!;
+    setup.openFolder(OTHER_WORKTREE);
+    await settle();
+    const view = setup.github.view(leafId);
+    expect(view.place.view).toBe("item");
+    expect(view.repo).toBe("acme/tools");
   });
 });
 

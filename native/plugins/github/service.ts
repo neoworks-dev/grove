@@ -316,7 +316,8 @@ export class GithubService extends Service {
   private focusPending = new Set<string>();
   /** The repository of the open folder, once `gh` has said which it is. */
   private folderRepo: { directory: string; repo: string } | null = null;
-  private resolving: Promise<string> | null = null;
+  /** The read of a folder's repository under way, with the folder it is for. */
+  private resolving: { directory: string; repo: Promise<string> } | null = null;
   /** Where the comments written in the editor come from, once the review-comments plugin has said. */
   private reviewDrafts: ReviewDrafts | null = null;
 
@@ -329,7 +330,7 @@ export class GithubService extends Service {
     ctx.effect(
       () =>
         deps.workspace.onSelectionChange(() => {
-          this.folderRepo = null;
+          void this.folderChanged();
         }),
       "github.selection",
     );
@@ -959,14 +960,53 @@ export class GithubService extends Service {
     if (this.folderRepo !== null && this.folderRepo.directory === directory) {
       return this.folderRepo.repo;
     }
-    if (this.resolving === null) {
-      this.resolving = this.deps.client.resolveRepo(directory).finally(() => {
-        this.resolving = null;
-      });
+    // A read still under way for the folder open before is not this folder's answer.
+    let resolving = this.resolving;
+    if (resolving === null || resolving.directory !== directory) {
+      const started = { directory, repo: this.deps.client.resolveRepo(directory) };
+      this.resolving = started;
+      resolving = started;
+      void started.repo
+        .finally(() => {
+          if (this.resolving === started) {
+            this.resolving = null;
+          }
+        })
+        .catch(() => {});
     }
-    const repo = await this.resolving;
+    const repo = await resolving.repo;
     this.folderRepo = { directory, repo };
     return repo;
+  }
+
+  /**
+   * Points the panes that follow the open folder at its repository once another folder is
+   * opened: a pane that showed another repository goes back to the list and reads it again.
+   * Panes that name their own repository stay where they are.
+   */
+  private async folderChanged(): Promise<void> {
+    this.folderRepo = null;
+    let repo: string | null = null;
+    try {
+      repo = await this.folderRepository();
+    } catch {
+      // Each pane reads the failure for itself when it loads its list.
+    }
+    for (const leafId of this.followingPanes()) {
+      if (repo !== null && this.recordOf(leafId).repo === repo) {
+        continue;
+      }
+      this.place(leafId, { ...this.placeOf(leafId), view: "list", item: null });
+      void this.loadList(leafId);
+    }
+  }
+
+  /** The GitHub panes that read the open folder's repository rather than one of their own. */
+  private followingPanes(): string[] {
+    const layout = this.deps.layout;
+    return layout
+      .leafIds()
+      .filter((leafId) => layout.paneTypeOf(leafId) === GITHUB_PANE_TYPE && this.placeOf(leafId).repo === null);
   }
 
   /** The repository a pane reads, resolved into its record, or the failure that stops it. */

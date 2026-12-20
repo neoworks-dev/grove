@@ -94,7 +94,9 @@ interface Setup {
   urls: string[];
   /** The pull requests the checkout was asked for. */
   checkedOut: number[];
-  /** Why the checkout refuses, or null to let it through. */
+  /** The pull requests that were asked to be reviewed in a worktree of their own. */
+  reviewed: number[];
+  /** Why the checkout or the review refuses, or null to let it through. */
   refusal: string | null;
 }
 
@@ -102,7 +104,7 @@ interface Setup {
 async function setUp(): Promise<Setup> {
   const root = new RootContext();
   const gh = fakeGh();
-  const setup = { gh, shown: [], opened: [], head: new Map<string, string>(), urls: [], checkedOut: [], refusal: null } as unknown as Setup;
+  const setup = { gh, shown: [], opened: [], head: new Map<string, string>(), urls: [], checkedOut: [], reviewed: [], refusal: null } as unknown as Setup;
   const diffs: GithubDiffs = {
     async showInEditor(path, base) {
       setup.shown.push({ path, base });
@@ -133,6 +135,15 @@ async function setUp(): Promise<Setup> {
         checkout: {
           async checkoutPullRequest(number) {
             setup.checkedOut.push(number);
+            if (setup.refusal !== null) {
+              throw new Error(setup.refusal);
+            }
+            return `pr-${number}`;
+          },
+        },
+        review: {
+          async reviewPullRequest(number) {
+            setup.reviewed.push(number);
             if (setup.refusal !== null) {
               throw new Error(setup.refusal);
             }
@@ -506,6 +517,38 @@ describe("checking a pull request out", () => {
     expect(status).toBe("error");
     expect(message).toContain("other/thing");
     expect(message).toContain(REPO);
+  });
+
+  test("a pull request page offers to review it in a worktree of its own, and an issue page does not", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup);
+    expect(setup.github.view(leafId).checkout.reviewAvailable).toBe(true);
+    setup.gh.answers.set("issues/4/comments", printed(""));
+    setup.gh.answers.set(`repos/${REPO}/issues/4 --jq`, pageAnswer(4));
+    await setup.github.openItem({ repo: null, number: 4, kind: "issue" });
+    expect(setup.github.view(leafId).checkout.reviewAvailable).toBe(false);
+  });
+
+  test("pressing Review opens the pull request in its worktree and says which one", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup);
+    await setup.github.reviewPullRequest(leafId);
+    expect(setup.reviewed).toEqual([9]);
+    expect(setup.checkedOut).toEqual([]);
+    expect(setup.github.view(leafId).checkout).toMatchObject({ status: "done", message: "Reviewing #9 in pr-9" });
+  });
+
+  test("a review that is refused says why on the page, and one for another repository is not started", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup);
+    setup.refusal = "Could not check out pull request #9: not found";
+    await setup.github.reviewPullRequest(leafId);
+    expect(setup.github.view(leafId).checkout).toMatchObject({ status: "error", message: "Could not check out pull request #9: not found" });
+    const other = await setUp();
+    const otherLeaf = await pullPane(other, "other/thing");
+    await other.github.reviewPullRequest(otherLeaf);
+    expect(other.reviewed).toEqual([]);
+    expect(other.github.view(otherLeaf).checkout.status).toBe("error");
   });
 
   test("showing another item clears what the last checkout said", async () => {

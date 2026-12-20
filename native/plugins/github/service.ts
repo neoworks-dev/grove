@@ -99,8 +99,11 @@ export interface GithubView {
   failure: Failure | null;
   list: ListLoad;
   item: ItemLoad;
-  /** Whether the page can offer to check the pull request out, and how that stands. */
-  checkout: CheckoutState & { available: boolean };
+  /**
+   * Whether the page can offer to check the pull request out, and how that stands. The same
+   * state tells how reviewing it in a worktree of its own stands, since only one of the two runs at a time.
+   */
+  checkout: CheckoutState & { available: boolean; reviewAvailable: boolean };
 }
 
 /** What the service needs to know about the open folder. */
@@ -138,6 +141,12 @@ export interface GithubCheckout {
   checkoutPullRequest(number: number): Promise<string>;
 }
 
+/** What the service needs to review a pull request in a worktree of its own. */
+export interface GithubReview {
+  /** Opens the pull request in its own worktree; resolves to the worktree's name, and rejects with the reason when refused. */
+  reviewPullRequest(number: number): Promise<string>;
+}
+
 /** What the service asks of the app beyond its own plugins. */
 export interface GithubDeps {
   client: GithubClient;
@@ -148,6 +157,8 @@ export interface GithubDeps {
   openUrl(url: string): void;
   /** Checks a pull request out; without it the page has no "Check out" button. */
   checkout?: GithubCheckout;
+  /** Reviews a pull request in a worktree of its own; without it the page has no "Review" button. */
+  review?: GithubReview;
 }
 
 /** A pane's loads, and the counters that tell a load that was overtaken. */
@@ -230,7 +241,7 @@ export class GithubService extends Service {
     this.changes.track();
     const place = this.placeOf(leafId);
     const record = this.recordOf(leafId);
-    const checkout = { ...record.checkout, available: this.canCheckOut(record) };
+    const checkout = { ...record.checkout, available: this.canCheckOut(record), reviewAvailable: this.canReview(record) };
     return { place, repo: this.repoOf(place, record), failure: record.failure, list: record.list, item: record.item, checkout };
   }
 
@@ -425,6 +436,36 @@ export class GithubService extends Service {
       await this.requireFolderRepository(detail.repo);
       const branch = await checkout.checkoutPullRequest(detail.number);
       record.checkout = { status: "done", message: `Checked out ${branch}` };
+    } catch (error) {
+      record.checkout = { status: "error", message: describe(error) };
+    }
+    this.changes.notify();
+  }
+
+  /** Whether the pane shows a pull request that can be reviewed in a worktree of its own. */
+  private canReview(record: PaneRecord): boolean {
+    const detail = record.item.detail;
+    return this.deps.review !== undefined && detail !== null && detail.kind === "pull";
+  }
+
+  /**
+   * Opens the pull request a pane shows in a worktree of its own and shows that worktree, so the
+   * branch being worked on is left as it is. It is refused, with the reason in
+   * `view(leafId).checkout.message`, when the open folder is another repository than the pull request's.
+   */
+  async reviewPullRequest(leafId: string): Promise<void> {
+    const record = this.recordOf(leafId);
+    const detail = record.item.detail;
+    const review = this.deps.review;
+    if (review === undefined || detail === null || detail.kind !== "pull" || record.checkout.status === "running") {
+      return;
+    }
+    record.checkout = { status: "running", message: `Opening #${detail.number} for review…` };
+    this.changes.notify();
+    try {
+      await this.requireFolderRepository(detail.repo);
+      const name = await review.reviewPullRequest(detail.number);
+      record.checkout = { status: "done", message: `Reviewing #${detail.number} in ${name}` };
     } catch (error) {
       record.checkout = { status: "error", message: describe(error) };
     }

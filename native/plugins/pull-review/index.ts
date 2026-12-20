@@ -10,11 +10,13 @@ import { PullReviewService } from "./service";
 
 export const pullReview = {
   name: "pull-review",
-  inject: ["commands", "slots", "workspace", "sidecar", "palette", "checkout", "gitGutter", "gitChanges"],
+  inject: ["commands", "slots", "workspace", "sidecar", "palette", "checkout", "gitGutter", "gitChanges", "worktrees", "sidebar"],
   apply(ctx: Context) {
     const service = new PullReviewService(ctx, {
       runGh: runOnHost,
       checkout: ctx.checkout,
+      worktrees: ctx.worktrees,
+      showChanges: () => ctx.sidebar.open("git"),
       onFilesChanged: (handler) => ctx.sidecar.on("event:fs-change", handler),
     });
     ctx.effect(
@@ -47,6 +49,14 @@ function registerCommands(ctx: Context, service: PullReviewService): void {
     keywords: "pull request base diff head",
     when: () => service.active() !== null,
     run: () => service.stop(),
+  });
+  ctx.commands.register({
+    id: "pullReview.close",
+    title: "Review: close this review and remove its worktree",
+    group: "Git",
+    keywords: "pull request worktree finish done remove",
+    when: () => service.canClose(),
+    run: () => service.closeReviewFromCommand(),
   });
   ctx.commands.register({
     id: "pullReview.detect",

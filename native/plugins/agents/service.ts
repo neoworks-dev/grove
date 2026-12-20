@@ -31,6 +31,13 @@ export const AGENT_PANE_TYPE = "agent";
 /** What the client is called in the daemon's hello, and the connector name its windows register under. */
 const CLIENT_NAME = "grove";
 
+/**
+ * What the agent is told Grove is for when it connects. Without it the agent only sees the tool
+ * names, and has no reason to show the user code in the editor instead of pasting it in the chat.
+ */
+const GROVE_DESCRIPTION =
+  "The code editor the user reviews code in. Show them code with openFile (a file and a line), pull requests and issues with openIssue, and switch the open worktree to a branch or pull request with checkoutBranch.";
+
 /** How long the service waits on the daemon before it says the daemon is unavailable. */
 export interface AgentsTiming {
   /** The whole start-up: finding the daemon, starting it, connecting and listing sessions. */
@@ -101,6 +108,10 @@ export interface Openers {
    * up which the number is. False when the app has no GitHub pane or none could be made.
    */
   openGithubItem(request: GithubItemRequest): Promise<boolean>;
+  /** Checks a branch out in the shown worktree and resolves to the branch it is on; rejects with the reason when refused. */
+  checkoutBranch(name: string): Promise<string>;
+  /** Checks a pull request's branch out in the shown worktree and resolves to the branch it is on; rejects with the reason when refused. */
+  checkoutPullRequest(number: number): Promise<string>;
   /** Every file below a directory, relative to it, for `@` mentions; empty when there is no way to list them. */
   listFiles(directory: string): Promise<readonly string[]>;
 }
@@ -131,6 +142,12 @@ export interface GithubOpener {
   openItem(request: GithubItemRequest): Promise<string | null>;
 }
 
+/** What the checkout plugin offers the chat. */
+export interface CheckoutOpener {
+  checkoutBranch(name: string): Promise<string>;
+  checkoutPullRequest(number: number): Promise<string>;
+}
+
 /** Openers for a service started without the editor and diff views, as in tests: nothing opens. */
 const NO_OPENERS: Openers = {
   openFile: () => {},
@@ -138,6 +155,12 @@ const NO_OPENERS: Openers = {
   openDiff: () => false,
   showEditQuestion: () => ({ opened: Promise.resolve(), close: () => {} }),
   openGithubItem: async () => false,
+  checkoutBranch: async () => {
+    throw new Error("this window cannot check out branches");
+  },
+  checkoutPullRequest: async () => {
+    throw new Error("this window cannot check out branches");
+  },
   listFiles: async () => [],
 };
 
@@ -146,9 +169,17 @@ export interface FileLister {
   listFiles(directory: string): Promise<{ files: readonly string[] }>;
 }
 
-/** The editor, diff, GitHub and ripgrep services as the chat opens things in them. */
-export function serviceOpeners(editor: EditorOpener, diff: DiffOpener, github: GithubOpener, ripgrep?: FileLister): Openers {
+/** The editor, diff, GitHub, ripgrep and checkout services as the chat opens things in them. */
+export function serviceOpeners(
+  editor: EditorOpener,
+  diff: DiffOpener,
+  github: GithubOpener,
+  ripgrep?: FileLister,
+  checkout: CheckoutOpener = NO_OPENERS,
+): Openers {
   return {
+    checkoutBranch: (name) => checkout.checkoutBranch(name),
+    checkoutPullRequest: (number) => checkout.checkoutPullRequest(number),
     listFiles: async (directory) => {
       if (ripgrep === undefined) {
         return [];
@@ -289,6 +320,16 @@ export class AgentsService extends Service {
   /** Shows an issue or a pull request in a GitHub pane; false when the app has none. */
   openGithubItem(request: GithubItemRequest): Promise<boolean> {
     return this.openers.openGithubItem(request);
+  }
+
+  /** Checks a branch out in the shown worktree; resolves to the branch it is on, and rejects with the reason when refused. */
+  checkoutBranch(name: string): Promise<string> {
+    return this.openers.checkoutBranch(name);
+  }
+
+  /** Checks a pull request's branch out in the shown worktree; resolves to the branch it is on, and rejects with the reason when refused. */
+  checkoutPullRequest(number: number): Promise<string> {
+    return this.openers.checkoutPullRequest(number);
   }
 
   /** The absolute path a tool call names: a relative one is taken from the shown worktree. Throws when there is none to take it from. */
@@ -942,6 +983,7 @@ export class AgentsService extends Service {
       kind: "app",
       title: "Grove",
       open: true,
+      description: GROVE_DESCRIPTION,
       context: this.presenceContext(),
     };
     if (this.appName !== CLIENT_NAME) {

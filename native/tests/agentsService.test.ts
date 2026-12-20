@@ -61,7 +61,15 @@ describe("connecting", () => {
   test("the window registers as a Grove app in the shown worktree", async () => {
     const { host, agents } = await setUp();
     await agents.ensureStarted();
-    expect(host.client.presences).toEqual([{ app: "grove", kind: "app", title: "Grove", open: true, context: { cwd: "/repo" } }]);
+    expect(host.client.presences).toMatchObject([{ app: "grove", kind: "app", title: "Grove", open: true, context: { cwd: "/repo" } }]);
+  });
+
+  test("the presence tells the agent what Grove is for, so it shows code there instead of pasting it", async () => {
+    const { host, agents } = await setUp();
+    await agents.ensureStarted();
+    const description = host.client.presences[0].description ?? "";
+    expect(description).toContain("openFile");
+    expect(description).toContain("checkoutBranch");
   });
 
   test("a second window takes the next free name", () => {
@@ -176,6 +184,8 @@ describe("showing a change", () => {
       },
       showEditQuestion: () => ({ opened: Promise.resolve(), close: () => {} }),
       openGithubItem: async () => false,
+      checkoutBranch: async () => "main",
+      checkoutPullRequest: async () => "main",
       listFiles: async () => [],
     };
     return { openers, asked };

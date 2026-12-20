@@ -27,9 +27,18 @@ export interface GitGutterOptions {
   blameDelayMs?: number;
 }
 
+/** Says which commit a file's bars are drawn against instead of HEAD, such as the merge base of a pull request. */
+export interface GutterBaseSource {
+  /** The commit to compare the file at `path` with, or null for HEAD. */
+  baseFor(path: string): string | null;
+  /** Hears when what `baseFor` answers may have changed. Returns the function that stops. */
+  onBaseChanged(listener: () => void): () => void;
+}
+
 export class GitGutterService extends Service {
   private now: () => number;
   private blameDelayMs: number;
+  private baseSource: GutterBaseSource | null = null;
   /** The newest request for each file, so an answer that arrives late is dropped. */
   private requests = new Map<string, number>();
   private blameTimers = new Map<number, ReturnType<typeof setTimeout>>();
@@ -49,6 +58,24 @@ export class GitGutterService extends Service {
     for (const buffer of this.editor.buffers()) {
       this.background(this.refresh(buffer.id));
     }
+  }
+
+  /**
+   * Draws the bars against the commit the source names for a file instead of against HEAD, and
+   * again whenever it says that changed. One source at a time. Returns the function that takes
+   * it away, which puts the bars back to HEAD.
+   */
+  registerBase(source: GutterBaseSource): () => void {
+    this.baseSource = source;
+    const stopListening = source.onBaseChanged(() => this.showAllChanges());
+    this.showAllChanges();
+    return () => {
+      stopListening();
+      if (this.baseSource === source) {
+        this.baseSource = null;
+        this.showAllChanges();
+      }
+    };
   }
 
   /** Reads the changes and the blame of the cursor's line for a document, and shows them. */
@@ -89,14 +116,29 @@ export class GitGutterService extends Service {
     return buffer.path;
   }
 
-  /** Replaces the gutter bars of a document with the current diff against HEAD. */
+  /** The commit a file's bars are drawn against, or null for HEAD. */
+  private baseOf(path: string): string | null {
+    if (this.baseSource === null) {
+      return null;
+    }
+    return this.baseSource.baseFor(path);
+  }
+
+  /** Draws the bars of every open file again, since what they are compared with changed. */
+  private showAllChanges(): void {
+    for (const buffer of this.editor.buffers()) {
+      this.background(this.showChanges(buffer.id));
+    }
+  }
+
+  /** Replaces the gutter bars of a document with the current diff against HEAD, or against the review's base commit. */
   private async showChanges(documentId: number): Promise<void> {
     const path = this.pathOf(documentId);
     if (path === null) {
       return;
     }
     const request = this.begin(path + "#changes");
-    const changes = await this.git.fileChanges(path).catch(() => null);
+    const changes = await this.git.fileChanges(path, this.baseOf(path)).catch(() => null);
     if (!this.isLatest(path + "#changes", request) || this.pathOf(documentId) === null) {
       return;
     }

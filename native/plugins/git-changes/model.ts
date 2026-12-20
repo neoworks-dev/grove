@@ -2,7 +2,7 @@
 // staged, and what is not (changed tracked files and untracked ones). No host and no state, so
 // it runs under `bun test`.
 
-import type { DiffChangeType, DiffFile } from "../../../src/shared/types";
+import type { DiffChangeType, DiffFile, ReviewFile } from "../../../src/shared/types";
 import type { DiffBase } from "../diff/model";
 import { buildChangeTree, type ChangeTreeNode } from "../explorer/changeTree";
 import { CHANGE_LETTERS } from "../explorer/model";
@@ -23,6 +23,8 @@ export interface ChangeEntry {
   /** The letter that says what happened to it. */
   letter: string;
   staged: boolean;
+  /** Whether it is a file of the review, which differs from the review's base commit and is not staged or unstaged as such. */
+  review?: boolean;
 }
 
 export interface ChangeGroups {
@@ -69,9 +71,25 @@ function entryOf(file: DiffFile): ChangeEntry {
   return entry;
 }
 
-/** The id of the staged section's node, and of the unstaged one's. */
+/** The entries for the files a review lists: each is a file that differs from the review's base commit. */
+export function reviewEntriesOf(files: ReviewFile[]): ChangeEntry[] {
+  const entries = files.map((file) => {
+    const entry = entryOf({ path: file.path, oldPath: file.oldPath, changeType: file.changeType, staged: false });
+    return { ...entry, key: `review:${file.path}`, review: true };
+  });
+  return entries.sort((first, second) => first.path.localeCompare(second.path));
+}
+
+/** The id of the staged section's node, the unstaged one's, and the review's. */
 export const STAGED_SECTION = "staged";
 export const UNSTAGED_SECTION = "unstaged";
+export const REVIEW_SECTION = "review";
+
+/** The files a review lists, and what to call them. */
+export interface ReviewSection {
+  title: string;
+  entries: ChangeEntry[];
+}
 
 /** One section of the list: a heading node over the tree of its files. */
 function sectionOf(id: string, title: string, entries: ChangeEntry[]): ChangeTreeNode<ChangeEntry> {
@@ -83,11 +101,15 @@ function sectionOf(id: string, title: string, entries: ChangeEntry[]): ChangeTre
 }
 
 /**
- * The tree the view shows: each section with files in it, as a heading over its folders. A file's
- * key is `staged:<path>` or `unstaged:<path>`, the same as its entry's key.
+ * The tree the view shows: each section with files in it, as a heading over its folders, the
+ * review's files first. A file's key is `staged:<path>`, `unstaged:<path>` or `review:<path>`,
+ * the same as its entry's key.
  */
-export function sectionsOf(groups: ChangeGroups): ChangeTreeNode<ChangeEntry>[] {
+export function sectionsOf(groups: ChangeGroups, review: ReviewSection | null = null): ChangeTreeNode<ChangeEntry>[] {
   const sections: ChangeTreeNode<ChangeEntry>[] = [];
+  if (review !== null && review.entries.length > 0) {
+    sections.push(sectionOf(REVIEW_SECTION, review.title, review.entries));
+  }
   if (groups.staged.length > 0) {
     sections.push(sectionOf(STAGED_SECTION, "Staged Changes", groups.staged));
   }

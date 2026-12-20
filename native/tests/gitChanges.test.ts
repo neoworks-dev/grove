@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
 import type { DiffFile, RepoInfo, Worktree } from "../../src/shared/types";
 import type { DiffBase } from "../plugins/diff/model";
+import { sectionsOf, type ChangeEntry } from "../plugins/git-changes/model";
 import { GitChangesService, type ChangesDiffs, type ChangesEditor } from "../plugins/git-changes/service";
 import { FakeDiffHost } from "./support/fakeDiffHost";
 import { bootWorkspace, settle, type Route } from "./support/fakeSidecar";
@@ -239,5 +240,49 @@ describe("opening a file's diff", () => {
       { path: "/work/repo/dir/c.txt", base: "head" },
     ]);
     expect(service.openedKey()).toBe("unstaged:dir/c.txt");
+  });
+});
+
+describe("a review's files", () => {
+  const review = {
+    title: "Pull request #12",
+    baseLabel: "main @ 1a2b3c4",
+    baseCommit: "1a2b3c4d5e6f",
+    files: [
+      { path: "src/b.ts", changeType: "modified" as const },
+      { path: "docs/new.md", changeType: "added" as const },
+    ],
+  };
+
+  test("are a section of their own before the staged and unstaged ones, named for the review", async () => {
+    const { service } = await setUp({ files: changed });
+    expect(service.reviewSection()).toBeNull();
+    service.registerReview({ active: () => review });
+    const section = service.reviewSection();
+    expect(section?.title).toBe("Pull request #12");
+    expect(section?.entries.map((entry) => entry.key)).toEqual(["review:docs/new.md", "review:src/b.ts"]);
+    const names = sectionsOf(service.files(), section).map((node) => node.name);
+    expect(names).toEqual(["Pull request #12 · 2", "Staged Changes · 1", "Changes · 2"]);
+  });
+
+  test("open against the review's base commit, not the index", async () => {
+    const { service, spies } = await setUp({ files: changed });
+    service.registerReview({ active: () => review });
+    const entry = service.reviewSection()?.entries[1];
+    await service.open(entry as ChangeEntry);
+    expect(spies.opened).toEqual([{ path: "/work/repo/src/b.ts", base: { commit: "1a2b3c4d5e6f", label: "main @ 1a2b3c4" } }]);
+    expect(service.openedKey()).toBe("review:src/b.ts");
+  });
+
+  test("go when the worktree has no review any more, or the source is taken away", async () => {
+    const { service } = await setUp({ files: changed });
+    let current: typeof review | null = review;
+    const stop = service.registerReview({ active: () => current });
+    current = null;
+    expect(service.reviewSection()).toBeNull();
+    current = review;
+    expect(service.reviewSection()).not.toBeNull();
+    stop();
+    expect(service.reviewSection()).toBeNull();
   });
 });

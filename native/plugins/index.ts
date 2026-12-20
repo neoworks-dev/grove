@@ -25,6 +25,7 @@ import { lsp } from "./lsp";
 import { coreMenu, menus } from "./menus";
 import { panel } from "./panel";
 import { promptBlame } from "./prompt-blame";
+import { pullReview } from "./pull-review";
 import { reviewComments } from "./review-comments";
 import { picker } from "./picker";
 import { placeholderPanel } from "./placeholders";
@@ -77,6 +78,7 @@ export const corePlugins: PluginCatalog = {
   explorer,
   worktrees,
   checkout,
+  "pull-review": pullReview,
   "extensions-view": extensionsView,
   agents,
   github,

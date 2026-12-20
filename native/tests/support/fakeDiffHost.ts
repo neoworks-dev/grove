@@ -99,6 +99,8 @@ export class FakeDocuments implements DocumentHost {
 export class FakeDiffHost implements DiffHost {
   head = new Map<string, string>();
   index = new Map<string, string>();
+  /** The files each commit has, by the commit's id. */
+  commits = new Map<string, Map<string, string>>();
   found: Hunk[] = [];
   calls: string[] = [];
   /** The decoration source of each `apply`, in order. */
@@ -151,8 +153,17 @@ export class FakeDiffHost implements DiffHost {
     this.fail();
   }
 
-  async baseText(path: string, base: GitBase): Promise<BaseText> {
-    const source = base === "head" ? this.head : this.index;
+  async baseText(path: string, base: GitBase | string): Promise<BaseText> {
+    let source = this.commits.get(base);
+    if (base === "head") {
+      source = this.head;
+    }
+    if (base === "index") {
+      source = this.index;
+    }
+    if (source === undefined) {
+      source = new Map();
+    }
     const text = source.get(path);
     if (text === undefined) {
       return { exists: false, text: "" };

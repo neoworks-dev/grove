@@ -102,8 +102,12 @@ class FakeGit implements GitHost {
   blames = new Map<number, Blame>();
   asked: string[] = [];
 
-  async fileChanges(path: string): Promise<FileChanges> {
-    this.asked.push(`changes ${path}`);
+  async fileChanges(path: string, base: string | null): Promise<FileChanges> {
+    if (base === null) {
+      this.asked.push(`changes ${path}`);
+    } else {
+      this.asked.push(`changes ${path} against ${base}`);
+    }
     return this.changes;
   }
 
@@ -230,5 +234,61 @@ describe("the git gutter service", () => {
     host.emit({ type: "saved", id: 1 });
     await settle(10);
     expect(host.sets.has(`1/${CHANGES_SOURCE}`)).toBe(false);
+  });
+});
+
+describe("a review's base commit", () => {
+  /** A source that names a commit for the files under `/repo`, and calls the listener when told to change. */
+  function reviewSource(commit: { value: string | null }) {
+    const listeners = new Set<() => void>();
+    return {
+      baseFor: (path: string) => (path.startsWith("/repo/") ? commit.value : null),
+      onBaseChanged(listener: () => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      changed: () => listeners.forEach((listener) => listener()),
+    };
+  }
+
+  test("is what an open file's bars are drawn against, and they are drawn again when it changes", async () => {
+    const { host, git, editor, gutter } = await setUp();
+    await editor.openPath("/repo/a.rs");
+    host.emit({ type: "opened", summary: host.documents.get("/repo/a.rs") as DocumentSummary });
+    await settle(10);
+    git.asked.length = 0;
+    const commit = { value: "1a2b3c4" as string | null };
+    const source = reviewSource(commit);
+    gutter.registerBase(source);
+    await settle(10);
+    expect(git.asked).toEqual(["changes /repo/a.rs against 1a2b3c4"]);
+    commit.value = "9f8e7d6";
+    source.changed();
+    await settle(10);
+    expect(git.asked.at(-1)).toBe("changes /repo/a.rs against 9f8e7d6");
+  });
+
+  test("applies to a file that opens afterwards, and not to a file outside the reviewed worktree", async () => {
+    const { host, git, editor, gutter } = await setUp();
+    gutter.registerBase(reviewSource({ value: "1a2b3c4" }));
+    await editor.openPath("/repo/a.rs");
+    await editor.openPath("/elsewhere/b.rs");
+    host.emit({ type: "opened", summary: host.documents.get("/repo/a.rs") as DocumentSummary });
+    host.emit({ type: "opened", summary: host.documents.get("/elsewhere/b.rs") as DocumentSummary });
+    await settle(10);
+    expect(git.asked).toContain("changes /repo/a.rs against 1a2b3c4");
+    expect(git.asked).toContain("changes /elsewhere/b.rs");
+  });
+
+  test("taking the source away puts the bars back against HEAD", async () => {
+    const { host, git, editor, gutter } = await setUp();
+    await editor.openPath("/repo/a.rs");
+    host.emit({ type: "opened", summary: host.documents.get("/repo/a.rs") as DocumentSummary });
+    const stop = gutter.registerBase(reviewSource({ value: "1a2b3c4" }));
+    await settle(10);
+    git.asked.length = 0;
+    stop();
+    await settle(10);
+    expect(git.asked).toEqual(["changes /repo/a.rs"]);
   });
 });

@@ -5,11 +5,11 @@
 // the index. State is plain fields with a change signal, never `$state`.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { DiffFile } from "../../../src/shared/types";
+import type { DiffFile, ReviewFile } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { DiffHost } from "../diff/diffHost";
 import type { DiffBase } from "../diff/model";
-import { diffBaseOf, groupChanges, type ChangeEntry, type ChangeGroups } from "./model";
+import { diffBaseOf, groupChanges, reviewEntriesOf, type ChangeEntry, type ChangeGroups, type ReviewSection } from "./model";
 
 declare module "@neoworks/extension-system" {
   interface Context {
@@ -41,6 +41,23 @@ export interface PendingDiscard {
   entries: ChangeEntry[];
 }
 
+/** A review of the shown worktree: the files that differ from a base commit, which the view lists apart. */
+export interface ReviewedChanges {
+  /** What the section is called, such as "Pull request #12". */
+  title: string;
+  /** What a file's diff calls its old side, such as "main @ a1b2c3d". */
+  baseLabel: string;
+  /** The commit the files are compared with. */
+  baseCommit: string;
+  files: ReviewFile[];
+}
+
+/** Where the service reads the review of the shown worktree from. */
+export interface ReviewSource {
+  /** The review, or null when the worktree has none. Reactive. */
+  active(): ReviewedChanges | null;
+}
+
 export interface GitChangesDeps {
   diffs: ChangesDiffs;
   editor: ChangesEditor;
@@ -59,6 +76,7 @@ export class GitChangesService extends Service {
   private requests = 0;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private changes: ChangeSignal = createChangeSignal();
+  private reviewSource: ReviewSource | null = null;
 
   constructor(
     ctx: Context,
@@ -69,6 +87,34 @@ export class GitChangesService extends Service {
     ctx.effect(() => deps.diffs.onIndexChanged(() => void this.refresh()), "gitChanges.index");
     ctx.effect(() => this.ctx.workspace.onSelectionChange(() => void this.refresh()), "gitChanges.worktree");
     ctx.effect(() => () => clearTimeout(this.refreshTimer), "gitChanges.timer");
+  }
+
+  /**
+   * Lists the files of the source's review in their own section, and opens their diffs against
+   * the review's base commit. One source at a time. Returns the function that takes it away.
+   */
+  registerReview(source: ReviewSource): () => void {
+    this.reviewSource = source;
+    this.changes.notify();
+    return () => {
+      if (this.reviewSource === source) {
+        this.reviewSource = null;
+        this.changes.notify();
+      }
+    };
+  }
+
+  /** The files of the shown worktree's review, with what to call them, or null without a review. Reactive. */
+  reviewSection(): ReviewSection | null {
+    this.changes.track();
+    if (this.reviewSource === null) {
+      return null;
+    }
+    const review = this.reviewSource.active();
+    if (review === null) {
+      return null;
+    }
+    return { title: review.title, entries: reviewEntriesOf(review.files) };
   }
 
   /** The staged and unstaged files. Reactive. */
@@ -218,7 +264,7 @@ export class GitChangesService extends Service {
     return ok;
   }
 
-  /** Shows a file's changes over the file in an editor: against the index when unstaged, against HEAD when staged. */
+  /** Shows a file's changes over the file in an editor: against the index when unstaged, against HEAD when staged, against the base commit when it is a file of a review. */
   async open(entry: ChangeEntry): Promise<void> {
     const worktree = this.ctx.workspace.selectedWorktree();
     if (worktree === null) {
@@ -226,7 +272,18 @@ export class GitChangesService extends Service {
     }
     this.openedEntryKey = entry.key;
     this.changes.notify();
-    await this.deps.diffs.showInEditor(`${worktree.path}/${entry.path}`, diffBaseOf(entry));
+    await this.deps.diffs.showInEditor(`${worktree.path}/${entry.path}`, this.diffBaseFor(entry));
+  }
+
+  /** What a file's diff compares: the review's base commit for a file of the review, else what its list says. */
+  private diffBaseFor(entry: ChangeEntry): DiffBase {
+    if (entry.review === true && this.reviewSource !== null) {
+      const review = this.reviewSource.active();
+      if (review !== null) {
+        return { commit: review.baseCommit, label: review.baseLabel };
+      }
+    }
+    return diffBaseOf(entry);
   }
 
   /** Runs an action in the shown worktree, then reads the changes and the open diffs again. Resolves to whether it worked. */

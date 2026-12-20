@@ -18,7 +18,7 @@
   import type { SidecarService } from "../sidecar/service";
   import { colors, fontSize, radius } from "../theme/tokens";
   import type { WorkspaceService } from "../workspace/service";
-  import { commitHint, sectionsOf, STAGED_SECTION, type ChangeEntry } from "./model";
+  import { commitHint, REVIEW_SECTION, sectionsOf, STAGED_SECTION, type ChangeEntry } from "./model";
   import type { GitChangesService } from "./service";
 
   interface Props {
@@ -35,7 +35,7 @@
   const running = $derived(sidecar.isRunning());
   const worktree = $derived(workspace.selectedWorktree());
   const groups = $derived(changes.files());
-  const sections = $derived(sectionsOf(groups));
+  const sections = $derived(sectionsOf(groups, changes.reviewSection()));
   const pending = $derived(changes.pending());
   const notice = $derived(changes.notice());
   const canCommit = $derived(changes.canCommit());
@@ -185,7 +185,9 @@
           {@const entries = node.key === STAGED_SECTION ? groups.staged : groups.unstaged}
           <View style={{ direction: "row", align: "center", gap: 2, minWidth: 0, height: ROW_HEIGHT }} onpress={() => info.toggle()}>
             <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.xxs, color: colors.dim, uppercase: true }}>{node.name}</Text>
-            {#if node.key === STAGED_SECTION}
+            {#if node.key === REVIEW_SECTION}
+              <!-- The review's files are compared with the base commit, so there is nothing in them to stage. -->
+            {:else if node.key === STAGED_SECTION}
               <Button style={{ ...buttonStyle, color: colors.dim }} hover={{ background: colors.hover, color: colors.text }} onpress={() => void changes.unstageAll()}>
                 <Icon svg={minus} size={13} />
               </Button>
@@ -200,7 +202,7 @@
           </View>
         {/snippet}
         {#snippet trailing(node: ChangeTreeNode<ChangeEntry>, hovered: boolean)}
-          {#if hovered && node.item !== undefined}
+          {#if hovered && node.item !== undefined && node.item.review !== true}
             {@const entry = node.item}
             {#if !entry.staged}
               <Button style={{ ...buttonStyle, color: colors.dim }} hover={{ background: colors.redSoft, color: colors.red }} onpress={() => changes.beginDiscard([entry])}>

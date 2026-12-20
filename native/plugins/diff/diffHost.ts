@@ -29,8 +29,8 @@ export interface DiffHost {
   unstageHunk(path: string, row: number): Promise<void>;
   /** Puts the old lines of the hunk at a row back into the document. */
   revertHunk(id: number, base: GitBase, row: number): Promise<void>;
-  /** A file as HEAD or the index has it. */
-  baseText(path: string, base: GitBase): Promise<BaseText>;
+  /** A file as HEAD, the index or a commit (by its hexadecimal id) has it. */
+  baseText(path: string, base: GitBase | string): Promise<BaseText>;
   /** Puts files back as the index has them, and deletes the untracked ones. */
   discard(files: { path: string; untracked: boolean }[]): Promise<void>;
 }

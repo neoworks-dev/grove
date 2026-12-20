@@ -71,7 +71,8 @@
     return !chatView.isOpened(`${session.sessionId}/${foldKey}`);
   }
 
-  const items = $derived(chatView.visibleItems(session.items()).filter((item) => !isAppNotice(item)));
+  // Thoughts stay in: a work row each, with a line of what it is about, shown in full while thoughts are on.
+  const items = $derived(session.items().filter((item) => !isAppNotice(item)));
   const rows = $derived(
     splitMessages(
       buildRows({

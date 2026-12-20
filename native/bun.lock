@@ -6,7 +6,7 @@
       "name": "grove-native",
       "dependencies": {
         "@neoworks/extension-system": "link:@neoworks/extension-system",
-        "@neoworks/svelte-gpui": "github:neoworks-dev/svelte-gpui#22d41a95fabcf9cae6a6f1cea0df53ae44aef5ba",
+        "@neoworks/svelte-gpui": "github:neoworks-dev/svelte-gpui#ff7580da8804f5aa8ccf869d513fffeffe0b02ab",
         "@phosphor-icons/core": "^2.1.1",
         "@suite/protocol": "link:@suite/protocol",
         "@suite/sdk": "link:@suite/sdk",
@@ -84,7 +84,7 @@
 
     "@neoworks/neoui": ["@neoworks/neoui@link:@neoworks/neoui", {}],
 
-    "@neoworks/svelte-gpui": ["@neoworks/svelte-gpui@github:neoworks-dev/svelte-gpui#22d41a9", { "peerDependencies": { "svelte": "^5.57.0" } }, "neoworks-dev-svelte-gpui-22d41a9", "sha512-mb668moBuqf7v0zlE9OPTbAcgrLwTJy4WgzlWN5HW1LLeWlYh2r8L3CAD8t0pLMVaoGzkNPzEFAc6RaQ7HEX+w=="],
+    "@neoworks/svelte-gpui": ["@neoworks/svelte-gpui@github:neoworks-dev/svelte-gpui#ff7580d", { "peerDependencies": { "svelte": "^5.57.0" } }, "neoworks-dev-svelte-gpui-ff7580d", "sha512-sVat1ZkSNTQgI2s2G8d6hhrV1qxDQHVCqUQRfJDoODvr2v27JZNNfSwLQyXzEz11vkBElR4JABZC3IrrQzHNzA=="],
 
     "@phosphor-icons/core": ["@phosphor-icons/core@2.1.1", "", {}, "sha512-v4ARvrip4qBCImOE5rmPUylOEK4iiED9ZyKjcvzuezqMaiRASCHKcRIuvvxL/twvLpkfnEODCOJp5dM4eZilxQ=="],
 

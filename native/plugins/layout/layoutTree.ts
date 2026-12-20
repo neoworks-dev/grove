@@ -61,7 +61,10 @@ function distribute(
   return weights.map((weight) => (total * weight) / sum)
 }
 
-let nodeCounter = 0
+// Seeded with the time so ids differ between runs: every project keeps a layout of its own, and
+// a pane made now must not take the id of a pane in a layout saved by an earlier run, since
+// plugins key what a pane holds (its editor tabs, its GitHub page) by that id.
+let nodeCounter = Date.now()
 
 function nextNodeId(prefix: 'leaf' | 'split'): string {
   nodeCounter += 1

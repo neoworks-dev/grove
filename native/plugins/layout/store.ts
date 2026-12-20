@@ -1,5 +1,6 @@
-// Where the layout is kept between runs: one file in Grove's data directory with the split tree,
-// each pane's state (its zoom, the session or terminal it shows) and which pane had the focus.
+// Where the layout is kept between runs: a file per opened folder in Grove's data directory with
+// the split tree, each pane's state (its zoom, the session or terminal it shows) and which pane
+// had the focus, and one more for while no folder is open.
 // File access is behind `LayoutFiles` so the store runs under `bun test`; the real one is in
 // `hostFiles.ts`.
 
@@ -24,9 +25,15 @@ export interface SavedLayout {
 /** The version of the file's layout. */
 const FILE_VERSION = 1;
 
-/** The file the layout is kept in. */
-export function layoutPath(dataDirectory: string): string {
-  return `${dataDirectory}/layout/layout.json`;
+/**
+ * The file a layout is kept in: the project's own, or with no project the one shown before a
+ * folder is open, which is also the single layout kept before layouts were per project.
+ */
+export function layoutPath(dataDirectory: string, project: string | null = null): string {
+  if (project === null) {
+    return `${dataDirectory}/layout/layout.json`;
+  }
+  return `${dataDirectory}/layout/projects/${encodeURIComponent(project)}.json`;
 }
 
 /**
@@ -63,9 +70,9 @@ export function writeLayout(layout: SavedLayout): string {
 export class LayoutStore {
   constructor(private files: LayoutFiles) {}
 
-  /** Reads the layout of the last run; null when none was saved or it cannot be used. */
-  async load(): Promise<SavedLayout | null> {
-    const path = layoutPath(await this.files.dataDirectory());
+  /** Reads the layout last kept for a project, or for no project; null when none was saved or it cannot be used. */
+  async load(project: string | null = null): Promise<SavedLayout | null> {
+    const path = layoutPath(await this.files.dataDirectory(), project);
     const raw = await this.files.readIfExists(path);
     if (raw === null) {
       return null;
@@ -73,9 +80,9 @@ export class LayoutStore {
     return parseLayout(raw);
   }
 
-  /** Writes the layout over the one kept before. */
-  async save(layout: SavedLayout): Promise<void> {
-    const path = layoutPath(await this.files.dataDirectory());
+  /** Writes a project's layout, or the one for no project, over the one kept before. */
+  async save(layout: SavedLayout, project: string | null = null): Promise<void> {
+    const path = layoutPath(await this.files.dataDirectory(), project);
     await this.files.writeText(path, writeLayout(layout));
   }
 }

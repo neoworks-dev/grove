@@ -78,6 +78,44 @@ describe("the layout between runs", () => {
     expect(writes).toBe(1);
   });
 
+  test("each project keeps its own layout, and the first one opened takes over the layout shown", async () => {
+    const files = memoryFiles();
+    const layout = await makeLayout();
+    await layout.restoreFrom(new LayoutStore(files));
+    layout.splitFocused("row", "agent");
+    layout.setPaneState(layout.focusedLeafId, { sessionId: "grove-chat" });
+    const chatLeaf = layout.focusedLeafId;
+    const shown: boolean[] = [];
+    layout.onProjectShown((restored) => shown.push(restored));
+
+    await layout.showProject("/work/grove");
+    expect(leaves(layout.root).map((leaf) => leaf.paneTypeId)).toEqual(["editor", "agent"]);
+
+    await layout.showProject("/work/other");
+    expect(leaves(layout.root).map((leaf) => leaf.paneTypeId)).toEqual(["editor"]);
+    expect(layout.wasRestored()).toBe(false);
+
+    await layout.showProject("/work/grove");
+    expect(leaves(layout.root).map((leaf) => leaf.paneTypeId)).toEqual(["editor", "agent"]);
+    expect(layout.paneState(chatLeaf)).toEqual({ sessionId: "grove-chat" });
+    expect(layout.wasRestored()).toBe(true);
+    expect(shown).toEqual([false, false, true]);
+  });
+
+  test("a change to the old layout while the new one loads is not kept in either", async () => {
+    const files = memoryFiles();
+    const layout = await makeLayout();
+    await layout.restoreFrom(new LayoutStore(files));
+    await layout.showProject("/work/grove");
+    const switching = layout.showProject("/work/other");
+    layout.splitFocused("row", "agent");
+    await switching;
+    await Bun.sleep(600);
+    expect(leaves(layout.root).map((leaf) => leaf.paneTypeId)).toEqual(["editor"]);
+    await layout.showProject("/work/grove");
+    expect(leaves(layout.root).map((leaf) => leaf.paneTypeId)).toEqual(["editor"]);
+  });
+
   test("falls back to the default for a file that is not a layout, and a focus that names no pane", () => {
     expect(parseLayout("not json")).toBeNull();
     expect(parseLayout(JSON.stringify({ root: { kind: "nothing" } }))).toBeNull();

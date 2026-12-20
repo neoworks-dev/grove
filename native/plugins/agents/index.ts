@@ -53,25 +53,19 @@ export const agents = {
 };
 
 /**
- * Opens a chat beside the editor once the first repository is open, as Grove's default layout:
- * the latest session of the shown worktree, else a fresh one. The pane closes like any other;
- * the editor keeps the focus. A layout put back from the last run is left as it was: its agent
+ * Opens a chat beside the editor whenever a project's layout comes up fresh, as Grove's default
+ * layout: the latest session of the shown worktree, else a new one. The pane closes like any
+ * other; the editor keeps the focus. A layout kept from before is left as it was: its agent
  * panes know their sessions, and a chat closed then stays closed.
  */
 function openChatOnStart(ctx: Context, service: AgentsService): void {
-  const stop = ctx.workspace.onSelectionChange((worktree: unknown) => {
-    if (worktree === null) {
+  ctx.layout.onProjectShown((restored) => {
+    if (restored) {
+      void service.ensureStarted().then(() => service.forgetMissingSessions());
       return;
     }
-    stop();
-    void ctx.layout.ready().then(() => {
-      if (ctx.layout.wasRestored()) {
-        void service.ensureStarted().then(() => service.forgetMissingSessions());
-        return;
-      }
-      const editorLeafId = ctx.layout.focusedLeafId;
-      void service.openLatestOrNewSession().then(() => ctx.layout.focus(editorLeafId));
-    });
+    const editorLeafId = ctx.layout.focusedLeafId;
+    void service.openLatestOrNewSession().then(() => ctx.layout.focus(editorLeafId));
   });
 }
 

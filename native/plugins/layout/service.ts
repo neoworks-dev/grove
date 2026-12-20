@@ -20,7 +20,7 @@ import {
   type LayoutNode,
   type SplitDirection,
 } from "./layoutTree";
-import type { LayoutStore } from "./store";
+import type { LayoutStore, SavedLayout } from "./store";
 import { nextZoom, ZOOM_FIELD, zoomOfState, type ZoomDirection } from "./zoom";
 
 /** How long the layout waits after a change before it is written, so a drag is written once. */
@@ -52,9 +52,15 @@ export class LayoutService extends Service implements LayoutHost {
   /** Where the layout is kept between runs, once `restoreFrom` was given one. */
   private store: LayoutStore | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Settles once the layout of the last run is in place, or there was none. */
+  /** Settles once the layout of the last run, or of the project last shown, is in place. */
   private restoring: Promise<void> = Promise.resolve();
   private restoredFromSave = false;
+  /** The project whose layout is shown, or null before a folder is open. */
+  private project: string | null = null;
+  /** Project switches whose layout is not in place yet; nothing is saved meanwhile. */
+  private switching = 0;
+  private projectListeners = new Set<(restored: boolean) => void>();
+  private defaultPaneTypeId: string;
 
   /** `newPaneTypeId` is what a split opens; null opens another pane of the type that was split. */
   constructor(ctx: Context, defaultPaneTypeId: string, newPaneTypeId: string | null) {
@@ -63,6 +69,93 @@ export class LayoutService extends Service implements LayoutHost {
     this.rootNode = first;
     this.focusedId = first.id;
     this.newPaneTypeId = newPaneTypeId;
+    this.defaultPaneTypeId = defaultPaneTypeId;
+  }
+
+  /**
+   * Shows the layout kept for a project, such as the opened folder, after keeping the one shown
+   * under its own project. The first project opened in a run takes over the layout already shown
+   * when it has none of its own; any other project without one starts from a single default pane.
+   * The layout shown is snapshotted right away, so changes made to it while the new one loads are
+   * not kept.
+   */
+  showProject(project: string): Promise<void> {
+    if (project === this.project) {
+      return this.restoring;
+    }
+    const previous = this.project;
+    const leaving: SavedLayout = { root: this.rootNode, focusedLeafId: this.focusedId };
+    this.project = project;
+    this.switching += 1;
+    this.cancelPendingSave();
+    this.restoring = this.restoring.then(() => this.enterProject(previous, leaving, project));
+    return this.restoring;
+  }
+
+  /** Calls `listener` each time a project's layout is in place, with whether it was a kept one. */
+  onProjectShown(listener: (restored: boolean) => void): () => void {
+    return this.ctx.effect(() => {
+      this.projectListeners.add(listener);
+      return () => {
+        this.projectListeners.delete(listener);
+      };
+    }, "layout.onProjectShown");
+  }
+
+  /** Keeps the layout left behind and puts the project's own in place, unless another switch overtook this one. */
+  private async enterProject(previous: string | null, leaving: SavedLayout, project: string): Promise<void> {
+    try {
+      const store = this.store;
+      if (store === null) {
+        return;
+      }
+      if (previous !== null) {
+        await store.save(leaving, previous).catch((error) => {
+          this.ctx.logger.warn(`layout: could not save the layout of ${previous}: ${String(error)}`);
+        });
+      }
+      const saved = await store.load(project).catch((error) => {
+        this.ctx.logger.warn(`layout: could not read the layout of ${project}: ${String(error)}`);
+        return null;
+      });
+      if (this.project !== project) {
+        return;
+      }
+      this.putInPlace(saved, previous === null);
+    } finally {
+      this.switching -= 1;
+    }
+    if (this.project === project) {
+      this.changed();
+      for (const listener of [...this.projectListeners]) {
+        listener(this.restoredFromSave);
+      }
+    }
+  }
+
+  /** Shows a project's kept layout; without one, the layout shown when `adoptShown`, else a single default pane. */
+  private putInPlace(saved: SavedLayout | null, adoptShown: boolean): void {
+    if (saved !== null) {
+      this.rootNode = saved.root;
+      this.focusedId = saved.focusedLeafId;
+      this.restoredFromSave = true;
+      return;
+    }
+    if (adoptShown) {
+      return;
+    }
+    const first = createLeaf(this.defaultPaneTypeId);
+    this.rootNode = first;
+    this.focusedId = first.id;
+    this.restoredFromSave = false;
+  }
+
+  /** Drops a save that is waiting to run. */
+  private cancelPendingSave(): void {
+    if (this.saveTimer !== null) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
   }
 
   /**
@@ -116,10 +209,10 @@ export class LayoutService extends Service implements LayoutHost {
   private save(): void {
     this.saveTimer = null;
     const store = this.store;
-    if (store === null) {
+    if (store === null || this.switching > 0) {
       return;
     }
-    store.save({ root: this.rootNode, focusedLeafId: this.focusedId }).catch((error) => {
+    store.save({ root: this.rootNode, focusedLeafId: this.focusedId }, this.project).catch((error) => {
       this.ctx.logger.warn(`layout: could not save the layout: ${String(error)}`);
     });
   }

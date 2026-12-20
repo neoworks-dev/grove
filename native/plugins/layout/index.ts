@@ -20,7 +20,7 @@ export interface LayoutConfig {
 
 export const layout = {
   name: "layout",
-  inject: ["slots", "commands", "keymap"],
+  inject: ["slots", "commands", "keymap", "workspace"],
   apply(ctx: Context, config: LayoutConfig | undefined) {
     let defaultPane = "editor";
     let newPane: string | null = null;
@@ -32,11 +32,35 @@ export const layout = {
     }
     const service = new LayoutService(ctx, defaultPane, newPane);
     void service.restoreFrom(new LayoutStore(hostLayoutFiles));
+    followOpenedFolder(ctx, service);
     ctx.slots.register("main", { id: "workbench", key: "workbench", component: LayoutView, props: { layout: service } });
     ctx.slots.register("main", { id: "empty", key: "empty", component: EmptyPane, props: { title: "Empty" } });
     registerCommands(ctx, service);
   },
 };
+
+/**
+ * Shows each opened folder's own layout: the repository's path with the folder opened in it, so
+ * selecting another worktree of the same folder keeps the layout. This listener is registered
+ * before those of the plugins that use the layout, so they already act on the new project.
+ */
+function followOpenedFolder(ctx: Context, service: LayoutService): void {
+  const showOpenedFolder = (): void => {
+    const repo = ctx.workspace.repo();
+    if (repo === null) {
+      return;
+    }
+    const subfolder = ctx.workspace.subfolderPath();
+    let project = repo.path;
+    if (subfolder !== "") {
+      project = `${repo.path.replace(/\/+$/, "")}/${subfolder}`;
+    }
+    void service.showProject(project);
+  };
+  ctx.workspace.onSelectionChange(showOpenedFolder);
+  // The workspace may have opened its folder before this plugin was applied.
+  showOpenedFolder();
+}
 
 /** Registers the commands that act on the layout, and the keys that run them. */
 function registerCommands(ctx: Context, service: LayoutService): void {

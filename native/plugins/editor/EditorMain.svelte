@@ -24,9 +24,22 @@
     service: EditorService;
     /** The pane this is drawn in; one editor outside the split layout is the pane "main". */
     leafId?: string;
+    /** How far the pane is zoomed; the editor outside the split layout has no zoom. */
+    layout?: { zoomOf(leafId: string): number };
   }
 
-  let { service, leafId = "main" }: Props = $props();
+  let { service, leafId = "main", layout }: Props = $props();
+
+  const theme = $derived(zoomedTheme());
+
+  /** The theme in use, with its text at the pane's zoom. */
+  function zoomedTheme(): EditorTheme {
+    const base = activeEditorTheme();
+    if (layout === undefined) {
+      return base;
+    }
+    return { ...base, fontSize: Math.round(base.fontSize * layout.zoomOf(leafId)) };
+  }
 
   let view = $state<ElementMethods<EditorViewMethods> | null>(null);
   let places = $state<PlacesEvent>({ textLeft: 0, lineHeight: 21, rows: [], blocks: [] });
@@ -167,7 +180,7 @@
         minimap={MINIMAP_WIDTH}
         sequencePending={service.sequencePending()}
         leaderKey={service.leaderKeyBound()}
-        theme={activeEditorTheme()}
+        {theme}
         keymap={service.keymap()}
         onfocus={() => service.focusPane(leafId)}
         ongoto={(event) => void service.reveal(event.path, event.line, event.character)}

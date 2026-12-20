@@ -108,7 +108,8 @@ export const editor = {
       id: "editor",
       key: "editor",
       component: EditorMain,
-      props: { title: "Editor", header: false, service },
+      // The editor draws its text at the theme's size, so it zooms by that size rather than a zoom style.
+      props: { title: "Editor", header: false, ownZoom: true, service, layout: ctx.layout },
     });
     ctx.slots.register("statusbar", { id: "editor.mode", order: 5, component: EditorModeStatus, props: { service } });
     ctx.slots.register("statusbar", { id: "editor.file", order: 10, component: EditorFileStatus, props: { service } });

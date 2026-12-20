@@ -189,3 +189,64 @@ export function age(thenMs: number, nowMs: number): string {
   }
   return `${Math.floor(seconds / 86_400)}d`;
 }
+
+/** One line of a sessions list: a worktree's heading, a session, or the note under an empty heading. */
+export type SessionEntry =
+  | { kind: "group"; key: string; group: SessionGroup }
+  | { kind: "session"; key: string; row: SessionRowData }
+  | { kind: "empty"; key: string };
+
+/** The groups as the lines a sessions list draws. */
+export function listEntries(groups: readonly SessionGroup[]): SessionEntry[] {
+  const lines: SessionEntry[] = [];
+  for (const group of groups) {
+    lines.push({ kind: "group", key: `group ${group.key}`, group });
+    if (group.rows.length === 0) {
+      lines.push({ kind: "empty", key: `empty ${group.key}` });
+    }
+    for (const row of group.rows) {
+      lines.push({ kind: "session", key: row.info.id, row });
+    }
+  }
+  return lines;
+}
+
+/**
+ * The index in `entries` of the session that is `step` sessions from `fromId`, skipping headings
+ * and kept inside the list. With no `fromId` in the list the first session is the start. Null when
+ * the list holds no session.
+ */
+export function stepSession(entries: readonly SessionEntry[], fromId: string | null, step: number): number | null {
+  const sessionAt: number[] = [];
+  for (let index = 0; index < entries.length; index += 1) {
+    if (entries[index].kind === "session") {
+      sessionAt.push(index);
+    }
+  }
+  if (sessionAt.length === 0) {
+    return null;
+  }
+  let position = sessionAt.findIndex((index) => entries[index].key === fromId);
+  if (position < 0) {
+    return sessionAt[0];
+  }
+  position = Math.max(0, Math.min(sessionAt.length - 1, position + step));
+  return sessionAt[position];
+}
+
+/** Where a session stands, in the words the overview prints and in order of how much it wants the user. */
+export type SessionStatus = "asking" | "running" | "unread" | "idle";
+
+/** A session's status: a question open for the user, a turn running, a turn that ended unseen, or none of them. */
+export function statusOf(info: SessionInfo): SessionStatus {
+  if (info.asking !== undefined && info.asking > 0) {
+    return "asking";
+  }
+  if (info.state === "running") {
+    return "running";
+  }
+  if (info.unseen === true) {
+    return "unread";
+  }
+  return "idle";
+}

@@ -3,9 +3,12 @@ import {
   age,
   groupSessions,
   isWithin,
+  listEntries,
   previewOf,
   sessionTitle,
   siblingsOf,
+  statusOf,
+  stepSession,
   withChildren,
   worktreeOf,
   type WorktreePlace,
@@ -115,5 +118,50 @@ describe("the tabs of a pane", () => {
     expect(siblingsOf(groups, "old").map((info) => info.id)).toEqual(["new", "old"]);
     expect(siblingsOf(groups, "side").map((info) => info.id)).toEqual(["side"]);
     expect(siblingsOf(groups, "unknown")).toEqual([]);
+  });
+});
+
+describe("the lines of a sessions list", () => {
+  const groups = groupSessions(
+    [
+      sessionInfo({ id: "old", cwd: "/work/repo", lastActivity: 1 }),
+      sessionInfo({ id: "new", cwd: "/work/repo", lastActivity: 5 }),
+      sessionInfo({ id: "side", cwd: "/work/repo/.worktrees/feature", lastActivity: 9 }),
+    ],
+    worktrees,
+    "main",
+  );
+
+  test("a heading for each worktree, then its sessions", () => {
+    expect(listEntries(groups).map((entry) => entry.key)).toEqual(["group main", "new", "old", "group feature", "side"]);
+  });
+
+  test("a worktree with no session is a heading with a note under it", () => {
+    const empty = groupSessions([], worktrees, "main");
+    expect(listEntries(empty).map((entry) => entry.kind)).toEqual(["group", "empty"]);
+  });
+
+  test("the selection steps from session to session, over the headings, and stops at the ends", () => {
+    const entries = listEntries(groups);
+    expect(stepSession(entries, "new", 1)).toBe(2);
+    expect(stepSession(entries, "old", 1)).toBe(4);
+    expect(stepSession(entries, "side", 1)).toBe(4);
+    expect(stepSession(entries, "side", -1)).toBe(2);
+    expect(stepSession(entries, "new", -1)).toBe(1);
+  });
+
+  test("a selection that is not in the list starts on the first session, and an empty list has none", () => {
+    expect(stepSession(listEntries(groups), null, 1)).toBe(1);
+    expect(stepSession(listEntries(groups), "gone", 0)).toBe(1);
+    expect(stepSession(listEntries(groupSessions([], worktrees, "main")), null, 1)).toBeNull();
+  });
+});
+
+describe("where a session stands", () => {
+  test("a question wins over a running turn, which wins over one that ended unseen", () => {
+    expect(statusOf(sessionInfo({ id: "a", state: "running", asking: 1, unseen: true }))).toBe("asking");
+    expect(statusOf(sessionInfo({ id: "a", state: "running", unseen: true }))).toBe("running");
+    expect(statusOf(sessionInfo({ id: "a", unseen: true }))).toBe("unread");
+    expect(statusOf(sessionInfo({ id: "a", asking: 0 }))).toBe("idle");
   });
 });

@@ -83,6 +83,14 @@ export interface ReviewFile {
   blob: string
 }
 
+/** How far a branch has come since a commit a review was finished at. */
+export interface CommitsSince {
+  /** False when the commit is gone from the repository, such as after a force-push and a garbage collection. */
+  known: boolean
+  /** How many commits the branch has that the commit does not. */
+  commits: number
+}
+
 export interface DiffSides {
   path: string
   original: string // content at base/HEAD (empty for added/untracked)

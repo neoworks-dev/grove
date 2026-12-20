@@ -18,9 +18,15 @@ export interface ActiveReview {
   baseBranch: string;
   /** The ref that branch was found at, such as `origin/main`. */
   baseRef: string;
-  /** The commit the files are compared with: where the branch left the base. */
+  /** Where the branch left the base, which the whole review is measured from. */
   baseCommit: string;
-  /** The files that differ from that commit. */
+  /** The commit the person last finished this review at, or null when they never did. */
+  lastReviewed: string | null;
+  /** How many commits the branch has on top of that one, or null when that is not known, such as when the commit is gone. */
+  newCommits: number | null;
+  /** What the files are compared with: the base commit for the whole review, or the commit last reviewed for what is new. */
+  compare: "base" | "since";
+  /** The files that differ from the commit being compared with. */
   files: ReviewFile[];
   /** The files marked as viewed, by path, each with the content it was viewed at. A file whose content moved on is not in it. */
   viewed: ViewedMarks;
@@ -141,21 +147,55 @@ export function reviewTitle(review: Pick<ActiveReview, "number" | "baseBranch">)
   return `Changes from ${review.baseBranch}`;
 }
 
-/** What the diffs call their old side: the merge base, which is not any branch's tip. */
-export function baseCommitLabel(review: Pick<ActiveReview, "baseBranch" | "baseCommit">): string {
+/** The commit the files of a review are compared with: the last reviewed one when only what is new is shown, else where the branch left its base. */
+export function compareCommit(review: Pick<ActiveReview, "baseCommit" | "lastReviewed" | "compare">): string {
+  if (review.compare === "since" && review.lastReviewed !== null) {
+    return review.lastReviewed;
+  }
+  return review.baseCommit;
+}
+
+/** What the diffs call their old side: the merge base, which is not any branch's tip, or the commit last reviewed. */
+export function baseCommitLabel(review: Pick<ActiveReview, "baseBranch" | "baseCommit" | "lastReviewed" | "compare">): string {
+  if (review.compare === "since" && review.lastReviewed !== null) {
+    return `last review @ ${shortCommit(review.lastReviewed)}`;
+  }
   return `${review.baseBranch} @ ${shortCommit(review.baseCommit)}`;
 }
 
-/** The status bar's words: which review is on, what it is compared with, and how many files it touches. */
+/** What the heading over a review's files says it is: the review, and "since last review" when only what is new is listed. */
+export function sectionTitle(review: Pick<ActiveReview, "number" | "baseBranch" | "compare">): string {
+  if (review.compare === "since") {
+    return `${reviewTitle(review)}, since last review`;
+  }
+  return reviewTitle(review);
+}
+
+/** The status bar's words: which review is on, what it is compared with, how many files it touches, and how much is new since it was last finished. */
 export function statusText(review: ActiveReview): string {
   let files = `${review.files.length} files`;
   if (review.files.length === 1) {
     files = "1 file";
   }
-  if (review.number === null) {
-    return `Comparing with ${baseCommitLabel(review)}, ${files}`;
+  if (review.compare === "since") {
+    return `${reviewTitle(review)} since your last review (${baseCommitLabel(review)}), ${files}`;
   }
-  return `${reviewTitle(review)} against ${baseCommitLabel(review)}, ${files}`;
+  let text = `${reviewTitle(review)} against ${baseCommitLabel(review)}, ${files}`;
+  if (review.number === null) {
+    text = `Comparing with ${baseCommitLabel(review)}, ${files}`;
+  }
+  if (review.newCommits !== null && review.newCommits > 0) {
+    text += `, ${commitCountWords(review.newCommits)} since your last review`;
+  }
+  return text;
+}
+
+/** "1 new commit", "3 new commits". */
+export function commitCountWords(count: number): string {
+  if (count === 1) {
+    return "1 new commit";
+  }
+  return `${count} new commits`;
 }
 
 /** The review key for a pull request, and for a branch picked by hand. */

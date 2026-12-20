@@ -5,7 +5,7 @@
 
 import { execFile } from 'child_process'
 import { promisify } from 'util'
-import type { ReviewBase, ReviewFile } from '../shared/types'
+import type { CommitsSince, ReviewBase, ReviewFile } from '../shared/types'
 import { gitFor, parseNameStatusZ } from './git'
 
 const execFileAsync = promisify(execFile)
@@ -129,13 +129,6 @@ async function hashFiles(worktreePath: string, paths: string[]): Promise<string[
 /** The commit a worktree has checked out. */
 export async function headOf(worktreePath: string): Promise<string> {
   return (await runGit(worktreePath, ['rev-parse', 'HEAD'])).trim()
-}
-
-/** How many commits a tip has that a commit the person last reviewed does not, and whether git still has that commit. */
-export interface CommitsSince {
-  /** False when the commit is gone from the repository, such as after a force-push and a garbage collection. */
-  known: boolean
-  commits: number
 }
 
 /**

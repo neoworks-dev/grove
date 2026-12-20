@@ -12,7 +12,7 @@
 // left as it is. The worktree is named `pr-<number>`, and closing the review removes it again.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { ReviewBase, ReviewFile, Worktree } from "../../../src/shared/types";
+import type { CommitsSince, ReviewBase, ReviewFile, Worktree } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { BranchChoice } from "../checkout/model";
 import type { GhRunner } from "../github/client";
@@ -20,19 +20,20 @@ import type { ReviewedChanges } from "../git-changes/service";
 import {
   baseCommitLabel,
   branchKey,
+  compareCommit,
   currentMarks,
   isViewedFile,
   nextUnviewedFile,
   parseBranchPull,
   pullKey,
   remainingText,
-  reviewTitle,
+  sectionTitle,
   statusText,
   unviewedFiles,
   type ActiveReview,
   type ViewedMarks,
 } from "./model";
-import { reviewId, type ViewedStore } from "./store";
+import { headId, reviewId, type ViewedStore } from "./store";
 
 export type { ActiveReview } from "./model";
 
@@ -59,6 +60,16 @@ export interface ReviewWorktrees {
   createDetached(name: string): Promise<Worktree>;
   /** Removes a worktree, keeping its branch. Rejects with a sentence when it has changes that are not committed. */
   removeClean(worktree: Worktree): Promise<void>;
+  /** Whether a worktree has nothing uncommitted, read afresh. */
+  isClean(worktree: Worktree): Promise<boolean>;
+}
+
+/** What a pull request has since its review was last finished. */
+export interface NewOnPull {
+  /** How many commits it has that the reviewed commit did not. */
+  commits: number;
+  /** The commit the review was finished at. */
+  reviewed: string;
 }
 
 export interface PullReviewDeps {
@@ -127,7 +138,7 @@ export class PullReviewService extends Service {
     if (review === null || !isInside(review.worktreePath, path)) {
       return null;
     }
-    return review.baseCommit;
+    return compareCommit(review);
   }
 
   /** The review as Git changes lists it, or null when the shown worktree has none. Reactive. */
@@ -137,9 +148,9 @@ export class PullReviewService extends Service {
       return null;
     }
     return {
-      title: reviewTitle(review),
+      title: sectionTitle(review),
       baseLabel: baseCommitLabel(review),
-      baseCommit: review.baseCommit,
+      baseCommit: compareCommit(review),
       files: review.files,
       viewed: viewedPathsOf(review),
       summary: remainingText(review.files.length, unviewedFiles(review.files, review.viewed).length),
@@ -153,6 +164,18 @@ export class PullReviewService extends Service {
       return null;
     }
     return viewedPathsOf(review);
+  }
+
+  /** Whether the shown review was finished once, and the branch has commits since, so that only those can be shown. Reactive. */
+  canCompareSince(): boolean {
+    const review = this.active();
+    return review !== null && review.compare === "base" && review.lastReviewed !== null && review.newCommits !== null;
+  }
+
+  /** Whether the shown review lists only what came in since it was last finished. Reactive. */
+  isComparingSince(): boolean {
+    const review = this.active();
+    return review !== null && review.compare === "since";
   }
 
   /** How many of the review's files are not yet viewed; zero without a review. Reactive. */
@@ -185,6 +208,27 @@ export class PullReviewService extends Service {
       delete marks[path];
     }
     this.replaceMarks(review, marks);
+    if (viewed && unviewedFiles(review.files, marks).length === 0) {
+      this.backgroundFinish(review.worktreePath);
+    }
+  }
+
+  /**
+   * Finishes the shown worktree's review: every file is marked as viewed, and the commit the
+   * branch is at is kept as the one last reviewed, so what comes in after it can be told apart.
+   * Rejects with a sentence when there is no review or git cannot say what the branch is at.
+   */
+  async finishReview(): Promise<void> {
+    const review = this.active();
+    if (review === null) {
+      throw new Error("There is no review to finish.");
+    }
+    const marks = { ...review.viewed };
+    for (const file of review.files) {
+      marks[file.path] = file.blob;
+    }
+    this.replaceMarks(review, marks);
+    await this.recordFinished(review.worktreePath);
   }
 
   /** Marks the file at an absolute path as viewed, or takes the mark away when it is. Resolves to false when the path is not in the review. */
@@ -316,9 +360,90 @@ export class PullReviewService extends Service {
    * and rejects with a sentence for the person.
    */
   async reviewPullRequest(number: number): Promise<string> {
+    return this.openReviewWorktree(number, false);
+  }
+
+  /**
+   * Shows only what a pull request changed since the commit its review was last finished at: the
+   * review's worktree is opened as `reviewPullRequest` does, brought up to the pull request's
+   * latest commit, and its files are compared with the reviewed commit instead of the merge base.
+   * Resolves to the worktree's name, and rejects with a sentence when the review was never finished.
+   */
+  async reviewSinceLastReview(number: number): Promise<string> {
+    const reviewed = await this.deps.store.lastReviewed(this.headIdOf(pullKey(number)));
+    if (reviewed === null) {
+      throw new Error(`You have not finished reviewing #${number} yet, so there is nothing to compare with.`);
+    }
+    const name = await this.openReviewWorktree(number, true);
+    await this.setCompare("since");
+    return name;
+  }
+
+  /**
+   * What a pull request has that was not in it when its review was last finished: how many
+   * commits, counted up to `headSha`, which is fetched when it is not here yet. Null when the
+   * review was never finished, or git no longer has the commit it was finished at.
+   */
+  async newOnPull(number: number, headSha: string): Promise<NewOnPull | null> {
+    const reviewed = await this.deps.store.lastReviewed(this.headIdOf(pullKey(number)));
+    const anchor = this.anchorWorktree();
+    if (reviewed === null || anchor === null) {
+      return null;
+    }
+    try {
+      const progress = await this.ctx.sidecar.call<CommitsSince>("review:commitsSince", anchor.id, reviewed, headSha, number);
+      if (!progress.known) {
+        return null;
+      }
+      return { commits: progress.commits, reviewed };
+    } catch (error) {
+      this.ctx.logger.warn(`pull review: could not count the new commits: ${describeError(error)}`);
+      return null;
+    }
+  }
+
+  /**
+   * Compares the shown worktree's review with the commit it was last finished at, or with where
+   * the branch left its base again. Rejects with a sentence when there is no finished review.
+   */
+  async setCompare(mode: "base" | "since"): Promise<void> {
+    const review = this.active();
+    if (review === null) {
+      throw new Error("There is no review.");
+    }
+    if (review.compare === mode) {
+      return;
+    }
+    if (mode === "since" && (review.lastReviewed === null || review.newCommits === null)) {
+      throw new Error("You have not finished this review yet, so there is nothing to compare with.");
+    }
+    const next: ActiveReview = { ...review, compare: mode };
+    const files = await this.ctx.sidecar.call<ReviewFile[]>("review:files", review.worktreeId, compareCommit(next));
+    const current = this.reviews.get(review.worktreePath);
+    if (current === undefined || current.key !== review.key) {
+      return;
+    }
+    let viewed = current.viewed;
+    if (mode === "base") {
+      viewed = currentMarks(current.viewed, files);
+    }
+    const replaced = { ...current, compare: mode, files, viewed };
+    this.reviews.set(review.worktreePath, replaced);
+    this.changes.notify();
+    this.announceBase();
+    if (Object.keys(viewed).length !== Object.keys(current.viewed).length) {
+      this.persist(replaced);
+    }
+  }
+
+  /** Opens a pull request's review worktree, making it if it has none; `update` first brings an existing one up to the pull request's latest commit. */
+  private async openReviewWorktree(number: number, update: boolean): Promise<string> {
     const name = reviewWorktreeName(number);
     const known = this.ctx.workspace.worktrees().find((candidate) => candidate.name === name);
     if (known !== undefined) {
+      if (update) {
+        await this.bringUpToDate(known, number);
+      }
       await this.showReview(known);
       return name;
     }
@@ -327,6 +452,83 @@ export class PullReviewService extends Service {
     await this.ctx.workspace.refreshWorktrees();
     await this.showReview(created);
     return name;
+  }
+
+  /**
+   * Moves a review worktree to the pull request's latest commit with `gh pr checkout`. After a
+   * force-push the branch cannot simply be moved forward, so it is reset to the pull request, which
+   * is fine for a worktree that is there to be read; one with uncommitted changes is left alone.
+   */
+  private async bringUpToDate(worktree: Worktree, number: number): Promise<void> {
+    if (!(await this.deps.worktrees.isClean(worktree))) {
+      throw new Error(`${worktree.name} has changes that are not committed, so it was not brought up to date with the pull request.`);
+    }
+    const checkout = ["pr", "checkout", String(number)];
+    let answer = await this.deps.runGh({ args: checkout, cwd: worktree.path });
+    if (answer.error !== null) {
+      answer = await this.deps.runGh({ args: [...checkout, "--force"], cwd: worktree.path });
+    }
+    if (answer.error !== null) {
+      throw new Error(`Could not bring ${worktree.name} up to date with pull request #${number}: ${answer.error.message}`);
+    }
+    await this.ctx.workspace.refreshWorktrees();
+  }
+
+  /** Keeps the commit the shown review is at as the one it was last finished at, from the background where nobody waits. */
+  private backgroundFinish(worktreePath: string): void {
+    this.recordFinished(worktreePath).catch((error) => {
+      this.ctx.logger.warn(`pull review: could not record the finished review: ${describeError(error)}`);
+    });
+  }
+
+  /**
+   * Records the commit a worktree's review is at as the one it was finished at, and keeps it under
+   * a ref so a force-push cannot lose it. A review that was showing only what is new goes back to
+   * showing the whole of it.
+   */
+  private async recordFinished(worktreePath: string): Promise<void> {
+    const review = this.reviews.get(worktreePath);
+    if (review === undefined) {
+      return;
+    }
+    const head = await this.ctx.sidecar.call<string>("review:head", review.worktreeId);
+    await this.deps.store.saveLastReviewed(this.headIdOf(review.key), head);
+    try {
+      await this.ctx.sidecar.call("review:keepCommit", review.worktreeId, review.key, head);
+    } catch (error) {
+      this.ctx.logger.warn(`pull review: could not keep the reviewed commit: ${describeError(error)}`);
+    }
+    const current = this.reviews.get(worktreePath);
+    if (current === undefined || current.key !== review.key) {
+      return;
+    }
+    this.reviews.set(worktreePath, { ...current, lastReviewed: head, newCommits: 0 });
+    this.changes.notify();
+    if (current.compare === "since") {
+      await this.setCompare("base");
+    }
+  }
+
+  /** The id the commit a review was last finished at is kept under: the repository's, so any worktree of the pull request finds it. */
+  private headIdOf(key: string): string {
+    const repo = this.ctx.workspace.repo();
+    if (repo === null) {
+      return headId("", key);
+    }
+    return headId(repo.path, key);
+  }
+
+  /** A worktree to ask git questions in, when the question is about the repository and not one worktree: the shown one, else the first. */
+  private anchorWorktree(): Worktree | null {
+    const shown = this.ctx.workspace.selectedWorktree();
+    if (shown !== null) {
+      return shown;
+    }
+    const all = this.ctx.workspace.worktrees();
+    if (all.length === 0) {
+      return null;
+    }
+    return all[0];
   }
 
   /** Whether the shown worktree was opened for a pull request's review, so closing the review can remove it. Reactive. */
@@ -433,9 +635,20 @@ export class PullReviewService extends Service {
   /** Reads where the worktree's branch left the base and which files differ, and makes that its review. */
   private async load(worktree: Worktree, target: ReviewTarget): Promise<void> {
     const base = await this.ctx.sidecar.call<ReviewBase>("review:mergeBase", worktree.id, target.baseBranch, target.fetch);
-    const files = await this.ctx.sidecar.call<ReviewFile[]>("review:files", worktree.id, base.commit);
     const known = this.reviews.get(worktree.path);
+    const lastReviewed = await this.deps.store.lastReviewed(this.headIdOf(target.key)).catch(() => null);
+    const newCommits = await this.newCommitsSince(worktree, lastReviewed);
+    let compare: "base" | "since" = "base";
+    if (known !== undefined && known.key === target.key && known.compare === "since" && newCommits !== null) {
+      compare = "since";
+    }
+    const draft = { baseCommit: base.commit, lastReviewed, compare };
+    const files = await this.ctx.sidecar.call<ReviewFile[]>("review:files", worktree.id, compareCommit(draft));
     const saved = await this.savedMarks(known, worktree.path, target.key);
+    let viewed = saved;
+    if (compare === "base") {
+      viewed = currentMarks(saved, files);
+    }
     const review: ActiveReview = {
       worktreeId: worktree.id,
       worktreePath: worktree.path,
@@ -444,16 +657,36 @@ export class PullReviewService extends Service {
       baseBranch: target.baseBranch,
       baseRef: base.ref,
       baseCommit: base.commit,
+      lastReviewed,
+      newCommits,
+      compare,
       files,
-      viewed: currentMarks(saved, files),
+      viewed,
     };
     this.reviews.set(worktree.path, review);
     this.changes.notify();
     if (Object.keys(review.viewed).length !== Object.keys(saved).length) {
       this.persist(review);
     }
-    if (known === undefined || known.baseCommit !== review.baseCommit || known.key !== review.key) {
+    if (known === undefined || known.key !== review.key || compareCommit(known) !== compareCommit(review)) {
       this.announceBase();
+    }
+  }
+
+  /** How many commits a worktree's branch has on top of the commit its review was last finished at; null when it never was, or git no longer has that commit. */
+  private async newCommitsSince(worktree: Worktree, lastReviewed: string | null): Promise<number | null> {
+    if (lastReviewed === null) {
+      return null;
+    }
+    try {
+      const progress = await this.ctx.sidecar.call<CommitsSince>("review:commitsSince", worktree.id, lastReviewed, null, null);
+      if (!progress.known) {
+        return null;
+      }
+      return progress.commits;
+    } catch (error) {
+      this.ctx.logger.warn(`pull review: could not count the new commits: ${describeError(error)}`);
+      return null;
     }
   }
 
@@ -491,8 +724,8 @@ export class PullReviewService extends Service {
     }
     this.busyNow = true;
     try {
-      const files = await this.ctx.sidecar.call<ReviewFile[]>("review:files", review.worktreeId, review.baseCommit);
-      this.replaceFiles(review.worktreePath, review.baseCommit, files);
+      const files = await this.ctx.sidecar.call<ReviewFile[]>("review:files", review.worktreeId, compareCommit(review));
+      this.replaceFiles(review.worktreePath, compareCommit(review), files);
     } catch (error) {
       this.ctx.logger.warn(`pull review: could not read the files again: ${describeError(error)}`);
     } finally {
@@ -505,12 +738,16 @@ export class PullReviewService extends Service {
    * A file whose content changed, or that is not listed any more, loses its viewed mark, so it
    * comes back into the queue.
    */
-  private replaceFiles(worktreePath: string, baseCommit: string, files: ReviewFile[]): void {
+  private replaceFiles(worktreePath: string, comparedCommit: string, files: ReviewFile[]): void {
     const current = this.reviews.get(worktreePath);
-    if (current === undefined || current.baseCommit !== baseCommit) {
+    if (current === undefined || compareCommit(current) !== comparedCommit) {
       return;
     }
-    const marks = currentMarks(current.viewed, files);
+    // Only the whole review lists every file, so only it can tell which marks no longer hold.
+    let marks = current.viewed;
+    if (current.compare === "base") {
+      marks = currentMarks(current.viewed, files);
+    }
     const sameFiles = JSON.stringify(current.files) === JSON.stringify(files);
     const sameMarks = Object.keys(marks).length === Object.keys(current.viewed).length;
     if (sameFiles && sameMarks) {

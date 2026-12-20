@@ -334,6 +334,31 @@ describe("a pane that shows no session", () => {
     expect(agents.sessionOfPane(leafId)).toBe("latest");
   });
 
+  test("opening another repository swaps the old repository's session for the new one's latest", async () => {
+    const { host, layout, workspace, agents } = await setUp();
+    const leafId = emptyAgentPane(layout);
+    await agents.ensureStarted();
+    host.client.sessions.set([
+      sessionInfo({ id: "here", cwd: "/repo", lastActivity: 5 }),
+      sessionInfo({ id: "there", cwd: "/other", lastActivity: 3 }),
+    ]);
+    agents.showLatestSession(leafId);
+    expect(agents.sessionOfPane(leafId)).toBe("here");
+    workspace.list = [worktree("other", "/other", true)];
+    workspace.select("other");
+    expect(agents.sessionOfPane(leafId)).toBe("there");
+  });
+
+  test("selecting another worktree of the same repository keeps the session", async () => {
+    const { host, layout, workspace, agents } = await setUp();
+    const leafId = emptyAgentPane(layout);
+    await agents.ensureStarted();
+    host.client.sessions.set([sessionInfo({ id: "here", cwd: "/repo", lastActivity: 5 })]);
+    agents.showLatestSession(leafId);
+    workspace.select("feature");
+    expect(agents.sessionOfPane(leafId)).toBe("here");
+  });
+
   test("stays empty while the worktree has no session", async () => {
     const { host, layout, agents } = await setUp();
     const leafId = emptyAgentPane(layout);

@@ -44,6 +44,10 @@ export const extensionsView = {
       keywords: "install plugins npm",
       run: () => ctx.sidebar.open("extensions"),
     });
-    ctx.keymap.bind({ id: "extensions.show", keys: "ctrl+shift+x", command: "extensions.show", description: "Show extensions" });
+    ctx.keymap.bind([
+      { id: "extensions.show", keys: "ctrl+shift+x", command: "extensions.show", description: "Show extensions" },
+      // LazyVim's `space l` opens its plugin manager.
+      { id: "extensions.show.leader", keys: "leader l", command: "extensions.show", description: "Extensions" },
+    ]);
   },
 };

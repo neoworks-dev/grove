@@ -79,7 +79,7 @@ export const coreThemes = {
 
 export const themePicker = {
   name: "theme-picker",
-  inject: ["theme", "settings", "palette", "commands"],
+  inject: ["theme", "settings", "palette", "commands", "keymap"],
   apply(ctx: Context) {
     ctx.commands.register({
       id: "theme.select",
@@ -88,6 +88,7 @@ export const themePicker = {
       keywords: "appearance dark light",
       run: () => pickTheme(ctx),
     });
+    ctx.keymap.bind({ id: "theme.select.leader", keys: "leader u C", command: "theme.select", description: "Colorscheme with preview" });
   },
 };
 

@@ -53,7 +53,14 @@ export const explorer = {
         ctx.sidebar.open("explorer");
       },
     });
-    ctx.keymap.bind({ id: "explorer.show", keys: "ctrl+shift+e", command: "explorer.show", description: "Show explorer" });
+    // LazyVim's explorer keys. Its root and cwd variants are the same folder here, as with `root_spec = cwd`.
+    ctx.keymap.bind([
+      { id: "explorer.show", keys: "ctrl+shift+e", command: "explorer.show", description: "Show explorer" },
+      { id: "explorer.show.e", keys: "leader e", command: "explorer.show", description: "Explorer" },
+      { id: "explorer.show.E", keys: "leader E", command: "explorer.show", description: "Explorer (cwd)" },
+      { id: "explorer.show.fe", keys: "leader f e", command: "explorer.show", description: "Explorer" },
+      { id: "explorer.show.fE", keys: "leader f E", command: "explorer.show", description: "Explorer (cwd)" },
+    ]);
   },
 };
 

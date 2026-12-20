@@ -36,3 +36,14 @@ export const LANGUAGE_KEYS: { command: string; keys: string; description: string
   { command: "editor.triggerParameterHints", keys: "ctrl+shift+space", description: "Show signature help" },
   { command: "editor.formatDocument", keys: "alt+shift+f", description: "Format document" },
 ];
+
+/**
+ * The same commands as LazyVim spells them, for vim's normal mode: `K` is bare, the rest follow the
+ * leader. `gd`, `gr` and `gI` are not here: the editor's own vim layer takes those.
+ */
+export const LANGUAGE_VIM_KEYS: { id: string; command: string; keys: string; description: string }[] = [
+  { id: "editor.showHover.vim", command: "editor.showHover", keys: "K", description: "Hover" },
+  { id: "editor.rename.vim", command: "editor.rename", keys: "leader c r", description: "Rename" },
+  { id: "editor.codeAction.vim", command: "editor.codeAction", keys: "leader c a", description: "Code action" },
+  { id: "editor.formatDocument.vim", command: "editor.formatDocument", keys: "leader c f", description: "Format" },
+];

@@ -36,7 +36,7 @@ export const frame = {
   name: "frame",
   // Everything else draws into its slots, so the settings page does not offer to disable it.
   essential: true,
-  inject: ["slots", "commands"],
+  inject: ["slots", "commands", "keymap"],
   apply(ctx: Context, config: FrameConfig | undefined) {
     for (const [name, kind] of ROOT_SLOTS) {
       ctx.slots.declare(name, kind);
@@ -47,5 +47,6 @@ export const frame = {
     }
     ctx.slots.register("root", { id: "frame", component: Frame, props: { mainKey } });
     ctx.commands.register({ id: "app.quit", title: "Quit", group: "App", run: () => window.close() });
+    ctx.keymap.bind({ id: "app.quit.leader", keys: "leader q q", command: "app.quit", description: "Quit all" });
   },
 };

@@ -12,9 +12,11 @@ import {
   findConflicts,
   firesWhileTyping,
   isModifierKey,
+  parseSequence,
   sequenceStartsWith,
   stepFromEvent,
   stepLabel,
+  stepsEqual,
   type KeyStep,
   type ParsedSequence,
 } from "./keySequence";
@@ -37,6 +39,12 @@ export interface KeyBinding {
   description?: string;
   /** Whether the binding applies now; a binding that does not is invisible to key presses. */
   when?: () => boolean;
+}
+
+/** A name for a key prefix, such as `code` for `leader c`. */
+interface GroupLabel {
+  sequence: ParsedSequence;
+  name: string;
 }
 
 /** A binding after overrides, with its keys parsed. */
@@ -63,6 +71,7 @@ export class KeymapService extends Service {
   private dispatcher = new KeyDispatcher();
   private registered: KeyBinding[] = [];
   private overrideLayers: OverrideMap[] = [];
+  private groupLabels: GroupLabel[] = [];
   private bareKeyGuards: (() => boolean)[] = [];
   private effectiveCache: ResolvedBinding[] | null = null;
   private pendingState: { active: boolean; leader: boolean; steps: KeyStep[] } = {
@@ -109,6 +118,28 @@ export class KeymapService extends Service {
         this.invalidate();
       };
     }, "keymap.rebind()");
+  }
+
+  /**
+   * Names a key prefix for which-key, such as `leader c` as `code`, so the row for that key reads
+   * `+code` whichever plugins' bindings sit under it. It beats the `group` of the bindings. The
+   * name leaves with the calling plugin, or when the returned function is called.
+   */
+  describeGroup(keys: string, name: string): () => void {
+    const sequence = parseSequence(keys);
+    if (sequence === null) {
+      this.ctx.logger.warn(`keymap: ignoring the group name "${name}" for the invalid key sequence "${keys}"`);
+      return () => {};
+    }
+    const label: GroupLabel = { sequence, name };
+    return this.ctx.effect(() => {
+      this.groupLabels = [...this.groupLabels, label];
+      this.changes.notify();
+      return () => {
+        this.groupLabels = this.groupLabels.filter((known) => known !== label);
+        this.changes.notify();
+      };
+    }, `keymap.describeGroup(${keys})`);
   }
 
   /**
@@ -184,6 +215,7 @@ export class KeymapService extends Service {
     }
     const prefix = this.pendingState.steps;
     const byKey = new Map<string, NextKey>();
+    const stepsByKey = new Map<string, KeyStep>();
     for (const binding of this.matching(prefix, this.pendingState.leader)) {
       const step = binding.sequence.steps[prefix.length];
       if (step === undefined) {
@@ -194,6 +226,7 @@ export class KeymapService extends Service {
       const known = byKey.get(key);
       if (known === undefined) {
         byKey.set(key, nextKeyOf(key, binding, continues));
+        stepsByKey.set(key, step);
       } else if (continues) {
         known.continues = true;
         if (known.group === undefined) {
@@ -201,7 +234,28 @@ export class KeymapService extends Service {
         }
       }
     }
+    for (const [key, next] of byKey) {
+      if (next.continues) {
+        this.applyGroupLabel(next, [...prefix, stepsByKey.get(key)!]);
+      }
+    }
     return [...byKey.values()];
+  }
+
+  /** Gives a key that opens a group the name `describeGroup` set for its prefix, if one was set. */
+  private applyGroupLabel(next: NextKey, steps: KeyStep[]): void {
+    for (const label of this.groupLabels) {
+      if (label.sequence.leader !== this.pendingState.leader) {
+        continue;
+      }
+      if (label.sequence.steps.length !== steps.length) {
+        continue;
+      }
+      if (label.sequence.steps.every((step, index) => stepsEqual(step, steps[index]))) {
+        next.group = label.name;
+        return;
+      }
+    }
   }
 
   /** The keys of the half-typed sequence as keycap labels, the leader as `␣`; empty when none is pending. Reactive. */

@@ -16,7 +16,8 @@ import EditorMain from "./EditorMain.svelte";
 import OpenFile from "./OpenFile.svelte";
 import { debugDecorations, DEBUG_SOURCE } from "./debugDecorations";
 import EditorIndentStatus from "./EditorIndentStatus.svelte";
-import { LANGUAGE_COMMANDS, LANGUAGE_KEYS } from "./languageCommands";
+import { LANGUAGE_COMMANDS, LANGUAGE_KEYS, LANGUAGE_VIM_KEYS } from "./languageCommands";
+import { TAB_VIM_KEYS } from "./tabKeys";
 import { EditorService, INDENT_CHOICES, indentFromSetting, indentLabel, type EditorOptions } from "./service";
 
 export const editorSettings = defineSettings({
@@ -270,6 +271,8 @@ function registerKeys(ctx: Context, service: EditorService): void {
     { id: "go.nextTab", keys: "ctrl+tab", command: "go.nextTab", description: "Next tab" },
     { id: "go.previousTab", keys: "ctrl+shift+tab", command: "go.previousTab", description: "Previous tab" },
   ]);
+  ctx.keymap.bind(LANGUAGE_VIM_KEYS);
+  ctx.keymap.bind(TAB_VIM_KEYS);
   ctx.keymap.subscribe(KeyPriority.dialog, (event) => {
     if (event.key !== "Escape" || service.prompt() === null) {
       return false;

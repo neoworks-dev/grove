@@ -9,6 +9,7 @@ import LayoutView from "./LayoutView.svelte";
 import { hostLayoutFiles } from "./hostFiles";
 import { LayoutService } from "./service";
 import { LayoutStore } from "./store";
+import { WINDOW_VIM_KEYS } from "./windowKeys";
 
 export interface LayoutConfig {
   /** The pane type of the first pane; "editor" by default. */
@@ -49,6 +50,7 @@ function registerCommands(ctx: Context, service: LayoutService): void {
     { id: "window.splitDown", keys: "ctrl+k s", command: "window.splitDown", description: "Split down" },
     { id: "window.close", keys: "ctrl+k w", command: "window.close", description: "Close pane" },
     { id: "window.focusNext", keys: "ctrl+k n", command: "window.focusNext", description: "Focus next pane" },
+    ...WINDOW_VIM_KEYS,
   ]);
   registerZoom(ctx, service);
 }

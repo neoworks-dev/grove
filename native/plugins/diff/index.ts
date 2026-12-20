@@ -101,5 +101,10 @@ function registerCommands(ctx: Context, service: DiffService): void {
     { id: "diff.nextChange.f7", keys: "f7", command: "diff.nextChange", description: "Next change" },
     { id: "diff.previousChange", keys: "alt+up", command: "diff.previousChange", description: "Previous change" },
     { id: "diff.previousChange.f7", keys: "shift+f7", command: "diff.previousChange", description: "Previous change" },
+    // LazyVim's gitsigns keys for hunks, under `space g h`.
+    { id: "git.stageHunk.leader", keys: "leader g h s", command: "git.stageHunk", description: "Stage hunk" },
+    { id: "git.revertHunk.leader", keys: "leader g h r", command: "git.revertHunk", description: "Reset hunk" },
+    { id: "git.unstageHunk.leader", keys: "leader g h u", command: "git.unstageHunk", description: "Undo stage hunk" },
+    { id: "git.previewHunk.leader", keys: "leader g h p", command: "git.previewHunk", description: "Preview hunk" },
   ]);
 }

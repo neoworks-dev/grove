@@ -37,6 +37,7 @@
   { "id": "agents", "plugin": "agents" },
   { "id": "github", "plugin": "github" },
   { "id": "review-comments", "plugin": "review-comments" },
+  { "id": "review-threads", "plugin": "review-threads" },
   { "id": "terminal", "plugin": "terminal" },
   { "id": "placeholder-panel", "plugin": "placeholder-panel" }
 ]

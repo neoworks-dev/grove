@@ -138,7 +138,8 @@
             <Text style={{ height: EDITOR_LINE_HEIGHT, lineHeight: EDITOR_LINE_HEIGHT, fontSize: fontSize.sm, color: colors.text, truncate: true }}>{line}</Text>
           {/each}
         {/each}
-        {#if card.interaction !== null && card.interaction.step === "reply"}
+        {#if card.interaction !== null && card.interaction.step === "reply" && place.height >= card.rows * EDITOR_LINE_HEIGHT - 1}
+          <!-- The input is drawn once the editor has made the room, so the focus it takes is not taken back by the redraw. -->
           <View style={{ height: REPLY_ROWS * EDITOR_LINE_HEIGHT }}>
             <Text style={{ height: EDITOR_LINE_HEIGHT, lineHeight: EDITOR_LINE_HEIGHT, fontSize: fontSize.xxs, color: colors.dim }}>
               Enter asks to post, Shift+Enter breaks the line, Esc cancels
@@ -156,7 +157,7 @@
               />
             </Scroll>
           </View>
-        {:else if card.interaction !== null}
+        {:else if card.interaction !== null && card.interaction.step !== "reply"}
           <View style={{ height: CONFIRM_ROWS * EDITOR_LINE_HEIGHT, gap: 2 }}>
             <Text style={{ height: EDITOR_LINE_HEIGHT, lineHeight: EDITOR_LINE_HEIGHT, fontSize: fontSize.sm, color: colors.text }}>
               {questionOf(card.interaction.step, card.interaction.resolve)}

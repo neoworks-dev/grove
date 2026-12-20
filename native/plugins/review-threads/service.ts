@@ -245,7 +245,8 @@ export class ReviewThreadsService extends Service {
   /** Reacts to something that happened to a document. */
   private onDocument(event: DocumentEvent): void {
     if (event.type === "opened") {
-      if (this.now() - this.lastRead > STALE_AFTER_MS) {
+      // A reading that found no worktree, as at start-up before one is shown, is tried again.
+      if (this.state !== "ready" || this.now() - this.lastRead > STALE_AFTER_MS) {
         this.enqueue(() => this.read());
         return;
       }

@@ -5,6 +5,7 @@
 <script lang="ts">
   import { Button, Icon, Scroll, Text, View } from "@neoworks/svelte-gpui/ui";
   import arrowSquareOut from "@phosphor-icons/core/regular/arrow-square-out.svg";
+  import gitBranch from "@phosphor-icons/core/regular/git-branch.svg";
   import type { FileIconSource } from "../explorer/fileIcons";
   import { colors, fontSize, radius } from "../theme/tokens";
   import LabelPill from "./LabelPill.svelte";
@@ -12,17 +13,20 @@
   import type { PullDetail, PullFile } from "./model";
   import { agoOf, commentCount } from "./present";
   import PullSections from "./PullSections.svelte";
-  import type { ItemLoad } from "./service";
+  import type { GithubView, ItemLoad } from "./service";
   import StateTag from "./StateTag.svelte";
 
   interface Props {
     item: ItemLoad;
+    /** Whether the pull request can be checked out, and how that stands. */
+    checkout: GithubView["checkout"];
     icons: FileIconSource;
     onbrowser: () => void;
+    oncheckout: () => void;
     onfile: (file: PullFile) => void;
   }
 
-  let { item, icons, onbrowser, onfile }: Props = $props();
+  let { item, checkout, icons, onbrowser, oncheckout, onfile }: Props = $props();
 
   const now = Date.now();
   const detail = $derived(item.detail);
@@ -31,6 +35,13 @@
       return detail as PullDetail;
     }
     return null;
+  });
+  const checkingOut = $derived(checkout.status === "running");
+  const checkoutColor = $derived.by(() => {
+    if (checkout.status === "error") {
+      return colors.red;
+    }
+    return colors.muted;
   });
 </script>
 
@@ -60,7 +71,32 @@
             <Icon svg={arrowSquareOut} size={12} />
             <Text>Open on GitHub</Text>
           </Button>
+          {#if checkout.available}
+            <Button
+              style={{
+                height: 22,
+                paddingX: 8,
+                gap: 4,
+                align: "center",
+                radius: radius.sm,
+                fontSize: fontSize.xs,
+                background: colors.primary,
+                color: colors.primaryFg,
+              }}
+              onpress={() => {
+                if (!checkingOut) {
+                  oncheckout();
+                }
+              }}
+            >
+              <Icon svg={gitBranch} size={12} />
+              <Text>Check out</Text>
+            </Button>
+          {/if}
         </View>
+        {#if checkout.message !== ""}
+          <Text style={{ fontSize: fontSize.xs, color: checkoutColor }}>{checkout.message}</Text>
+        {/if}
         <Text style={{ fontSize: fontSize.xs, color: colors.muted }}>
           {detail.author} opened this {agoOf(detail.createdAt, now)}, {commentCount(detail.comments)}
         </Text>

@@ -83,6 +83,13 @@ export interface Failure {
   message: string;
 }
 
+/** How checking out the shown pull request stands: not asked, under way, done, or refused with a sentence. */
+export interface CheckoutState {
+  status: "idle" | "running" | "done" | "error";
+  /** What to tell the person once it is done or refused. */
+  message: string;
+}
+
 /** Everything a pane's view draws. */
 export interface GithubView {
   place: GithubPlace;
@@ -92,6 +99,8 @@ export interface GithubView {
   failure: Failure | null;
   list: ListLoad;
   item: ItemLoad;
+  /** Whether the page can offer to check the pull request out, and how that stands. */
+  checkout: CheckoutState & { available: boolean };
 }
 
 /** What the service needs to know about the open folder. */
@@ -123,6 +132,12 @@ export interface GithubDiffs {
   headText(path: string): Promise<{ exists: boolean; text: string }>;
 }
 
+/** What the service needs to check a pull request out in the open folder. */
+export interface GithubCheckout {
+  /** Checks the pull request's branch out in the shown worktree; resolves to the branch it is on, and rejects with the reason when refused. */
+  checkoutPullRequest(number: number): Promise<string>;
+}
+
 /** What the service asks of the app beyond its own plugins. */
 export interface GithubDeps {
   client: GithubClient;
@@ -131,6 +146,8 @@ export interface GithubDeps {
   diffs: GithubDiffs;
   /** Opens an address in the system's browser. */
   openUrl(url: string): void;
+  /** Checks a pull request out; without it the page has no "Check out" button. */
+  checkout?: GithubCheckout;
 }
 
 /** A pane's loads, and the counters that tell a load that was overtaken. */
@@ -142,6 +159,13 @@ interface PaneRecord {
   /** The repository the pane resolved for its place, when it reads the open folder's. */
   repo: string | null;
   failure: Failure | null;
+  /** How checking out the pane's pull request stands. */
+  checkout: CheckoutState;
+}
+
+/** A pull request that has not been checked out. */
+function idleCheckout(): CheckoutState {
+  return { status: "idle", message: "" };
 }
 
 /** A list that has not been read. */
@@ -206,7 +230,8 @@ export class GithubService extends Service {
     this.changes.track();
     const place = this.placeOf(leafId);
     const record = this.recordOf(leafId);
-    return { place, repo: this.repoOf(place, record), failure: record.failure, list: record.list, item: record.item };
+    const checkout = { ...record.checkout, available: this.canCheckOut(record) };
+    return { place, repo: this.repoOf(place, record), failure: record.failure, list: record.list, item: record.item, checkout };
   }
 
   /** The title of a GitHub pane. Reactive. */
@@ -376,6 +401,45 @@ export class GithubService extends Service {
     }
   }
 
+  /** Whether the pane shows a pull request that can be checked out: there is something to check it out with, and it is read. */
+  private canCheckOut(record: PaneRecord): boolean {
+    const detail = record.item.detail;
+    return this.deps.checkout !== undefined && detail !== null && detail.kind === "pull";
+  }
+
+  /**
+   * Checks out the pull request a pane shows, in the open folder's shown worktree. It is refused,
+   * with the reason in `view(leafId).checkout.message`, when the open folder is another
+   * repository than the pull request's or has changes that are not committed.
+   */
+  async checkOutPullRequest(leafId: string): Promise<void> {
+    const record = this.recordOf(leafId);
+    const detail = record.item.detail;
+    const checkout = this.deps.checkout;
+    if (checkout === undefined || detail === null || detail.kind !== "pull" || record.checkout.status === "running") {
+      return;
+    }
+    record.checkout = { status: "running", message: `Checking out #${detail.number}…` };
+    this.changes.notify();
+    try {
+      await this.requireFolderRepository(detail.repo);
+      const branch = await checkout.checkoutPullRequest(detail.number);
+      record.checkout = { status: "done", message: `Checked out ${branch}` };
+    } catch (error) {
+      record.checkout = { status: "error", message: describe(error) };
+    }
+    this.changes.notify();
+  }
+
+  /** Throws a sentence for the person unless the open folder is the repository `repo`. */
+  private async requireFolderRepository(repo: string): Promise<void> {
+    const folder = await this.folderRepository();
+    if (folder.toLowerCase() === repo.toLowerCase()) {
+      return;
+    }
+    throw new Error(`This pull request is in ${repo}, but the open folder is ${folder}. Open a clone of ${repo} to check it out.`);
+  }
+
   /** The place a pane is at, from its pane state. */
   private placeOf(leafId: string): GithubPlace {
     const stored = this.deps.layout.paneState(leafId)[STATE_KEY];
@@ -404,6 +468,7 @@ export class GithubService extends Service {
       itemGeneration: 0,
       repo: null,
       failure: null,
+      checkout: idleCheckout(),
     };
     this.records.set(leafId, made);
     return made;
@@ -528,6 +593,7 @@ export class GithubService extends Service {
     record.itemGeneration += 1;
     const generation = record.itemGeneration;
     record.item = emptyItem();
+    record.checkout = idleCheckout();
     this.changes.notify();
     const repo = await this.resolveRepo(leafId);
     const target = this.placeOf(leafId).item;

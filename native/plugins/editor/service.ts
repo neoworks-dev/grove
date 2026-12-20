@@ -227,16 +227,23 @@ function sameTab(first: PaneTab, second: PaneTab): boolean {
   return first.documentId === second.documentId && first.kind === second.kind;
 }
 
-/** A highlight over whole lines, counted from zero, whichever of the two comes first. */
-function highlightOfLines(line: number, endLine: number): Decoration {
+/**
+ * What marks whole lines, counted from zero, whichever of the two comes first: a tint across
+ * the full width of the rows, which stays visible on short and empty lines, and a highlight
+ * over their text. The editor draws the tint (it does it for diff hunks), but the package's
+ * `Decoration` type does not list its `line` kind, so it is cast.
+ */
+function decorationsOfLines(line: number, endLine: number): Decoration[] {
   const first = Math.min(line, endLine);
   const last = Math.max(line, endLine);
-  return {
+  const tint = { kind: "line", start: { row: first, column: 0 }, end: { row: last, column: 0 }, tone: "info" };
+  const highlight: Decoration = {
     kind: "highlight",
     start: { row: first, column: 0 },
     end: { row: last + 1, column: 0 },
     background: "info",
   };
+  return [tint as unknown as Decoration, highlight];
 }
 
 /** What a pane hides when nothing asked it to; one array, so a view does not see a new value each time. */
@@ -257,7 +264,8 @@ export class EditorService extends Service {
   private messageText = "";
   /** The cursor moves waiting for their documents to be shown, by document id, oldest first. */
   private pendingReveals = new Map<number, RevealRequest>();
-  private pointed: PointedRange | null = null;
+  /** The lines each document has highlighted by a reveal, by document id. */
+  private pointed = new Map<number, PointedRange>();
   private changes: ChangeSignal = createChangeSignal();
   private keymapName: KeymapName = "standard";
   private pendingSequence: () => boolean = () => false;
@@ -663,49 +671,48 @@ export class EditorService extends Service {
    * Opens a file and puts the cursor at a line and UTF-16 column, counted from zero, as going to
    * a definition does. The cursor moves once the pane shows the file. With `endLine`, counted
    * from zero too, the lines from `line` to it are highlighted until the text is edited or the
-   * cursor leaves; one reveal points at one range at a time, so a new one replaces the last.
+   * cursor leaves. A file has one range at a time, so a reveal in it replaces the last, and a
+   * reveal without `endLine` takes it off.
    */
   async reveal(path: string, line: number, character: number, endLine?: number): Promise<void> {
     const documentId = await this.openPath(path);
     if (documentId === null) {
       return;
     }
-    // The request and the highlight change together and without waiting in between, so two
-    // reveals that follow each other closely leave the second one's range, not a mix.
-    const previous = this.pointed;
-    this.pointed = null;
     // Each document keeps its own request until its pane shows it. Reveals that arrive together,
     // as an agent's parallel tool calls do, show the last file, and the others must still
-    // put their cursors where they were asked once their tabs are shown.
+    // put their cursors where they were asked once their tabs are shown. The request and the
+    // range change together and without waiting in between, so overlapping reveals in one file
+    // leave the second one's, not a mix.
     this.pendingReveals.delete(documentId);
     this.pendingReveals.set(documentId, { documentId, line, character });
-    const highlights: Promise<void>[] = [];
-    if (previous !== null && (previous.documentId !== documentId || endLine === undefined)) {
-      highlights.push(this.host.setDecorations(previous.documentId, POINTED_SOURCE, []));
-    }
+    const hadRange = this.pointed.delete(documentId);
+    let drawing: Promise<void> | null = null;
     if (endLine !== undefined) {
-      this.pointed = { documentId, row: line, column: character, reached: false };
-      highlights.push(this.host.setDecorations(documentId, POINTED_SOURCE, [highlightOfLines(line, endLine)]));
+      this.pointed.set(documentId, { documentId, row: line, column: character, reached: false });
+      drawing = this.host.setDecorations(documentId, POINTED_SOURCE, decorationsOfLines(line, endLine));
+    } else if (hadRange) {
+      drawing = this.host.setDecorations(documentId, POINTED_SOURCE, []);
     }
     this.changes.notify();
-    await Promise.all(highlights);
-    await this.refreshViews();
+    if (drawing !== null) {
+      await drawing;
+      await this.refreshViews();
+    }
   }
 
-  /** Takes the highlight of a revealed range off, if there is one. */
-  private async clearPointed(): Promise<void> {
-    const pointed = this.pointed;
-    if (pointed === null) {
+  /** Takes the highlight of a revealed range off a document, if it has one. */
+  private async clearPointed(documentId: number): Promise<void> {
+    if (!this.pointed.delete(documentId)) {
       return;
     }
-    this.pointed = null;
-    await this.setDecorationsOf(pointed.documentId, POINTED_SOURCE, []);
+    await this.setDecorationsOf(documentId, POINTED_SOURCE, []);
   }
 
   /** Tells the service the view has put the cursor where a reveal asked, so moving it from there clears the highlight. */
   revealReached(request: RevealRequest): void {
-    const pointed = this.pointed;
-    if (pointed === null || pointed.documentId !== request.documentId) {
+    const pointed = this.pointed.get(request.documentId);
+    if (pointed === undefined) {
       return;
     }
     pointed.reached = true;
@@ -713,19 +720,22 @@ export class EditorService extends Service {
 
   /** Clears the highlight of a revealed range when the document is edited, or the cursor leaves the place the reveal put it. */
   private watchPointed(event: DocumentEvent): void {
-    const pointed = this.pointed;
-    if (pointed === null) {
+    if (event.type !== "edited" && event.type !== "selections") {
       return;
     }
-    if (event.type === "edited" && event.id === pointed.documentId) {
-      void this.clearPointed();
+    const pointed = this.pointed.get(event.id);
+    if (pointed === undefined) {
       return;
     }
-    if (event.type !== "selections" || event.id !== pointed.documentId || !pointed.reached) {
+    if (event.type === "edited") {
+      void this.clearPointed(event.id);
+      return;
+    }
+    if (!pointed.reached) {
       return;
     }
     if (event.row !== pointed.row || event.column !== pointed.column || event.selected) {
-      void this.clearPointed();
+      void this.clearPointed(event.id);
     }
   }
 
@@ -1182,9 +1192,7 @@ export class EditorService extends Service {
     this.documentsById.delete(documentId);
     this.cursorsById.delete(documentId);
     this.pendingReveals.delete(documentId);
-    if (this.pointed !== null && this.pointed.documentId === documentId) {
-      this.pointed = null;
-    }
+    this.pointed.delete(documentId);
     this.changes.notify();
   }
 

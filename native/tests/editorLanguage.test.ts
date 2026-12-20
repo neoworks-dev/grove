@@ -207,9 +207,15 @@ describe("pointing at a range of lines", () => {
     return { editor, marks, send: (event) => send(event) };
   }
 
-  const FIRST_THREE_LINES = [
-    { kind: "highlight", start: { row: 1, column: 0 }, end: { row: 4, column: 0 }, background: "info" },
-  ];
+  /** What pointing at rows `first` to `last` draws: a tint across their width, and a highlight over their text. */
+  function marksOf(first: number, last: number): unknown[] {
+    return [
+      { kind: "line", start: { row: first, column: 0 }, end: { row: last, column: 0 }, tone: "info" },
+      { kind: "highlight", start: { row: first, column: 0 }, end: { row: last + 1, column: 0 }, background: "info" },
+    ];
+  }
+
+  const FIRST_THREE_LINES = marksOf(1, 3);
 
   test("an end line highlights the whole lines from the start to it, and a reveal without one highlights nothing", async () => {
     const { editor, marks } = await setUpPointing();
@@ -225,25 +231,27 @@ describe("pointing at a range of lines", () => {
     expect(editor.pendingReveal()).toEqual({ documentId: 1, line: 1, character: 0 });
   });
 
-  test("a second range replaces the first, in the same file and in another", async () => {
+  test("a file has one range: a second replaces the first, and a reveal without one takes it off", async () => {
     const { editor, marks } = await setUpPointing();
     await editor.reveal("/src/a.ts", 1, 0, 3);
     await editor.reveal("/src/a.ts", 10, 0, 12);
-    expect(marks.get("1:editor.pointed")).toEqual([
-      { kind: "highlight", start: { row: 10, column: 0 }, end: { row: 13, column: 0 }, background: "info" },
-    ]);
-    await editor.reveal("/src/b.ts", 2, 0, 2);
+    expect(marks.get("1:editor.pointed")).toEqual(marksOf(10, 12));
+    await editor.reveal("/src/a.ts", 20, 0);
     expect(marks.get("1:editor.pointed")).toEqual([]);
-    expect(marks.get("2:editor.pointed")).toHaveLength(1);
+  });
+
+  test("a reveal in another file leaves the first file's range, so parallel reveals keep each other's", async () => {
+    const { editor, marks } = await setUpPointing();
+    await Promise.all([editor.reveal("/src/a.ts", 1, 0, 3), editor.reveal("/src/b.ts", 2, 0)]);
+    expect(marks.get("1:editor.pointed")).toEqual(FIRST_THREE_LINES);
+    expect(marks.get("2:editor.pointed")).toBeUndefined();
   });
 
   test("two reveals that overlap leave the second one's range and cursor", async () => {
     const { editor, marks } = await setUpPointing();
     await Promise.all([editor.reveal("/src/a.ts", 1, 0, 3), editor.reveal("/src/a.ts", 10, 0, 12)]);
     expect(editor.pendingReveal()).toEqual({ documentId: 1, line: 10, character: 0 });
-    expect(marks.get("1:editor.pointed")).toEqual([
-      { kind: "highlight", start: { row: 10, column: 0 }, end: { row: 13, column: 0 }, background: "info" },
-    ]);
+    expect(marks.get("1:editor.pointed")).toEqual(marksOf(10, 12));
   });
 
   test("editing the file clears the highlight", async () => {

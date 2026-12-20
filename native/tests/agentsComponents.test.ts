@@ -322,8 +322,9 @@ describe("the open-file tool", () => {
     const result = await host.tools.call("openFile", { path: "/repo/src/cursor.rs", line: 40, endLine: 52 });
     expect(result).toBe("Opened /repo/src/cursor.rs with lines 40 to 52 highlighted");
     expect(editor.pendingReveal()).toEqual({ documentId: 1, line: 39, character: 0 });
-    const range = { kind: "highlight", start: { row: 39, column: 0 }, end: { row: 52, column: 0 }, background: "info" };
-    expect(documents.decorationsPut).toEqual([[1, "editor.pointed", [range]]]);
+    const tint = { kind: "line", start: { row: 39, column: 0 }, end: { row: 51, column: 0 }, tone: "info" };
+    const text = { kind: "highlight", start: { row: 39, column: 0 }, end: { row: 52, column: 0 }, background: "info" };
+    expect(documents.decorationsPut).toEqual([[1, "editor.pointed", [tint, text]]]);
   });
 
   test("an end line before the line is refused, and a null one is no range", async () => {

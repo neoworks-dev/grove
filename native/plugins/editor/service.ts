@@ -104,6 +104,22 @@ export interface RevealRequest {
   character: number;
 }
 
+/** The decoration source of the lines `reveal` points at. */
+export const POINTED_SOURCE = "editor.pointed";
+
+/**
+ * The lines a reveal highlighted. They clear when the document is edited and when the cursor
+ * moves off the place the reveal put it, which only counts once the view has put it there.
+ */
+interface PointedRange {
+  documentId: number;
+  /** Where the reveal puts the cursor, counted from zero. */
+  row: number;
+  column: number;
+  /** Whether the view has put the cursor there, so a move away from it is the user's. */
+  reached: boolean;
+}
+
 /** The methods of the editor element a command can call without an answer. */
 export type ViewAction =
   | "hover"
@@ -211,6 +227,25 @@ function sameTab(first: PaneTab, second: PaneTab): boolean {
   return first.documentId === second.documentId && first.kind === second.kind;
 }
 
+/**
+ * What marks whole lines, counted from zero, whichever of the two comes first: a tint across
+ * the full width of the rows, which stays visible on short and empty lines, and a highlight
+ * over their text. The editor draws the tint (it does it for diff hunks), but the package's
+ * `Decoration` type does not list its `line` kind, so it is cast.
+ */
+function decorationsOfLines(line: number, endLine: number): Decoration[] {
+  const first = Math.min(line, endLine);
+  const last = Math.max(line, endLine);
+  const tint = { kind: "line", start: { row: first, column: 0 }, end: { row: last, column: 0 }, tone: "info" };
+  const highlight: Decoration = {
+    kind: "highlight",
+    start: { row: first, column: 0 },
+    end: { row: last + 1, column: 0 },
+    background: "info",
+  };
+  return [tint as unknown as Decoration, highlight];
+}
+
 /** What a pane hides when nothing asked it to; one array, so a view does not see a new value each time. */
 const NO_SOURCES: string[] = [];
 
@@ -227,7 +262,10 @@ export class EditorService extends Service {
   private promptState: Prompt | null = null;
   private answerClose: ((choice: CloseChoice) => void) | null = null;
   private messageText = "";
-  private revealing: RevealRequest | null = null;
+  /** The cursor moves waiting for their documents to be shown, by document id, oldest first. */
+  private pendingReveals = new Map<number, RevealRequest>();
+  /** The lines each document has highlighted by a reveal, by document id. */
+  private pointed = new Map<number, PointedRange>();
   private changes: ChangeSignal = createChangeSignal();
   private keymapName: KeymapName = "standard";
   private pendingSequence: () => boolean = () => false;
@@ -253,7 +291,22 @@ export class EditorService extends Service {
    * on another kind. A file that is already open is shown as it is, with its edits.
    */
   open(path: string): void {
-    this.openPath(path).catch((error) => this.setMessage(describeError(error)));
+    this.openPath(path)
+      .then((documentId) => this.dropRevealsExcept(documentId))
+      .catch((error) => this.setMessage(describeError(error)));
+  }
+
+  /**
+   * Forgets the cursor moves waiting for other documents than this one. A file opened plainly
+   * is where the user is now, and a place asked for in another file a while ago should not
+   * move the cursor when they come back to it.
+   */
+  private dropRevealsExcept(documentId: number | null): void {
+    for (const waiting of [...this.pendingReveals.keys()]) {
+      if (waiting !== documentId) {
+        this.pendingReveals.delete(waiting);
+      }
+    }
   }
 
   /** Like `open`, and resolves to the document's id once it is shown, or null when it could not be opened. */
@@ -616,27 +669,100 @@ export class EditorService extends Service {
 
   /**
    * Opens a file and puts the cursor at a line and UTF-16 column, counted from zero, as going to
-   * a definition does. The cursor moves once the pane shows the file.
+   * a definition does. The cursor moves once the pane shows the file. With `endLine`, counted
+   * from zero too, the lines from `line` to it are highlighted until the text is edited or the
+   * cursor leaves. A file has one range at a time, so a reveal in it replaces the last, and a
+   * reveal without `endLine` takes it off.
    */
-  async reveal(path: string, line: number, character: number): Promise<void> {
+  async reveal(path: string, line: number, character: number, endLine?: number): Promise<void> {
     const documentId = await this.openPath(path);
     if (documentId === null) {
       return;
     }
-    this.revealing = { documentId, line, character };
+    // Each document keeps its own request until its pane shows it. Reveals that arrive together,
+    // as an agent's parallel tool calls do, show the last file, and the others must still
+    // put their cursors where they were asked once their tabs are shown. The request and the
+    // range change together and without waiting in between, so overlapping reveals in one file
+    // leave the second one's, not a mix.
+    this.pendingReveals.delete(documentId);
+    this.pendingReveals.set(documentId, { documentId, line, character });
+    const hadRange = this.pointed.delete(documentId);
+    let drawing: Promise<void> | null = null;
+    if (endLine !== undefined) {
+      this.pointed.set(documentId, { documentId, row: line, column: character, reached: false });
+      drawing = this.host.setDecorations(documentId, POINTED_SOURCE, decorationsOfLines(line, endLine));
+    } else if (hadRange) {
+      drawing = this.host.setDecorations(documentId, POINTED_SOURCE, []);
+    }
     this.changes.notify();
+    if (drawing !== null) {
+      await drawing;
+      await this.refreshViews();
+    }
   }
 
-  /** The cursor move that is waiting for its document to be shown, or null. Reactive. */
+  /** Takes the highlight of a revealed range off a document, if it has one. */
+  private async clearPointed(documentId: number): Promise<void> {
+    if (!this.pointed.delete(documentId)) {
+      return;
+    }
+    await this.setDecorationsOf(documentId, POINTED_SOURCE, []);
+  }
+
+  /** Tells the service the view has put the cursor where a reveal asked, so moving it from there clears the highlight. */
+  revealReached(request: RevealRequest): void {
+    const pointed = this.pointed.get(request.documentId);
+    if (pointed === undefined) {
+      return;
+    }
+    pointed.reached = true;
+  }
+
+  /** Clears the highlight of a revealed range when the document is edited, or the cursor leaves the place the reveal put it. */
+  private watchPointed(event: DocumentEvent): void {
+    if (event.type !== "edited" && event.type !== "selections") {
+      return;
+    }
+    const pointed = this.pointed.get(event.id);
+    if (pointed === undefined) {
+      return;
+    }
+    if (event.type === "edited") {
+      void this.clearPointed(event.id);
+      return;
+    }
+    if (!pointed.reached) {
+      return;
+    }
+    if (event.row !== pointed.row || event.column !== pointed.column || event.selected) {
+      void this.clearPointed(event.id);
+    }
+  }
+
+  /** The newest cursor move that is waiting for its document to be shown, or null. Reactive. */
   pendingReveal(): RevealRequest | null {
     this.changes.track();
-    return this.revealing;
+    let newest: RevealRequest | null = null;
+    for (const request of this.pendingReveals.values()) {
+      newest = request;
+    }
+    return newest;
+  }
+
+  /** The cursor move that is waiting for this document to be shown, or null. Reactive. */
+  pendingRevealFor(documentId: number): RevealRequest | null {
+    this.changes.track();
+    const request = this.pendingReveals.get(documentId);
+    if (request === undefined) {
+      return null;
+    }
+    return request;
   }
 
   /** Marks a cursor move as done, so it is not made again. */
   finishReveal(request: RevealRequest): void {
-    if (this.revealing === request) {
-      this.revealing = null;
+    if (this.pendingReveals.get(request.documentId) === request) {
+      this.pendingReveals.delete(request.documentId);
     }
   }
 
@@ -1065,6 +1191,8 @@ export class EditorService extends Service {
     }
     this.documentsById.delete(documentId);
     this.cursorsById.delete(documentId);
+    this.pendingReveals.delete(documentId);
+    this.pointed.delete(documentId);
     this.changes.notify();
   }
 
@@ -1156,6 +1284,7 @@ export class EditorService extends Service {
   /** Applies something the host reports about a document. */
   private handleEvent(event: DocumentEvent): void {
     this.applyEvent(event);
+    this.watchPointed(event);
     for (const listener of [...this.documentListeners]) {
       listener(event);
     }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Context as RootContext, type Context } from "@neoworks/extension-system";
 import { checkComponents, Program, type UiNode } from "@neoworks/neoui";
-import { EditorService, type DocumentEvent, type DocumentHost, type DocumentSummary } from "../plugins/editor/service";
+import { EditorService, type Decoration, type DocumentEvent, type DocumentHost, type DocumentSummary } from "../plugins/editor/service";
 import { OPEN_ISSUE_TOOL, groveComponents } from "../plugins/agents/groveComponents";
 import { groveTools } from "../plugins/agents/groveTools";
 import { GithubClient, type GhRunner } from "../plugins/github/client";
@@ -244,6 +244,8 @@ describe("drawing the cards", () => {
 /** A host with one document per path, which is all opening needs. */
 class PathHost implements DocumentHost {
   documents = new Map<string, DocumentSummary>();
+  /** What the editor asked to have drawn, in order: the document, the source and the decorations. */
+  decorationsPut: [number, string, Decoration[]][] = [];
 
   async open(path: string): Promise<DocumentSummary> {
     const existing = this.documents.get(path);
@@ -257,7 +259,9 @@ class PathHost implements DocumentHost {
 
   async close(): Promise<void> {}
   async save(): Promise<void> {}
-  async setDecorations(): Promise<void> {}
+  async setDecorations(id: number, source: string, decorations: Decoration[]): Promise<void> {
+    this.decorationsPut.push([id, source, decorations]);
+  }
   async openText(): Promise<DocumentSummary> {
     throw new Error("not used");
   }
@@ -278,23 +282,24 @@ class PathHost implements DocumentHost {
 
 describe("the open-file tool", () => {
   /** The agents service over the real editor service, so a call goes all the way to the cursor. */
-  async function setUpWithEditor(): Promise<{ host: FakeHost; editor: EditorService; agents: AgentsService }> {
+  async function setUpWithEditor(): Promise<{ host: FakeHost; editor: EditorService; agents: AgentsService; documents: PathHost }> {
     const root = new RootContext();
     const host = new FakeHost();
+    const documents = new PathHost();
     let editor!: EditorService;
     let agents!: AgentsService;
     await root.plugin({
       name: "tool-test",
       apply: (ctx: Context) => {
         const layout = new LayoutService(ctx, "editor", null);
-        editor = new EditorService(ctx, new PathHost(), layout);
+        editor = new EditorService(ctx, documents, layout);
         const diff = { ...noEditDiffs, showInEditor: async () => true };
         agents = new AgentsService(ctx, host, layout, new FakeWorkspace(), undefined, serviceOpeners(editor, diff, { openItem: async () => null }));
       },
     });
     agents.registerTools(groveTools(agents));
     await agents.ensureStarted();
-    return { host, editor, agents };
+    return { host, editor, agents, documents };
   }
 
   test("a call from a button shows the file in the editor with the cursor on the line", async () => {
@@ -310,6 +315,24 @@ describe("the open-file tool", () => {
     await host.tools.call("openFile", { path: "src/a.rs", line: null });
     expect(editor.active()?.path).toBe("/repo/src/a.rs");
     expect(editor.pendingReveal()).toEqual({ documentId: 1, line: 0, character: 0 });
+  });
+
+  test("a call with an end line highlights the range and says so", async () => {
+    const { host, editor, documents } = await setUpWithEditor();
+    const result = await host.tools.call("openFile", { path: "/repo/src/cursor.rs", line: 40, endLine: 52 });
+    expect(result).toBe("Opened /repo/src/cursor.rs with lines 40 to 52 highlighted");
+    expect(editor.pendingReveal()).toEqual({ documentId: 1, line: 39, character: 0 });
+    const tint = { kind: "line", start: { row: 39, column: 0 }, end: { row: 51, column: 0 }, tone: "info" };
+    const text = { kind: "highlight", start: { row: 39, column: 0 }, end: { row: 52, column: 0 }, background: "info" };
+    expect(documents.decorationsPut).toEqual([[1, "editor.pointed", [tint, text]]]);
+  });
+
+  test("an end line before the line is refused, and a null one is no range", async () => {
+    const { host, documents } = await setUpWithEditor();
+    await expect(host.tools.call("openFile", { path: "src/a.rs", line: 40, endLine: 12 })).rejects.toThrow("is before 40");
+    const result = await host.tools.call("openFile", { path: "src/a.rs", line: 4, endLine: null });
+    expect(result).toBe("Opened /repo/src/a.rs at line 4");
+    expect(documents.decorationsPut).toEqual([]);
   });
 
   test("a call without a path fails with a message the agent can read", async () => {

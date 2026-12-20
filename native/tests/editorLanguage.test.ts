@@ -3,6 +3,7 @@ import type { Context } from "@neoworks/extension-system";
 import { Context as RootContext } from "@neoworks/extension-system";
 import {
   EditorService,
+  type Decoration,
   type DocumentEvent,
   type DocumentHost,
   type DocumentSummary,
@@ -28,7 +29,7 @@ class PathHost implements DocumentHost {
 
   async close(): Promise<void> {}
   async save(): Promise<void> {}
-  async setDecorations(): Promise<void> {}
+  async setDecorations(_id: number, _source: string, _decorations: Decoration[]): Promise<void> {}
 
   onEvent(_handler: (event: DocumentEvent) => void): () => void {
     return () => {};
@@ -152,6 +153,138 @@ describe("going to a place in another file", () => {
     await editor.reveal("/src/b.ts", 2, 2);
     editor.finishReveal(first);
     expect(editor.pendingReveal()).toEqual({ documentId: 2, line: 2, character: 2 });
+  });
+});
+
+describe("two reveals in quick succession", () => {
+  test("each file keeps its own place until its tab is shown, so the one shown first does not cost the other its cursor", async () => {
+    const { editor } = await setUp();
+    await Promise.all([editor.reveal("/src/a.ts", 40, 0), editor.reveal("/src/b.ts", 7, 0)]);
+    expect(editor.pendingRevealFor(1)).toEqual({ documentId: 1, line: 40, character: 0 });
+    expect(editor.pendingRevealFor(2)).toEqual({ documentId: 2, line: 7, character: 0 });
+    editor.finishReveal(editor.pendingRevealFor(2)!);
+    expect(editor.pendingRevealFor(1)).toEqual({ documentId: 1, line: 40, character: 0 });
+    expect(editor.pendingRevealFor(2)).toBeNull();
+  });
+
+  test("a second reveal in the same file replaces the first", async () => {
+    const { editor } = await setUp();
+    await editor.reveal("/src/a.ts", 40, 0);
+    await editor.reveal("/src/a.ts", 3, 0);
+    expect(editor.pendingRevealFor(1)).toEqual({ documentId: 1, line: 3, character: 0 });
+  });
+
+  test("opening another file plainly drops the places still waiting in files the user left", async () => {
+    const { editor } = await setUp();
+    await editor.reveal("/src/a.ts", 40, 0);
+    editor.open("/src/b.ts");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(editor.pendingRevealFor(1)).toBeNull();
+  });
+});
+
+describe("pointing at a range of lines", () => {
+  /** An editor over a host that keeps the decorations each source has put on each document, and can send events. */
+  async function setUpPointing(): Promise<{ editor: EditorService; marks: Map<string, unknown[]>; send: (event: DocumentEvent) => void }> {
+    const host = new PathHost();
+    const marks = new Map<string, unknown[]>();
+    host.setDecorations = async (id, source, decorations) => {
+      marks.set(`${id}:${source}`, decorations);
+    };
+    let send: (event: DocumentEvent) => void = () => {};
+    host.onEvent = (handler) => {
+      send = handler;
+      return () => {};
+    };
+    const root = new RootContext();
+    let editor!: EditorService;
+    await root.plugin({
+      name: "pointing-test",
+      apply: (ctx: Context) => {
+        editor = new EditorService(ctx, host, new LayoutService(ctx, "editor", null));
+      },
+    });
+    return { editor, marks, send: (event) => send(event) };
+  }
+
+  /** What pointing at rows `first` to `last` draws: a tint across their width, and a highlight over their text. */
+  function marksOf(first: number, last: number): unknown[] {
+    return [
+      { kind: "line", start: { row: first, column: 0 }, end: { row: last, column: 0 }, tone: "info" },
+      { kind: "highlight", start: { row: first, column: 0 }, end: { row: last + 1, column: 0 }, background: "info" },
+    ];
+  }
+
+  const FIRST_THREE_LINES = marksOf(1, 3);
+
+  test("an end line highlights the whole lines from the start to it, and a reveal without one highlights nothing", async () => {
+    const { editor, marks } = await setUpPointing();
+    await editor.reveal("/src/a.ts", 1, 0, 3);
+    expect(marks.get("1:editor.pointed")).toEqual(FIRST_THREE_LINES);
+    await editor.reveal("/src/b.ts", 5, 0);
+    expect(marks.get("2:editor.pointed")).toBeUndefined();
+  });
+
+  test("the cursor still goes to the first line", async () => {
+    const { editor } = await setUpPointing();
+    await editor.reveal("/src/a.ts", 1, 0, 3);
+    expect(editor.pendingReveal()).toEqual({ documentId: 1, line: 1, character: 0 });
+  });
+
+  test("a file has one range: a second replaces the first, and a reveal without one takes it off", async () => {
+    const { editor, marks } = await setUpPointing();
+    await editor.reveal("/src/a.ts", 1, 0, 3);
+    await editor.reveal("/src/a.ts", 10, 0, 12);
+    expect(marks.get("1:editor.pointed")).toEqual(marksOf(10, 12));
+    await editor.reveal("/src/a.ts", 20, 0);
+    expect(marks.get("1:editor.pointed")).toEqual([]);
+  });
+
+  test("a reveal in another file leaves the first file's range, so parallel reveals keep each other's", async () => {
+    const { editor, marks } = await setUpPointing();
+    await Promise.all([editor.reveal("/src/a.ts", 1, 0, 3), editor.reveal("/src/b.ts", 2, 0)]);
+    expect(marks.get("1:editor.pointed")).toEqual(FIRST_THREE_LINES);
+    expect(marks.get("2:editor.pointed")).toBeUndefined();
+  });
+
+  test("two reveals that overlap leave the second one's range and cursor", async () => {
+    const { editor, marks } = await setUpPointing();
+    await Promise.all([editor.reveal("/src/a.ts", 1, 0, 3), editor.reveal("/src/a.ts", 10, 0, 12)]);
+    expect(editor.pendingReveal()).toEqual({ documentId: 1, line: 10, character: 0 });
+    expect(marks.get("1:editor.pointed")).toEqual(marksOf(10, 12));
+  });
+
+  test("editing the file clears the highlight", async () => {
+    const { editor, marks, send } = await setUpPointing();
+    await editor.reveal("/src/a.ts", 1, 0, 3);
+    send({ type: "edited", id: 1 });
+    await Promise.resolve();
+    expect(marks.get("1:editor.pointed")).toEqual([]);
+  });
+
+  test("an edit in another file leaves it", async () => {
+    const { editor, marks, send } = await setUpPointing();
+    await editor.reveal("/src/a.ts", 1, 0, 3);
+    await editor.openPath("/src/b.ts");
+    send({ type: "edited", id: 2 });
+    await Promise.resolve();
+    expect(marks.get("1:editor.pointed")).toEqual(FIRST_THREE_LINES);
+  });
+
+  test("moving the cursor away clears it, but only once the view has put the cursor where the reveal asked", async () => {
+    const { editor, marks, send } = await setUpPointing();
+    await editor.reveal("/src/a.ts", 1, 0, 3);
+    const request = editor.pendingReveal()!;
+    send({ type: "selections", id: 1, row: 0, column: 0, count: 1, selected: false });
+    await Promise.resolve();
+    expect(marks.get("1:editor.pointed")).toEqual(FIRST_THREE_LINES);
+    editor.revealReached(request);
+    send({ type: "selections", id: 1, row: 1, column: 0, count: 1, selected: false });
+    await Promise.resolve();
+    expect(marks.get("1:editor.pointed")).toEqual(FIRST_THREE_LINES);
+    send({ type: "selections", id: 1, row: 2, column: 4, count: 1, selected: false });
+    await Promise.resolve();
+    expect(marks.get("1:editor.pointed")).toEqual([]);
   });
 });
 

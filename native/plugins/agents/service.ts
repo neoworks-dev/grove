@@ -94,8 +94,11 @@ export interface AgentWorkspace {
 export interface Openers {
   /** Shows the file at an absolute path in the editor. */
   openFile(path: string): void;
-  /** Shows the file at an absolute path with the cursor on a line, counted from one. Resolves once it is shown. */
-  revealFile(path: string, line: number): Promise<void>;
+  /**
+   * Shows the file at an absolute path with the cursor on a line, counted from one. With
+   * `endLine`, counted from one too, the lines from `line` to it are highlighted. Resolves once it is shown.
+   */
+  revealFile(path: string, line: number, endLine?: number): Promise<void>;
   /**
    * Shows a diff in a pane: the file against HEAD, or the two texts when they are given. False
    * when the app has no diff view, which leaves the caller to show the file instead.
@@ -126,8 +129,8 @@ export interface GithubItemRequest {
 /** What the editor plugin offers the chat. */
 export interface EditorOpener {
   open(path: string): unknown;
-  /** Opens a file and puts the cursor at a line and UTF-16 column, both counted from zero. */
-  reveal(path: string, line: number, character: number): Promise<void>;
+  /** Opens a file and puts the cursor at a line and UTF-16 column, both counted from zero, highlighting the lines down to `endLine` when it is given. */
+  reveal(path: string, line: number, character: number, endLine?: number): Promise<void>;
 }
 
 /** What the diff plugin offers the chat. */
@@ -189,8 +192,11 @@ export function serviceOpeners(
     openFile: (path) => {
       editor.open(path);
     },
-    revealFile: (path, line) => {
-      return editor.reveal(path, Math.max(0, line - 1), 0);
+    revealFile: (path, line, endLine) => {
+      if (endLine === undefined) {
+        return editor.reveal(path, Math.max(0, line - 1), 0);
+      }
+      return editor.reveal(path, Math.max(0, line - 1), 0, Math.max(0, endLine - 1));
     },
     openDiff: (path, texts) => {
       if (texts === undefined) {
@@ -312,9 +318,9 @@ export class AgentsService extends Service {
     return this.tools.add(byName);
   }
 
-  /** Shows the file at an absolute path in the editor with the cursor on a line, counted from one. */
-  revealFile(path: string, line: number): Promise<void> {
-    return this.openers.revealFile(path, line);
+  /** Shows the file at an absolute path in the editor with the cursor on a line, counted from one, and the lines down to `endLine` highlighted when it is given. */
+  revealFile(path: string, line: number, endLine?: number): Promise<void> {
+    return this.openers.revealFile(path, line, endLine);
   }
 
   /** Shows an issue or a pull request in a GitHub pane; false when the app has none. */

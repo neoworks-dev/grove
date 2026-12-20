@@ -9,8 +9,8 @@ import type { GithubItemRequest } from "./service";
 export interface FileRevealer {
   /** The absolute path a tool call names; throws when a relative one has nothing to be taken from. */
   resolvePath(path: string): string;
-  /** Shows the file in the editor with the cursor on a line, counted from one. */
-  revealFile(path: string, line: number): Promise<void>;
+  /** Shows the file in the editor with the cursor on a line, counted from one, and the lines down to `endLine` highlighted when it is given. */
+  revealFile(path: string, line: number, endLine?: number): Promise<void>;
 }
 
 /** What the open-issue tool needs of the agents service. */
@@ -124,17 +124,18 @@ function describeItem(request: GithubItemRequest): string {
   return `${request.repo}#${request.number}`;
 }
 
-/** `grove.openFile`: shows a file in Grove's editor, at a line when one is given. */
+/** `grove.openFile`: shows a file in Grove's editor, at a line or a range of lines when they are given. */
 function openFileTool(files: FileRevealer): AppTool {
   return {
     name: "openFile",
     description:
-      "Shows a file in Grove's editor and puts the cursor on a line. The path is absolute or relative to the shown worktree; the line is counted from 1 and defaults to the first.",
+      "Shows a file in Grove's editor and puts the cursor on a line. The path is absolute or relative to the shown worktree; the line is counted from 1 and defaults to the first. Give endLine as well to point at a block of code: the lines from line to endLine are highlighted until the user edits the file or moves the cursor.",
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", description: "Absolute, or relative to the shown worktree" },
-        line: { type: "number", description: "Line to put the cursor on, from 1" },
+        line: { type: "number", description: "Line to put the cursor on, or the first line of the block, from 1" },
+        endLine: { type: "number", description: "The last line of the block to highlight, from 1, not before line" },
       },
       required: ["path"],
     },
@@ -145,10 +146,26 @@ function openFileTool(files: FileRevealer): AppTool {
       }
       const absolute = files.resolvePath(path);
       const line = lineOf(args["line"]);
-      await files.revealFile(absolute, line);
-      return `Opened ${absolute} at line ${line}`;
+      const endLine = endLineOf(args["endLine"], line);
+      await files.revealFile(absolute, line, endLine);
+      if (endLine === undefined) {
+        return `Opened ${absolute} at line ${line}`;
+      }
+      return `Opened ${absolute} with lines ${line} to ${endLine} highlighted`;
     },
   };
+}
+
+/** The last line of the range a call asks for, or undefined when it names none; rejects one before the first line. */
+function endLineOf(value: unknown, line: number): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 1) {
+    return undefined;
+  }
+  const endLine = Math.floor(value);
+  if (endLine < line) {
+    throw new Error(`openFile takes an endLine that is not before the line, and ${endLine} is before ${line}`);
+  }
+  return endLine;
 }
 
 /** The line a call asks for: a whole number from 1, or 1 when it names none. */

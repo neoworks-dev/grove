@@ -23,13 +23,13 @@ export interface ActiveReview {
   files: ReviewFile[];
 }
 
-/** The pull request `gh pr view` names for a branch, when there is an open one. */
+/** The pull request `gh pr view` names for a branch. A merged or closed one counts: its changes are still worth reading. */
 export interface BranchPull {
   number: number;
   baseBranch: string;
 }
 
-/** The pull request `gh pr view --json number,baseRefName,state` printed, or null when it is not an open one. */
+/** The pull request `gh pr view --json number,baseRefName` printed, or null when it is not one. */
 export function parseBranchPull(stdout: string): BranchPull | null {
   let parsed: unknown;
   try {
@@ -41,7 +41,7 @@ export function parseBranchPull(stdout: string): BranchPull | null {
     return null;
   }
   const fields = parsed as Record<string, unknown>;
-  if (fields.state !== "OPEN" || typeof fields.number !== "number" || typeof fields.baseRefName !== "string") {
+  if (typeof fields.number !== "number" || typeof fields.baseRefName !== "string") {
     return null;
   }
   if (fields.baseRefName === "") {

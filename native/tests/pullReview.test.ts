@@ -27,13 +27,13 @@ const pullFiles: ReviewFile[] = [
 ];
 
 describe("what gh says about a branch", () => {
-  test("an open pull request gives its number and the branch it merges into", () => {
-    expect(parseBranchPull('{"number":12,"baseRefName":"main","state":"OPEN"}')).toEqual({ number: 12, baseBranch: "main" });
+  test("a pull request gives its number and the branch it merges into", () => {
+    expect(parseBranchPull('{"number":12,"baseRefName":"main"}')).toEqual({ number: 12, baseBranch: "main" });
   });
 
-  test("a closed or merged pull request, or anything that is not its answer, gives none", () => {
-    expect(parseBranchPull('{"number":12,"baseRefName":"main","state":"MERGED"}')).toBeNull();
-    expect(parseBranchPull('{"number":12,"state":"OPEN"}')).toBeNull();
+  test("anything that is not a pull request's answer gives none", () => {
+    expect(parseBranchPull('{"number":12}')).toBeNull();
+    expect(parseBranchPull('{"number":12,"baseRefName":""}')).toBeNull();
     expect(parseBranchPull("no pull requests found")).toBeNull();
     expect(parseBranchPull("[]")).toBeNull();
   });
@@ -90,7 +90,7 @@ async function bootReview(options: Boot = {}) {
   } satisfies Record<string, Route>);
   await harness.workspace.open("/work/repo");
   const ghCalls: { args: string[]; cwd?: string }[] = [];
-  let pull: string | null = '{"number":12,"baseRefName":"main","state":"OPEN"}';
+  let pull: string | null = '{"number":12,"baseRefName":"main"}';
   if (options.pull !== undefined) {
     pull = options.pull;
   }
@@ -156,7 +156,7 @@ async function bootReview(options: Boot = {}) {
 describe("a worktree whose branch has an open pull request", () => {
   test("is reviewed against where its branch left the base, and the files that differ from there are listed", async () => {
     const { service, calls, ghCalls } = await bootReview();
-    expect(ghCalls).toEqual([{ args: ["pr", "view", "--json", "number,baseRefName,state"], cwd: "/work/repo" }]);
+    expect(ghCalls).toEqual([{ args: ["pr", "view", "--json", "number,baseRefName"], cwd: "/work/repo" }]);
     expect(calls[0]).toEqual({ channel: "review:mergeBase", args: ["/work/repo", "main", true] });
     expect(calls[1]).toEqual({ channel: "review:files", args: ["/work/repo", MERGE_BASE] });
     const review = service.active();

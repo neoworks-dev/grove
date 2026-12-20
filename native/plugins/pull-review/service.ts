@@ -144,7 +144,7 @@ export class PullReviewService extends Service {
 
   /**
    * Looks for what the shown worktree is to be reviewed against: the base picked by hand, else the
-   * open pull request of its branch. A worktree with neither has no review. Failing to ask `gh`
+   * pull request of its branch. A worktree with neither has no review. Failing to ask `gh`
    * (not installed, not logged in, offline) is the same as there being no pull request.
    */
   async detect(): Promise<void> {
@@ -209,7 +209,7 @@ export class PullReviewService extends Service {
       return { key: branchKey(picked), number: null, baseBranch: picked, fetch: false };
     }
     const answer = await this.deps.runGh({
-      args: ["pr", "view", "--json", "number,baseRefName,state"],
+      args: ["pr", "view", "--json", "number,baseRefName"],
       cwd: worktree.path,
     });
     if (answer.error !== null) {

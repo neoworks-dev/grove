@@ -404,11 +404,11 @@ describe("the keys and the menu entry", () => {
     expect(chord).toMatchObject({ keys: "ctrl+alt+c", command: "review.addComment", description: "Comment on this line" });
     const leader = bindings.find((binding) => binding.id === "review.addComment.leader");
     expect(leader?.sequence.leader).toBe(true);
-    expect(leader?.group).toBe("Git");
+    expect(leader?.keys).toBe("leader a a");
     root.keymap.allowBareKeys(() => true);
     root.keymap.dispatch(press(" "));
-    root.keymap.dispatch(press("g"));
-    expect(root.keymap.nextKeys()).toEqual([{ key: "c", description: "Comment on this line", continues: false }]);
+    root.keymap.dispatch(press("a"));
+    expect(root.keymap.nextKeys()).toEqual([{ key: "a", description: "Comment on this line", continues: false }]);
   });
 
   test("the send key shows once there is something to send", async () => {
@@ -416,9 +416,9 @@ describe("the keys and the menu entry", () => {
     await comment(setup, 2, "Note.");
     root.keymap.allowBareKeys(() => true);
     root.keymap.dispatch(press(" "));
-    root.keymap.dispatch(press("g"));
-    expect(root.keymap.nextKeys().map((key) => key.key).sort()).toEqual(["c", "s"]);
-    root.keymap.dispatch(press("s"));
+    root.keymap.dispatch(press("a"));
+    expect(root.keymap.nextKeys().map((key) => key.key).sort()).toEqual(["S", "a"]);
+    root.keymap.dispatch(press("S"));
     await settle(5);
     expect(setup.sender.sent).toHaveLength(1);
   });

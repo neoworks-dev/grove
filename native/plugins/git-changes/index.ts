@@ -32,7 +32,13 @@ export const gitChanges = {
       group: "View",
       run: () => ctx.sidebar.open("git"),
     });
-    ctx.keymap.bind({ id: "gitChanges.show", keys: "ctrl+shift+g", command: "gitChanges.show", description: "Show git changes" });
+    // LazyVim opens a git UI on `space g g` and the git status list on `space g s`; this view is both.
+    ctx.keymap.bind([
+      { id: "gitChanges.show", keys: "ctrl+shift+g", command: "gitChanges.show", description: "Show git changes" },
+      { id: "gitChanges.show.gg", keys: "leader g g", command: "gitChanges.show", description: "Git changes" },
+      { id: "gitChanges.show.gG", keys: "leader g G", command: "gitChanges.show", description: "Git changes (cwd)" },
+      { id: "gitChanges.show.gs", keys: "leader g s", command: "gitChanges.show", description: "Status" },
+    ]);
     registerActions(ctx, service);
   },
 };

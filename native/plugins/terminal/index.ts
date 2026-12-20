@@ -71,5 +71,17 @@ function registerKeys(ctx: Context): void {
     { id: "terminal.toggle", keys: "ctrl+`", command: "terminal.toggle", description: "Toggle terminal" },
     { id: "terminal.new", keys: "ctrl+shift+`", command: "terminal.new", description: "New terminal" },
     { id: "terminal.new.tilde", keys: "ctrl+shift+~", command: "terminal.new", description: "New terminal" },
+    // LazyVim's terminal keys, the leader ones for vim's normal mode.
+    { id: "terminal.toggle.tt", keys: "leader t t", command: "terminal.toggle", description: "Terminal" },
+    { id: "terminal.toggle.ft", keys: "leader f t", command: "terminal.toggle", description: "Terminal" },
+    { id: "terminal.toggle.fT", keys: "leader f T", command: "terminal.toggle", description: "Terminal (cwd)" },
+    // Ctrl-/ is the standard keys' comment toggle, so it only belongs to the terminal on vim's.
+    {
+      id: "terminal.toggle.slash",
+      keys: "ctrl+/",
+      command: "terminal.toggle",
+      description: "Terminal",
+      when: () => ctx.editor.keymap() === "vim",
+    },
   ]);
 }

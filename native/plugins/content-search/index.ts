@@ -20,7 +20,11 @@ export const contentSearch = {
       keywords: "grep ripgrep find text project live",
       run: () => ctx.picker.open(contentSource(ctx)),
     });
-    ctx.keymap.bind({ id: "picker.content", keys: "leader /", command: "picker.content", group: "Go", description: "Search in files" });
+    ctx.keymap.bind([
+      { id: "picker.content", keys: "leader /", command: "picker.content", group: "Go", description: "Search in files" },
+      { id: "picker.content.sg", keys: "leader s g", command: "picker.content", description: "Grep" },
+      { id: "picker.content.sG", keys: "leader s G", command: "picker.content", description: "Grep (cwd)" },
+    ]);
   },
 };
 

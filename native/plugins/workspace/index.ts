@@ -28,7 +28,7 @@ async function startingRepository(): Promise<string> {
 
 export const workspace = {
   name: "workspace",
-  inject: ["sidecar", "profile", "slots", "commands"],
+  inject: ["sidecar", "profile", "slots", "commands", "keymap"],
   apply(ctx: Context) {
     const service = new WorkspaceService(ctx);
     // Wins over the header's own pill by priority, so the pill carries the repository's name.
@@ -51,6 +51,8 @@ export const workspace = {
         }
       },
     });
+    // The closest thing to LazyVim's project picker: switch to another folder.
+    ctx.keymap.bind({ id: "workspace.openFolder.leader", keys: "leader f p", command: "workspace.openFolder", description: "Projects" });
     void startingRepository().then((path) => service.restore(path));
   },
 };

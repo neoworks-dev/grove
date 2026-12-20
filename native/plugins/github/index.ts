@@ -14,7 +14,7 @@ import { GITHUB_PANE_TYPE, GithubService } from "./service";
 
 export const github = {
   name: "github",
-  inject: ["slots", "commands", "workspace", "layout", "diff", "explorer", "checkout", "pullReview"],
+  inject: ["slots", "commands", "keymap", "workspace", "layout", "diff", "explorer", "checkout", "pullReview"],
   apply(ctx: Context) {
     const diffHost = gpuiDiffHost();
     const service = new GithubService(ctx, {
@@ -72,4 +72,9 @@ function registerCommands(ctx: Context, service: GithubService): void {
     keywords: "go to jump find issue pull request number",
     run: () => service.focusSearch(),
   });
+  // LazyVim's octo keys for the lists.
+  ctx.keymap.bind([
+    { id: "github.issues.leader", keys: "leader g i", command: "github.issues", description: "List issues" },
+    { id: "github.pulls.leader", keys: "leader g p", command: "github.pulls", description: "List PRs" },
+  ]);
 }

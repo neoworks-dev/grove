@@ -1,7 +1,10 @@
 // What can follow a half-typed vim command in the editor, for the which-key panel. The editor's
 // vim layer lives in Rust (`editor-core/src/vim/parse.rs`) and only reports the keys typed so far,
 // so this is a table of what that parser accepts after each prefix. Keep the two in step: a key
-// listed here that the parser does not take would show in the panel and then do nothing.
+// listed here that the parser does not take would show in the panel and then do nothing, and a key
+// the parser takes that is missing here is a command nobody can find. Read the parser at the
+// revision `Cargo.toml` pins when it changes: `parse_motion`, `parse_g_motion`, `parse_simple`,
+// `parse_g_simple`, `parse_visual` and `object_for`.
 
 import type { NextKey } from "../../kernel/keymap";
 
@@ -24,6 +27,13 @@ const MOTIONS_AFTER_G: NextKey[] = [
   action("k", "Up a line"),
 ];
 
+/** What `g` asks the language server, which `gd`, `gr` and `gI` do from the cursor. */
+const LANGUAGE_AFTER_G: NextKey[] = [
+  action("d", "Go to definition"),
+  action("r", "References"),
+  action("I", "Go to implementation"),
+];
+
 const CASE_OPERATORS: NextKey[] = [group("u", "Lowercase"), group("U", "Uppercase"), group("~", "Toggle case")];
 
 const NORMAL_G: NextKey[] = [
@@ -32,8 +42,8 @@ const NORMAL_G: NextKey[] = [
   action("J", "Join lines"),
   action("p", "Put after, cursor past it"),
   action("P", "Put before, cursor past it"),
-  action("I", "Insert at column 1"),
   action("v", "Reselect last selection"),
+  ...LANGUAGE_AFTER_G,
 ];
 
 const VISUAL_G: NextKey[] = [
@@ -41,9 +51,18 @@ const VISUAL_G: NextKey[] = [
   action("u", "Lowercase"),
   action("U", "Uppercase"),
   action("~", "Toggle case"),
+  action("J", "Join lines"),
+  action("p", "Put after, cursor past it"),
+  action("P", "Put before, cursor past it"),
+  action("v", "Reselect last selection"),
+  ...LANGUAGE_AFTER_G,
 ];
 
-const SCROLL: NextKey[] = [action("t", "Line to top"), action("z", "Line to centre"), action("b", "Line to bottom")];
+const SCROLL: NextKey[] = [
+  action("t", "Line to top"),
+  action("z .", "Line to centre"),
+  action("b -", "Line to bottom"),
+];
 
 const REGISTERS: NextKey[] = [
   action('"', "Unnamed register"),
@@ -51,7 +70,7 @@ const REGISTERS: NextKey[] = [
   action("*", "Primary selection"),
   action("_", "Black hole"),
   action("-", "Small delete"),
-  action("a–z", "Named register"),
+  action("a–z 0–9", "Named register"),
 ];
 
 const TEXT_OBJECTS: NextKey[] = [
@@ -63,10 +82,10 @@ const TEXT_OBJECTS: NextKey[] = [
   action('"', "Double quotes"),
   action("'", "Single quotes"),
   action("`", "Backticks"),
-  action("( b", "Parentheses"),
-  action("{ B", "Braces"),
-  action("[", "Brackets"),
-  action("<", "Angle brackets"),
+  action("( ) b", "Parentheses"),
+  action("{ } B", "Braces"),
+  action("[ ]", "Brackets"),
+  action("< >", "Angle brackets"),
 ];
 
 /** What an operator acts on, after the key that names the whole line. */
@@ -74,20 +93,39 @@ const OPERATOR_TARGETS: NextKey[] = [
   group("i", "Inside"),
   group("a", "Around"),
   action("w", "To next word"),
+  action("W", "To next WORD"),
   action("b", "To previous word"),
+  action("B", "To previous WORD"),
   action("e", "To word end"),
+  action("E", "To WORD end"),
   action("$", "To line end"),
   action("0", "To line start"),
   action("^", "To first non-blank"),
-  action("j", "This line and the next"),
-  action("k", "This line and the previous"),
+  action("h", "Left"),
+  action("l", "Right"),
+  action("j +", "This line and the next"),
+  action("k -", "This line and the previous"),
   action("G", "To last line"),
   group("g", "Goto"),
   action("}", "To paragraph end"),
   action("{", "To paragraph start"),
   action("%", "To matching bracket"),
+  action("H", "To top of screen"),
+  action("M", "To middle of screen"),
+  action("L", "To bottom of screen"),
   action("f", "To a character"),
+  action("F", "Back to a character"),
   action("t", "Till a character"),
+  action("T", "Back till a character"),
+  action(";", "Repeat the last f, t, F or T"),
+  action(",", "Repeat it the other way"),
+  action("n", "To next search match"),
+  action("N", "To previous search match"),
+  action("*", "To next match of the word"),
+  action("#", "To previous match of the word"),
+  action("/", "To a search"),
+  action("?", "To a search backwards"),
+  action("s", "To a jump label"),
 ];
 
 const OPERATORS: Record<string, string> = {
@@ -113,15 +151,30 @@ const WHOLE_LINE: Record<string, string> = {
   "~": "Toggle case of line",
 };
 
+/** Keys that take any character after them, which the panel can only describe. */
+const ANY_CHARACTER = "any";
+
 const NORMAL_PREFIXES: Record<string, NextKey[]> = {
   g: NORMAL_G,
   z: SCROLL,
   "[": [action("c", "Previous change")],
   "]": [action("c", "Next change")],
   '"': REGISTERS,
-  "@": [action("@", "Last macro again"), action("a–z", "Play macro")],
-  q: [action("a–z", "Record macro")],
+  "@": [action("@", "Last macro again"), action("a–z 0–9", "Play macro")],
+  q: [action("a–z 0–9", "Record macro")],
+  m: [action(ANY_CHARACTER, "Set a mark")],
+  "'": [action(ANY_CHARACTER, "To the line of a mark")],
+  "`": [action(ANY_CHARACTER, "To a mark")],
+  r: [action("Enter", "Replace with a line break"), action(ANY_CHARACTER, "Replace with a character")],
+  f: [action(ANY_CHARACTER, "To a character")],
+  F: [action(ANY_CHARACTER, "Back to a character")],
+  t: [action(ANY_CHARACTER, "Till a character")],
+  T: [action(ANY_CHARACTER, "Back till a character")],
+  Z: [action("Z", "Save and close"), action("Q", "Close without saving")],
 };
+
+/** The prefixes a visual mode reads just as normal mode does, because its parser falls through to the same one. */
+const VISUAL_PREFIXES = ["z", "[", "]", "@", "q", "m", "'", "`", "r", "f", "F", "t", "T", "Z"];
 
 /**
  * The keys that can follow what vim has pending, or an empty list when the pending keys are not a
@@ -167,8 +220,14 @@ function operatorNextKeys(operator: string, afterOperator: string): NextKey[] {
   if (target === "i" || target === "a") {
     return TEXT_OBJECTS;
   }
+  if (target === "g" && operator.length === 2) {
+    return [...MOTIONS_AFTER_G, action(repeatKey, WHOLE_LINE[repeatKey])];
+  }
   if (target === "g") {
     return MOTIONS_AFTER_G;
+  }
+  if (target === "f" || target === "F" || target === "t" || target === "T") {
+    return NORMAL_PREFIXES[target];
   }
   return [];
 }
@@ -181,7 +240,7 @@ function visualNextKeys(command: string): NextKey[] {
   if (command === "i" || command === "a") {
     return TEXT_OBJECTS;
   }
-  if (command === "z" || command === "[" || command === "]" || command === "@" || command === "q") {
+  if (VISUAL_PREFIXES.includes(command)) {
     return NORMAL_PREFIXES[command];
   }
   return [];

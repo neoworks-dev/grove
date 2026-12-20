@@ -129,6 +129,8 @@ function registerCommands(ctx: Context, service: AgentsService): void {
   });
   ctx.keymap.bind([
     { id: "agents.show", keys: "ctrl+shift+a", command: "agents.show", description: "Show agents" },
+    // The user's nvim opens the neo chat beside the code on Alt-A.
+    { id: "agents.show.alt", keys: "alt+a", command: "agents.show", description: "Show agents" },
     { id: "agents.newSession", keys: "ctrl+alt+n", command: "agents.newSession", description: "New agent session" },
     { id: "agents.previousSession", keys: "alt+h", command: "agents.previousSession", description: "Previous session", when: inAgentPane },
     { id: "agents.nextSession", keys: "alt+l", command: "agents.nextSession", description: "Next session", when: inAgentPane },

@@ -17,7 +17,11 @@ export const filePicker = {
       keywords: "open find fuzzy picker quick",
       run: () => ctx.picker.open(fileSource(ctx)),
     });
-    ctx.keymap.bind({ id: "picker.files", keys: "leader space", command: "picker.files", group: "Go", description: "Find file" });
+    ctx.keymap.bind([
+      { id: "picker.files", keys: "leader space", command: "picker.files", group: "Go", description: "Find file" },
+      { id: "picker.files.ff", keys: "leader f f", command: "picker.files", description: "Find files" },
+      { id: "picker.files.fF", keys: "leader f F", command: "picker.files", description: "Find files (cwd)" },
+    ]);
   },
 };
 

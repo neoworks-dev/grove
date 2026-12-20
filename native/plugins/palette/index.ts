@@ -28,6 +28,7 @@ export const palette = {
       ctx.keymap.bind({ id: "palette.open", keys: config.keys, command: "palette.open", description: "Command palette" });
     }
     ctx.keymap.bind({ id: "palette.open.f1", keys: "f1", command: "palette.open", description: "Command palette" });
+    ctx.keymap.bind({ id: "palette.open.commands", keys: "leader s C", command: "palette.open", description: "Commands" });
     ctx.keymap.subscribe(KeyPriority.overlay, (event) => {
       if (!service.isOpen()) {
         return false;

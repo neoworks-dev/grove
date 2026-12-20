@@ -41,6 +41,7 @@ export const pullReview = {
     ctx.slots.register("statusbar", { id: "pullReview.status", order: 3, component: ReviewStatus, props: { review: service } });
     registerCommands(ctx, service);
     registerViewedCommands(ctx, service);
+    registerFinishCommands(ctx, service);
   },
 };
 
@@ -85,6 +86,46 @@ function registerViewedCommands(ctx: Context, service: PullReviewService): void 
     { id: "pullReview.toggleViewed", keys: "ctrl+alt+v", command: "pullReview.toggleViewed", description: "Mark file as viewed" },
     { id: "pullReview.nextUnviewed", keys: "ctrl+alt+j", command: "pullReview.nextUnviewed", description: "Next file not viewed" },
   ]);
+}
+
+/** Registers the commands that finish a review and switch it between the whole of it and what came in after it was last finished. */
+function registerFinishCommands(ctx: Context, service: PullReviewService): void {
+  /** Runs a step of the review, telling the person in the status bar when it is refused. */
+  const attempt = async (step: () => Promise<void>): Promise<void> => {
+    try {
+      await step();
+    } catch (error) {
+      if (error instanceof Error) {
+        service.tell(error.message);
+        return;
+      }
+      service.tell(String(error));
+    }
+  };
+  ctx.commands.register({
+    id: "pullReview.finish",
+    title: "Review: finish this review",
+    group: "Git",
+    keywords: "pull request done viewed all mark remember head",
+    when: () => service.active() !== null,
+    run: () => attempt(() => service.finishReview()),
+  });
+  ctx.commands.register({
+    id: "pullReview.showSince",
+    title: "Review: show only what changed since my last review",
+    group: "Git",
+    keywords: "pull request new commits push force since reviewed",
+    when: () => service.canCompareSince(),
+    run: () => attempt(() => service.setCompare("since")),
+  });
+  ctx.commands.register({
+    id: "pullReview.showWhole",
+    title: "Review: show the whole review again",
+    group: "Git",
+    keywords: "pull request base merge base all files since reviewed",
+    when: () => service.isComparingSince(),
+    run: () => attempt(() => service.setCompare("base")),
+  });
 }
 
 /** Registers the commands that choose or end what is reviewed against. */

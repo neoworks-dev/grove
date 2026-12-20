@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
 import type { ReviewBase, ReviewFile, RepoInfo, Worktree } from "../../src/shared/types";
 import type { GhRunner } from "../plugins/github/client";
-import { baseCommitLabel, parseBranchPull, reviewTitle, statusText, type ActiveReview } from "../plugins/pull-review/model";
+import { baseCommitLabel, compareCommit, parseBranchPull, reviewTitle, sectionTitle, statusText, type ActiveReview } from "../plugins/pull-review/model";
 import { PullReviewService, type ReviewCheckout } from "../plugins/pull-review/service";
 import { ViewedStore } from "../plugins/pull-review/store";
 import { bootWorkspace, settle, type Route } from "./support/fakeSidecar";
@@ -22,6 +22,8 @@ const worktree: Worktree = {
 };
 
 const MERGE_BASE = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b";
+const HEAD_ONE = "aaaaaaa1111111111111111111111111111111aa";
+const HEAD_TWO = "bbbbbbb2222222222222222222222222222222bb";
 
 const pullFiles: ReviewFile[] = [
   { path: "src/a.ts", changeType: "modified", blob: "blob-a" },
@@ -50,9 +52,27 @@ describe("saying what a review compares with", () => {
     baseBranch: "main",
     baseRef: "origin/main",
     baseCommit: MERGE_BASE,
+    lastReviewed: null,
+    newCommits: null,
+    compare: "base",
     files: pullFiles,
     viewed: {},
   };
+
+  test("what a review has come in since it was last finished is told after the files, and what it is compared with changes", () => {
+    const finished: ActiveReview = { ...review, lastReviewed: HEAD_ONE, newCommits: 2 };
+    expect(statusText(finished)).toBe("Pull request #12 against main @ 1a2b3c4, 2 files, 2 new commits since your last review");
+    expect(statusText({ ...finished, newCommits: 1 })).toContain("1 new commit since your last review");
+    expect(statusText({ ...finished, newCommits: 0 })).toBe("Pull request #12 against main @ 1a2b3c4, 2 files");
+    const since: ActiveReview = { ...finished, compare: "since" };
+    expect(statusText(since)).toBe("Pull request #12 since your last review (last review @ aaaaaaa), 2 files");
+    expect(baseCommitLabel(since)).toBe("last review @ aaaaaaa");
+    expect(compareCommit(since)).toBe(HEAD_ONE);
+    expect(compareCommit(finished)).toBe(MERGE_BASE);
+    expect(compareCommit({ ...review, compare: "since" })).toBe(MERGE_BASE);
+    expect(sectionTitle(since)).toBe("Since last review");
+    expect(sectionTitle(finished)).toBe("Pull request #12");
+  });
 
   test("a pull request is named by its number, and a base picked by hand by the branch", () => {
     expect(reviewTitle(review)).toBe("Pull request #12");
@@ -78,7 +98,17 @@ interface Boot {
 /** The review service over a worktree on `feature`, with git answering from a table and `gh` from `pull`. */
 async function bootReview(options: Boot = {}) {
   const calls: { channel: string; args: unknown[] }[] = [];
-  const state = { files: options.files ?? pullFiles };
+  const state = {
+    files: options.files ?? pullFiles,
+    /** What the worktree is at now. */
+    head: HEAD_ONE,
+    /** What the files are when compared with a commit other than the merge base. */
+    filesSince: new Map<string, ReviewFile[]>(),
+    /** How many commits the branch has on top of any commit asked about. */
+    newCommits: 0,
+    /** The commits git no longer has. */
+    gone: new Set<string>(),
+  };
   const memory = options.memory ?? new MemoryReviewFiles();
   const harness = await bootWorkspace({
     "repo:open": () => ({ info, worktrees: [worktree] }),
@@ -91,7 +121,22 @@ async function bootReview(options: Boot = {}) {
     },
     "review:files": (...args: unknown[]) => {
       calls.push({ channel: "review:files", args });
+      const since = state.filesSince.get(String(args[1]));
+      if (since !== undefined) {
+        return since;
+      }
       return state.files;
+    },
+    "review:head": () => state.head,
+    "review:commitsSince": (...args: unknown[]) => {
+      calls.push({ channel: "review:commitsSince", args });
+      if (state.gone.has(String(args[1]))) {
+        return { known: false, commits: 0 };
+      }
+      return { known: true, commits: state.newCommits };
+    },
+    "review:keepCommit": (...args: unknown[]) => {
+      calls.push({ channel: "review:keepCommit", args });
     },
   } satisfies Record<string, Route>);
   await harness.workspace.open("/work/repo");
@@ -137,7 +182,7 @@ async function bootReview(options: Boot = {}) {
       service = new PullReviewService(ctx, {
         runGh,
         checkout,
-        worktrees: { createDetached: async () => worktree, removeClean: async () => {} },
+        worktrees: { createDetached: async () => worktree, removeClean: async () => {}, isClean: async () => true },
         store: new ViewedStore(memory),
         showChanges: () => {},
         onFilesChanged: (handler) => {
@@ -355,5 +400,146 @@ describe("marking files as viewed", () => {
     service.setViewed("src/a.ts", true);
     await settle(20);
     expect(service.remaining()).toBe(1);
+  });
+});
+
+/** The reviewed files of a pull request after a push: only `src/a.ts` changed since the review was finished. */
+const filesSinceReview: ReviewFile[] = [{ path: "src/a.ts", changeType: "modified", blob: "blob-a-pushed" }];
+
+/** The files after the push, as the whole review sees them. */
+const filesAfterPush: ReviewFile[] = [
+  { path: "src/a.ts", changeType: "modified", blob: "blob-a-pushed" },
+  { path: "docs/new.md", changeType: "added", blob: "blob-new" },
+];
+
+/** A pull request that was finished at HEAD_ONE, whose branch has since moved on by two commits, as a restarted app finds it. */
+async function bootAfterPush(options: Boot = {}) {
+  const first = await bootReview();
+  await first.service.finishReview();
+  await settle(20);
+  const second = await bootReview({ memory: first.memory, files: filesAfterPush, ...options });
+  second.state.head = HEAD_TWO;
+  second.state.newCommits = 2;
+  second.state.filesSince.set(HEAD_ONE, filesSinceReview);
+  await second.service.detect();
+  return { first, second, service: second.service, state: second.state, calls: second.calls, memory: first.memory };
+}
+
+describe("finishing a review", () => {
+  test("marks every file as viewed, remembers the commit the branch is at, and keeps it under a ref of Grove's own", async () => {
+    const { service, state, calls, memory } = await bootReview();
+    await service.finishReview();
+    expect(service.remaining()).toBe(0);
+    expect(service.reviewedChanges()?.summary).toBe("all 2 viewed");
+    expect(calls.find((call) => call.channel === "review:keepCommit")?.args).toEqual(["/work/repo", "pull:12", state.head]);
+    expect(memory.files.get("/data/review/viewed.json")).toContain(`"/work/repo#pull:12": "${HEAD_ONE}"`);
+    expect(service.active()).toMatchObject({ lastReviewed: HEAD_ONE, newCommits: 0 });
+  });
+
+  test("marking the last file as viewed finishes it too, and marking some of them does not", async () => {
+    const { service, calls } = await bootReview();
+    service.setViewed("src/a.ts", true);
+    await settle(20);
+    expect(calls.some((call) => call.channel === "review:keepCommit")).toBe(false);
+    expect(service.active()?.lastReviewed).toBeNull();
+    service.setViewed("docs/new.md", true);
+    await settle(20);
+    expect(calls.some((call) => call.channel === "review:keepCommit")).toBe(true);
+    expect(service.active()?.lastReviewed).toBe(HEAD_ONE);
+  });
+
+  test("a worktree with no review has nothing to finish", async () => {
+    const { service } = await bootReview({ pull: null });
+    await expect(service.finishReview()).rejects.toThrow("no review to finish");
+  });
+});
+
+describe("what changed since the last review", () => {
+  test("after a push the review says how many commits came in, and offers the comparison", async () => {
+    const { service } = await bootAfterPush();
+    expect(service.active()).toMatchObject({ lastReviewed: HEAD_ONE, newCommits: 2, compare: "base" });
+    expect(service.status()).toContain("2 new commits since your last review");
+    expect(service.canCompareSince()).toBe(true);
+    expect(service.isComparingSince()).toBe(false);
+  });
+
+  test("showing only what is new lists the files that changed since that commit, and diffs and the gutter compare with it", async () => {
+    const { service, calls } = await bootAfterPush();
+    let heard = 0;
+    service.onBaseChanged(() => (heard += 1));
+    await service.setCompare("since");
+    expect(calls.filter((call) => call.channel === "review:files").at(-1)?.args).toEqual(["/work/repo", HEAD_ONE]);
+    expect(service.active()?.files.map((file) => file.path)).toEqual(["src/a.ts"]);
+    expect(service.baseCommitFor("/work/repo/src/a.ts")).toBe(HEAD_ONE);
+    expect(service.reviewedChanges()).toMatchObject({ title: "Since last review", baseLabel: "last review @ aaaaaaa", baseCommit: HEAD_ONE });
+    expect(heard).toBe(1);
+    expect(service.isComparingSince()).toBe(true);
+  });
+
+  test("only the files that changed since lose their viewed mark, so unchanged ones stay viewed", async () => {
+    const { service } = await bootAfterPush();
+    expect(service.reviewedChanges()?.summary).toBe("1 of 2 left");
+    expect([...(service.reviewedChanges()?.viewed ?? [])]).toEqual(["docs/new.md"]);
+    await service.setCompare("since");
+    expect(service.remaining()).toBe(1);
+    service.setViewed("src/a.ts", true);
+    await settle(20);
+    expect(service.active()?.compare).toBe("base");
+    expect(service.remaining()).toBe(0);
+  });
+
+  test("going back to the whole review lists every file again and keeps what is still viewed", async () => {
+    const { service, state } = await bootAfterPush();
+    await service.setCompare("since");
+    await service.setCompare("base");
+    expect(service.active()?.files.map((file) => file.path)).toEqual(["src/a.ts", "docs/new.md"]);
+    expect(state.head).toBe(HEAD_TWO);
+    expect([...(service.reviewedChanges()?.viewed ?? [])]).toEqual(["docs/new.md"]);
+    expect(service.baseCommitFor("/work/repo/src/a.ts")).toBe(MERGE_BASE);
+  });
+
+  test("a review that stays in the since view keeps it when the worktree is looked at again", async () => {
+    const { service } = await bootAfterPush();
+    await service.setCompare("since");
+    await service.detect();
+    expect(service.isComparingSince()).toBe(true);
+    expect(service.active()?.files.map((file) => file.path)).toEqual(["src/a.ts"]);
+  });
+
+  test("finishing it again from the since view records the new head and goes back to the whole review", async () => {
+    const { service, state } = await bootAfterPush();
+    await service.setCompare("since");
+    await service.finishReview();
+    expect(service.active()).toMatchObject({ compare: "base", lastReviewed: HEAD_TWO, newCommits: 0 });
+    expect(state.head).toBe(HEAD_TWO);
+    expect(service.remaining()).toBe(0);
+  });
+
+  test("a commit that git no longer has cannot be compared with, and is said so", async () => {
+    const first = await bootReview();
+    await first.service.finishReview();
+    await settle(20);
+    const second = await bootReview({ memory: first.memory });
+    second.state.gone.add(HEAD_ONE);
+    await second.service.detect();
+    expect(second.service.active()).toMatchObject({ lastReviewed: HEAD_ONE, newCommits: null });
+    expect(second.service.canCompareSince()).toBe(false);
+    await expect(second.service.setCompare("since")).rejects.toThrow("not finished this review yet");
+  });
+
+  test("a review that was never finished has nothing to compare with", async () => {
+    const { service } = await bootReview();
+    expect(service.canCompareSince()).toBe(false);
+    await expect(service.setCompare("since")).rejects.toThrow("nothing to compare with");
+  });
+
+  test("the pull request page can ask how many commits came in, counted up to the head GitHub has", async () => {
+    const { service, calls, state } = await bootAfterPush();
+    state.newCommits = 3;
+    expect(await service.newOnPull(12, "cccccc3")).toEqual({ commits: 3, reviewed: HEAD_ONE });
+    expect(calls.filter((call) => call.channel === "review:commitsSince").at(-1)?.args).toEqual(["/work/repo", HEAD_ONE, "cccccc3", 12]);
+    expect(await service.newOnPull(13, "cccccc3")).toBeNull();
+    state.gone.add(HEAD_ONE);
+    expect(await service.newOnPull(12, "cccccc3")).toBeNull();
   });
 });

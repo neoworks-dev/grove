@@ -179,6 +179,17 @@ export class WorktreesService extends Service {
     }
   }
 
+  /** Whether a worktree has nothing that is not committed, read from git afresh. Rejects with a sentence when it cannot be read. */
+  async isClean(worktree: Worktree): Promise<boolean> {
+    try {
+      const fresh = await this.ctx.sidecar.workbench.worktrees.list();
+      const current = fresh.find((candidate) => candidate.id === worktree.id);
+      return current === undefined || !current.dirty;
+    } catch (error) {
+      throw new Error(describeError(error));
+    }
+  }
+
   /** The branch new worktrees start from, falling back to `main` when the config cannot be read. */
   private async defaultBaseBranch(): Promise<string> {
     try {

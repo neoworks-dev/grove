@@ -1,6 +1,7 @@
-// Where the files marked as viewed are kept between runs: one file in Grove's data directory, with
-// the marks of every review by the worktree's path and the review's key. File access is behind
-// `ReviewFiles` so the store runs under `bun test`; the real one is in `hostFiles.ts`.
+// Where what a review remembers is kept between runs: one file in Grove's data directory. It holds
+// the files marked as viewed, by the worktree's path and the review's key, and the commit each
+// pull request was last reviewed at, by the repository's path and the review's key. File access is
+// behind `ReviewFiles` so the store runs under `bun test`; the real one is in `hostFiles.ts`.
 
 import type { ViewedMarks } from "./model";
 
@@ -14,8 +15,13 @@ export interface ReviewFiles {
   writeText(path: string, text: string): Promise<void>;
 }
 
-/** The marks of every review, by `reviewId`. */
-type AllMarks = Record<string, ViewedMarks>;
+/** Everything the file holds. */
+export interface StoredReviews {
+  /** The marks of every review, by `reviewId`. */
+  marks: Record<string, ViewedMarks>;
+  /** The commit each review was last finished at, by `headId`. */
+  heads: Record<string, string>;
+}
 
 /** The version of the file's layout. */
 const FILE_VERSION = 1;
@@ -25,34 +31,47 @@ export function viewedPath(dataDirectory: string): string {
   return `${dataDirectory}/review/viewed.json`;
 }
 
-/** Names a review in the file: the worktree it is of, and which review of it, such as `pull:12`. */
+/** Names a review's marks in the file: the worktree it is of, and which review of it, such as `pull:12`. */
 export function reviewId(worktreePath: string, key: string): string {
   return `${worktreePath}#${key}`;
 }
 
-/** The marks a file's text holds. A text that is not ours gives none, and an entry that is damaged is left out. */
-export function parseMarks(raw: string): AllMarks {
+/** Names a review's last reviewed commit: the repository it is in, and which review of it. A pull request keeps it whichever worktree it is read in. */
+export function headId(repositoryPath: string, key: string): string {
+  return `${repositoryPath}#${key}`;
+}
+
+/** What a file's text holds. A text that is not ours gives nothing, and an entry that is damaged is left out. */
+export function parseStored(raw: string): StoredReviews {
+  const stored: StoredReviews = { marks: {}, heads: {} };
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return {};
+    return stored;
   }
   if (typeof parsed !== "object" || parsed === null) {
-    return {};
+    return stored;
   }
-  const reviews = (parsed as Record<string, unknown>).reviews;
-  if (typeof reviews !== "object" || reviews === null) {
-    return {};
+  const fields = parsed as Record<string, unknown>;
+  stored.marks = keptReviews(fields.reviews);
+  stored.heads = keptHeads(fields.reviewedHeads);
+  return stored;
+}
+
+/** The reviews of a file's `reviews` entry that have at least one mark. */
+function keptReviews(value: unknown): Record<string, ViewedMarks> {
+  const kept: Record<string, ViewedMarks> = {};
+  if (typeof value !== "object" || value === null) {
+    return kept;
   }
-  const all: AllMarks = {};
-  for (const [id, marks] of Object.entries(reviews)) {
-    const kept = keptMarks(marks);
-    if (Object.keys(kept).length > 0) {
-      all[id] = kept;
+  for (const [id, marks] of Object.entries(value)) {
+    const entry = keptMarks(marks);
+    if (Object.keys(entry).length > 0) {
+      kept[id] = entry;
     }
   }
-  return all;
+  return kept;
 }
 
 /** The marks of one review's entry that are a path with a blob. */
@@ -69,13 +88,27 @@ function keptMarks(value: unknown): ViewedMarks {
   return kept;
 }
 
-/** The text of the file for these marks. */
-export function writeMarks(all: AllMarks): string {
-  return JSON.stringify({ version: FILE_VERSION, reviews: all }, null, 2);
+/** The entries of a file's `reviewedHeads` that are a name with a commit. */
+function keptHeads(value: unknown): Record<string, string> {
+  const kept: Record<string, string> = {};
+  if (typeof value !== "object" || value === null) {
+    return kept;
+  }
+  for (const [id, commit] of Object.entries(value)) {
+    if (typeof commit === "string" && commit !== "") {
+      kept[id] = commit;
+    }
+  }
+  return kept;
+}
+
+/** The text of the file for this state. */
+export function writeStored(stored: StoredReviews): string {
+  return JSON.stringify({ version: FILE_VERSION, reviews: stored.marks, reviewedHeads: stored.heads }, null, 2);
 }
 
 export class ViewedStore {
-  private loaded: Promise<AllMarks> | null = null;
+  private loaded: Promise<StoredReviews> | null = null;
   /** Writes wait for the one before, so the file always ends as the newest state. */
   private writing: Promise<void> = Promise.resolve();
 
@@ -83,8 +116,8 @@ export class ViewedStore {
 
   /** The marks of a review, empty when it has none. */
   async marksOf(id: string): Promise<ViewedMarks> {
-    const all = await this.all();
-    const marks = all[id];
+    const stored = await this.all();
+    const marks = stored.marks[id];
     if (marks === undefined) {
       return {};
     }
@@ -93,42 +126,63 @@ export class ViewedStore {
 
   /** Keeps a review's marks, replacing what it had; no marks forgets the review. Resolves when the file is written. */
   async save(id: string, marks: ViewedMarks): Promise<void> {
-    const all = await this.all();
+    const stored = await this.all();
     if (Object.keys(marks).length === 0) {
-      delete all[id];
+      delete stored.marks[id];
     } else {
-      all[id] = { ...marks };
+      stored.marks[id] = { ...marks };
     }
-    const text = writeMarks(all);
-    // A write that failed is told to its own caller, and does not stop the ones after it.
-    const written = this.writing.catch(() => {}).then(() => this.write(text));
+    return this.write(stored);
+  }
+
+  /** The commit a review was last finished at, or null when it never was. */
+  async lastReviewed(id: string): Promise<string | null> {
+    const stored = await this.all();
+    const commit = stored.heads[id];
+    if (commit === undefined) {
+      return null;
+    }
+    return commit;
+  }
+
+  /** Keeps the commit a review was finished at. Resolves when the file is written. */
+  async saveLastReviewed(id: string, commit: string): Promise<void> {
+    const stored = await this.all();
+    stored.heads[id] = commit;
+    return this.write(stored);
+  }
+
+  /** Writes the state to the file, after the writes before it. A write that failed is told to its own caller, and does not stop the ones after it. */
+  private write(stored: StoredReviews): Promise<void> {
+    const text = writeStored(stored);
+    const written = this.writing.catch(() => {}).then(() => this.writeText(text));
     this.writing = written;
     return written;
   }
 
-  /** The marks of every review, read from the file the first time. */
-  private all(): Promise<AllMarks> {
+  /** Everything in the file, read the first time. */
+  private all(): Promise<StoredReviews> {
     if (this.loaded === null) {
       this.loaded = this.read();
     }
     return this.loaded;
   }
 
-  /** Reads the file; one that is missing or cannot be read has no marks. */
-  private async read(): Promise<AllMarks> {
+  /** Reads the file; one that is missing or cannot be read has nothing. */
+  private async read(): Promise<StoredReviews> {
     try {
       const raw = await this.files.readIfExists(viewedPath(await this.files.dataDirectory()));
       if (raw === null) {
-        return {};
+        return { marks: {}, heads: {} };
       }
-      return parseMarks(raw);
+      return parseStored(raw);
     } catch {
-      return {};
+      return { marks: {}, heads: {} };
     }
   }
 
   /** Writes the file. */
-  private async write(text: string): Promise<void> {
+  private async writeText(text: string): Promise<void> {
     await this.files.writeText(viewedPath(await this.files.dataDirectory()), text);
   }
 }

@@ -26,6 +26,8 @@ interface Boot {
 /** The review service over a repository whose sidecar creates and removes worktrees from a table, and a gh that checks a branch out into the worktree it is run in. */
 async function bootWorktreeReview(options: Boot = {}) {
   let list: Worktree[] = [main()];
+  /** Whether a checkout that is not forced fails, as one does after a force-push. */
+  let diverged = false;
   const calls: { channel: string; args: unknown[] }[] = [];
   const record = (channel: string, args: unknown[]) => calls.push({ channel, args });
   const harness = await bootWorkspace({
@@ -61,6 +63,9 @@ async function bootWorktreeReview(options: Boot = {}) {
       return { commit: MERGE_BASE, ref: "origin/main" };
     },
     "review:files": () => files,
+    "review:head": () => "aaaaaaa1111111111111111111111111111111aa",
+    "review:commitsSince": () => ({ known: true, commits: 2 }),
+    "review:keepCommit": () => undefined,
   });
   await harness.workspace.open("/work/repo");
   const ghCalls: { args: string[]; cwd?: string }[] = [];
@@ -69,6 +74,9 @@ async function bootWorktreeReview(options: Boot = {}) {
     if (request.args[1] === "checkout") {
       if (options.checkoutFails !== undefined) {
         return { stdout: "", error: { kind: "failed", message: options.checkoutFails, code: 1 } };
+      }
+      if (diverged && !request.args.includes("--force")) {
+        return { stdout: "", error: { kind: "failed", message: "fatal: Not possible to fast-forward, aborting.", code: 1 } };
       }
       list = list.map((worktree) => {
         if (worktree.path !== request.cwd) {
@@ -90,6 +98,7 @@ async function bootWorktreeReview(options: Boot = {}) {
     },
   });
   const shown: string[] = [];
+  const store = new ViewedStore(new MemoryReviewFiles());
   let service!: PullReviewService;
   let worktrees!: WorktreesService;
   await harness.root.plugin({
@@ -101,14 +110,25 @@ async function bootWorktreeReview(options: Boot = {}) {
         runGh,
         checkout: { branches: async () => [], onChanged: () => () => {} },
         worktrees,
-        store: new ViewedStore(new MemoryReviewFiles()),
+        store,
         showChanges: () => shown.push("git changes"),
         onFilesChanged: () => () => {},
       });
     },
   });
   await settle(20);
-  return { ...harness, service, calls, ghCalls, shown, list: () => list };
+  const setDirty = (name: string, dirty: boolean) => {
+    list = list.map((worktree) => {
+      if (worktree.name !== name) {
+        return worktree;
+      }
+      return { ...worktree, dirty };
+    });
+  };
+  const setDiverged = (value: boolean) => {
+    diverged = value;
+  };
+  return { ...harness, service, calls, ghCalls, shown, list: () => list, setDirty, setDiverged };
 }
 
 describe("reviewing a pull request in a worktree of its own", () => {
@@ -190,5 +210,60 @@ describe("closing the review", () => {
 
   test("the worktree of a pull request is named for its number", () => {
     expect(reviewWorktreeName(7)).toBe("pr-7");
+  });
+});
+
+describe("reviewing what came in since the last review", () => {
+  const checkouts = (ghCalls: { args: string[] }[]) => ghCalls.filter((call) => call.args[1] === "checkout");
+
+  test("a pull request whose review was never finished has nothing to compare with, and no worktree is made for it", async () => {
+    const { service, calls } = await bootWorktreeReview();
+    await expect(service.reviewSinceLastReview(12)).rejects.toThrow("have not finished reviewing #12");
+    expect(calls.some((call) => call.channel === "worktrees:create")).toBe(false);
+  });
+
+  test("brings the review's worktree up to the pull request's latest commit, and shows only what is new", async () => {
+    const { service, workspace, ghCalls } = await bootWorktreeReview();
+    await service.reviewPullRequest(12);
+    await service.finishReview();
+    await workspace.selectWorktree("/work/repo");
+    await service.reviewSinceLastReview(12);
+    expect(checkouts(ghCalls)).toHaveLength(2);
+    expect(checkouts(ghCalls)[1]).toEqual({ args: ["pr", "checkout", "12"], cwd: "/work/repo/.worktrees/pr-12" });
+    expect(workspace.selectedWorktree()?.name).toBe("pr-12");
+    expect(service.active()).toMatchObject({ compare: "since", lastReviewed: "aaaaaaa1111111111111111111111111111111aa", newCommits: 2 });
+  });
+
+  test("after a force-push, when the branch cannot be moved forward, the review worktree is reset to the pull request", async () => {
+    const { service, workspace, ghCalls, setDiverged } = await bootWorktreeReview();
+    await service.reviewPullRequest(12);
+    await service.finishReview();
+    await workspace.selectWorktree("/work/repo");
+    setDiverged(true);
+    await service.reviewSinceLastReview(12);
+    const asked = checkouts(ghCalls).map((call) => call.args.join(" "));
+    expect(asked).toEqual(["pr checkout 12", "pr checkout 12", "pr checkout 12 --force"]);
+    expect(service.active()?.compare).toBe("since");
+  });
+
+  test("a review worktree with uncommitted changes is not touched, and the refusal says so", async () => {
+    const { service, workspace, ghCalls, setDirty } = await bootWorktreeReview();
+    await service.reviewPullRequest(12);
+    await service.finishReview();
+    await workspace.selectWorktree("/work/repo");
+    setDirty("pr-12", true);
+    await expect(service.reviewSinceLastReview(12)).rejects.toThrow("pr-12 has changes that are not committed");
+    expect(checkouts(ghCalls)).toHaveLength(1);
+  });
+
+  test("a worktree that was closed is made again, and still knows where the review was finished", async () => {
+    const { service, workspace, calls } = await bootWorktreeReview();
+    await service.reviewPullRequest(12);
+    await service.finishReview();
+    await service.closeReview();
+    expect(workspace.selectedWorktree()?.isMain).toBe(true);
+    await service.reviewSinceLastReview(12);
+    expect(calls.filter((call) => call.channel === "worktrees:create")).toHaveLength(2);
+    expect(service.active()).toMatchObject({ compare: "since", number: 12 });
   });
 });

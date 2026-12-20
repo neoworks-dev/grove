@@ -12,6 +12,7 @@
   import LabelPill from "./LabelPill.svelte";
   import Markdown from "./Markdown.svelte";
   import type { PullDetail, PullFile } from "./model";
+  import { commitCountWords } from "../pull-review/model";
   import { agoOf, commentCount } from "./present";
   import PullSections from "./PullSections.svelte";
   import type { GithubView, ItemLoad } from "./service";
@@ -31,9 +32,13 @@
     viewed: ReadonlySet<string> | null;
     /** Marks a file as viewed, or takes the mark away. */
     ontoggleViewed: (path: string) => void;
+    /** What the pull request has since its review was last finished; null when never reviewed or nothing is new. */
+    since: GithubView["since"];
+    /** Opens the review showing only what is new since it was last finished. */
+    onsince: () => void;
   }
 
-  let { item, checkout, icons, onbrowser, oncheckout, onreview, onfile, viewed, ontoggleViewed }: Props = $props();
+  let { item, checkout, icons, onbrowser, oncheckout, onreview, onfile, viewed, ontoggleViewed, since, onsince }: Props = $props();
 
   const now = Date.now();
   const detail = $derived(item.detail);
@@ -117,6 +122,25 @@
         </View>
         {#if checkout.message !== ""}
           <Text style={{ fontSize: fontSize.xs, color: checkoutColor }}>{checkout.message}</Text>
+        {/if}
+        {#if since !== null}
+          <View style={{ gap: 6 }}>
+            <Text style={{ fontSize: fontSize.xs, color: colors.amber }}>{commitCountWords(since.commits)} since you last reviewed this</Text>
+            <View style={{ direction: "row" }}>
+              <Button
+                style={{ height: 22, paddingX: 8, gap: 4, align: "center", radius: radius.sm, fontSize: fontSize.xs, background: colors.raised, color: colors.text }}
+                hover={{ background: colors.hover }}
+                onpress={() => {
+                  if (!checkingOut) {
+                    onsince();
+                  }
+                }}
+              >
+                <Icon svg={eye} size={12} />
+                <Text>Since last review</Text>
+              </Button>
+            </View>
+          </View>
         {/if}
         <Text style={{ fontSize: fontSize.xs, color: colors.muted }}>
           {detail.author} opened this {agoOf(detail.createdAt, now)}, {commentCount(detail.comments)}

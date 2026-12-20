@@ -100,13 +100,19 @@ interface Setup {
   refusal: string | null;
   /** The pull request being reviewed in the shown worktree and its files marked as viewed, or null when none is. */
   reviewing: { number: number; viewed: Set<string> } | null;
+  /** What the review says the pull request has since it was last finished; null for never finished. */
+  sinceReview: { commits: number; reviewed: string } | null;
+  /** The pull requests and heads the new commits were counted up to. */
+  countedUpTo: string[];
+  /** The pull requests that were asked to show what is new since the last review. */
+  reviewedSince: number[];
 }
 
 /** The service over a fake `gh`, a real layout, and fakes for the diffs and the browser. */
 async function setUp(): Promise<Setup> {
   const root = new RootContext();
   const gh = fakeGh();
-  const setup = { gh, shown: [], opened: [], head: new Map<string, string>(), urls: [], checkedOut: [], reviewed: [], refusal: null, reviewing: null } as unknown as Setup;
+  const setup = { gh, shown: [], opened: [], head: new Map<string, string>(), urls: [], checkedOut: [], reviewed: [], refusal: null, reviewing: null, sinceReview: null, countedUpTo: [], reviewedSince: [] } as unknown as Setup;
   const diffs: GithubDiffs = {
     async showInEditor(path, base) {
       setup.shown.push({ path, base });
@@ -166,6 +172,17 @@ async function setUp(): Promise<Setup> {
             } else {
               setup.reviewing.viewed.delete(path);
             }
+          },
+          async newOnPull(number, headSha) {
+            setup.countedUpTo.push(`${number}@${headSha}`);
+            return setup.sinceReview;
+          },
+          async reviewSinceLastReview(number) {
+            setup.reviewedSince.push(number);
+            if (setup.refusal !== null) {
+              throw new Error(setup.refusal);
+            }
+            return `pr-${number}`;
           },
         },
       });
@@ -589,6 +606,50 @@ describe("checking a pull request out", () => {
     expect([...setup.reviewing.viewed]).toEqual(["src/a.ts"]);
     setup.github.toggleViewed(leafId, "src/a.ts");
     expect([...setup.reviewing.viewed]).toEqual([]);
+  });
+
+  test("a pull request that was reviewed before says how many commits came in since, counted up to its head on GitHub", async () => {
+    const setup = await setUp();
+    setup.sinceReview = { commits: 3, reviewed: "1a2b3c4" };
+    const leafId = await pullPane(setup);
+    await settle(10);
+    expect(setup.countedUpTo).toEqual(["9@headsha"]);
+    expect(setup.github.view(leafId).since).toEqual({ commits: 3, reviewed: "1a2b3c4" });
+  });
+
+  test("says nothing when the pull request was never reviewed, or has nothing new", async () => {
+    const never = await setUp();
+    const neverLeaf = await pullPane(never);
+    await settle(10);
+    expect(never.github.view(neverLeaf).since).toBeNull();
+    const nothing = await setUp();
+    nothing.sinceReview = { commits: 0, reviewed: "1a2b3c4" };
+    const nothingLeaf = await pullPane(nothing);
+    await settle(10);
+    expect(nothing.github.view(nothingLeaf).since).toBeNull();
+  });
+
+  test("pressing Since last review opens what is new, says so on the page, and stops offering it", async () => {
+    const setup = await setUp();
+    setup.sinceReview = { commits: 3, reviewed: "1a2b3c4" };
+    const leafId = await pullPane(setup);
+    await settle(10);
+    await setup.github.reviewSinceLastReview(leafId);
+    expect(setup.reviewedSince).toEqual([9]);
+    expect(setup.github.view(leafId).checkout).toMatchObject({ status: "done", message: expect.stringContaining("since your last review") });
+    expect(setup.github.view(leafId).since).toBeNull();
+  });
+
+  test("a refusal is shown on the page, and a pull request of another repository is not opened", async () => {
+    const setup = await setUp();
+    const leafId = await pullPane(setup);
+    setup.refusal = "pr-9 has changes that are not committed.";
+    await setup.github.reviewSinceLastReview(leafId);
+    expect(setup.github.view(leafId).checkout).toMatchObject({ status: "error", message: "pr-9 has changes that are not committed." });
+    const other = await setUp();
+    const otherLeaf = await pullPane(other, "other/thing");
+    await other.github.reviewSinceLastReview(otherLeaf);
+    expect(other.reviewedSince).toEqual([]);
   });
 
   test("showing another item clears what the last checkout said", async () => {

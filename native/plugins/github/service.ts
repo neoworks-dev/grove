@@ -106,6 +106,8 @@ export interface GithubView {
   checkout: CheckoutState & { available: boolean; reviewAvailable: boolean };
   /** The paths of the pull request's files marked as viewed, when it is the one being reviewed in the shown worktree; else null. */
   viewed: ReadonlySet<string> | null;
+  /** What the pull request has since the person last finished reviewing it, or null when they never did, or it has nothing new. */
+  since: { commits: number; reviewed: string } | null;
 }
 
 /** What the service needs to know about the open folder. */
@@ -151,6 +153,10 @@ export interface GithubReview {
   viewedPathsOfPull(number: number): ReadonlySet<string> | null;
   /** Marks a file of that review as viewed, or takes the mark away. */
   setViewed(path: string, viewed: boolean): void;
+  /** How many commits the pull request has, up to `headSha`, since its review was last finished; null when it never was. */
+  newOnPull(number: number, headSha: string): Promise<{ commits: number; reviewed: string } | null>;
+  /** Opens the pull request's review worktree at its latest commit, showing only what is new since the review was last finished; resolves to the worktree's name. */
+  reviewSinceLastReview(number: number): Promise<string>;
 }
 
 /** What the service asks of the app beyond its own plugins. */
@@ -178,6 +184,8 @@ interface PaneRecord {
   failure: Failure | null;
   /** How checking out the pane's pull request stands. */
   checkout: CheckoutState;
+  /** What the pane's pull request has since its review was last finished; null when that is not known or there is nothing. */
+  since: { commits: number; reviewed: string } | null;
 }
 
 /** A pull request that has not been checked out. */
@@ -248,7 +256,16 @@ export class GithubService extends Service {
     const place = this.placeOf(leafId);
     const record = this.recordOf(leafId);
     const checkout = { ...record.checkout, available: this.canCheckOut(record), reviewAvailable: this.canReview(record) };
-    return { place, repo: this.repoOf(place, record), failure: record.failure, list: record.list, item: record.item, checkout, viewed: this.viewedOf(record) };
+    return {
+      place,
+      repo: this.repoOf(place, record),
+      failure: record.failure,
+      list: record.list,
+      item: record.item,
+      checkout,
+      viewed: this.viewedOf(record),
+      since: record.since,
+    };
   }
 
   /** Marks a file of the pull request a pane shows as viewed, or takes the mark away, when that pull request is being reviewed. */
@@ -535,6 +552,7 @@ export class GithubService extends Service {
       repo: null,
       failure: null,
       checkout: idleCheckout(),
+      since: null,
     };
     this.records.set(leafId, made);
     return made;
@@ -660,6 +678,7 @@ export class GithubService extends Service {
     const generation = record.itemGeneration;
     record.item = emptyItem();
     record.checkout = idleCheckout();
+    record.since = null;
     this.changes.notify();
     const repo = await this.resolveRepo(leafId);
     const target = this.placeOf(leafId).item;
@@ -674,6 +693,7 @@ export class GithubService extends Service {
       this.place(leafId, { ...this.placeOf(leafId), item: { kind: detail.kind, number: detail.number } });
       record.item = { ...emptyItem(), status: "ready", detail };
       this.changes.notify();
+      void this.loadSince(record, generation, detail);
       await this.loadExtras(leafId, generation, detail);
     } catch (error) {
       if (generation !== record.itemGeneration) {
@@ -682,6 +702,54 @@ export class GithubService extends Service {
       record.item = { ...emptyItem(), status: "error", message: this.failureOf(error).message };
       this.changes.notify();
     }
+  }
+
+  /**
+   * For a pull request, finds out how many commits it has since its review was last finished,
+   * which the page says once it is known. It does not hold up the rest of the page: counting may
+   * have to fetch the pull request's head.
+   */
+  private async loadSince(record: PaneRecord, generation: number, detail: ItemDetail | PullDetail): Promise<void> {
+    const review = this.deps.review;
+    if (review === undefined || detail.kind !== "pull") {
+      return;
+    }
+    let found: { commits: number; reviewed: string } | null = null;
+    try {
+      found = await review.newOnPull(detail.number, (detail as PullDetail).headSha);
+    } catch {
+      return;
+    }
+    if (generation !== record.itemGeneration || found === null || found.commits === 0) {
+      return;
+    }
+    record.since = found;
+    this.changes.notify();
+  }
+
+  /**
+   * Opens the pull request a pane shows in its review worktree at its latest commit, showing only
+   * what changed since the review was last finished there. Refused, with the reason in
+   * `view(leafId).checkout.message`, for another repository than the open folder's.
+   */
+  async reviewSinceLastReview(leafId: string): Promise<void> {
+    const record = this.recordOf(leafId);
+    const detail = record.item.detail;
+    const review = this.deps.review;
+    if (review === undefined || detail === null || detail.kind !== "pull" || record.checkout.status === "running") {
+      return;
+    }
+    record.checkout = { status: "running", message: `Opening what is new in #${detail.number}…` };
+    this.changes.notify();
+    try {
+      await this.requireFolderRepository(detail.repo);
+      const name = await review.reviewSinceLastReview(detail.number);
+      record.checkout = { status: "done", message: `Showing what changed in #${detail.number} since your last review, in ${name}` };
+      record.since = null;
+    } catch (error) {
+      record.checkout = { status: "error", message: describe(error) };
+    }
+    this.changes.notify();
   }
 
   /** The head of an item's page; a number of unknown kind is looked up as an issue first, which says if it is a pull request. */

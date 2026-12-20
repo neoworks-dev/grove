@@ -72,6 +72,8 @@
       onfile={(file: PullFile) => void github.openFile(leafId, file)}
       viewed={view.viewed}
       ontoggleViewed={(path: string) => github.toggleViewed(leafId, path)}
+      since={view.since}
+      onsince={() => void github.reviewSinceLastReview(leafId)}
     />
   {:else}
     <ItemList list={view.list} kind={view.place.listKind} onopen={(item: ItemSummary) => void github.showItem(leafId, item)} />

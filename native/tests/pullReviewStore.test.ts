@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ReviewFile } from "../../src/shared/types";
 import { currentMarks, isViewedFile, nextUnviewedFile, remainingText, unviewedFiles } from "../plugins/pull-review/model";
-import { parseMarks, reviewId, ViewedStore, viewedPath, writeMarks } from "../plugins/pull-review/store";
+import { headId, parseStored, reviewId, ViewedStore, viewedPath, writeStored } from "../plugins/pull-review/store";
 import { MemoryReviewFiles } from "./support/memoryReviewFiles";
 
 function file(path: string, blob: string): ReviewFile {
@@ -45,19 +45,25 @@ describe("which files are viewed", () => {
 
 describe("the file the marks are kept in", () => {
   test("holds each review's marks and reads them back", () => {
-    const all = { [reviewId("/work/repo", "pull:12")]: { "a.ts": "a1" } };
-    expect(parseMarks(writeMarks(all))).toEqual(all);
+    const stored = {
+      marks: { [reviewId("/work/repo", "pull:12")]: { "a.ts": "a1" } },
+      heads: { [headId("/work/repo", "pull:12")]: "1a2b3c4" },
+    };
+    expect(parseStored(writeStored(stored))).toEqual(stored);
   });
 
   test("a text that is not ours, or an entry that is damaged, gives nothing instead of an error", () => {
-    expect(parseMarks("not json")).toEqual({});
-    expect(parseMarks('{"reviews": 3}')).toEqual({});
-    expect(parseMarks('{"reviews": {"x#pull:1": {"a.ts": 5, "b.ts": "", "c.ts": "c1"}, "y#pull:2": "no"}}')).toEqual({ "x#pull:1": { "c.ts": "c1" } });
+    const nothing = { marks: {}, heads: {} };
+    expect(parseStored("not json")).toEqual(nothing);
+    expect(parseStored('{"reviews": 3, "reviewedHeads": []}')).toEqual(nothing);
+    const damaged = '{"reviews": {"x#pull:1": {"a.ts": 5, "b.ts": "", "c.ts": "c1"}, "y#pull:2": "no"}, "reviewedHeads": {"x#pull:1": "abc", "y#pull:2": 7, "z": ""}}';
+    expect(parseStored(damaged)).toEqual({ marks: { "x#pull:1": { "c.ts": "c1" } }, heads: { "x#pull:1": "abc" } });
   });
 
-  test("keeps a review's marks apart by worktree and by review", () => {
+  test("keeps a review's marks apart by worktree and by review, and its last reviewed commit by repository", () => {
     expect(reviewId("/work/repo", "pull:12")).not.toBe(reviewId("/work/repo", "pull:13"));
     expect(reviewId("/work/repo", "pull:12")).not.toBe(reviewId("/work/other", "pull:12"));
+    expect(headId("/work/repo", "pull:12")).not.toBe(headId("/work/other", "pull:12"));
   });
 });
 
@@ -87,6 +93,19 @@ describe("the store", () => {
     memory.failNextWrite = "disk full";
     await expect(store.save("one", { "a.ts": "a1" })).rejects.toThrow("disk full");
     await store.save("one", { "a.ts": "a2" });
-    expect(parseMarks(memory.files.get(viewedPath("/data")) as string)).toEqual({ one: { "a.ts": "a2" } });
+    expect(parseStored(memory.files.get(viewedPath("/data")) as string).marks).toEqual({ one: { "a.ts": "a2" } });
+  });
+
+  test("keeps the commit a review was finished at beside the marks, and finds it again in a new store", async () => {
+    const memory = new MemoryReviewFiles();
+    const first = new ViewedStore(memory);
+    expect(await first.lastReviewed("/work/repo#pull:12")).toBeNull();
+    await first.save("/work/repo#pull:12", { "a.ts": "a1" });
+    await first.saveLastReviewed("/work/repo#pull:12", "1a2b3c4");
+    await first.saveLastReviewed("/work/repo#pull:12", "9f8e7d6");
+    const second = new ViewedStore(memory);
+    expect(await second.lastReviewed("/work/repo#pull:12")).toBe("9f8e7d6");
+    expect(await second.marksOf("/work/repo#pull:12")).toEqual({ "a.ts": "a1" });
+    expect(await second.lastReviewed("/work/repo#pull:13")).toBeNull();
   });
 });

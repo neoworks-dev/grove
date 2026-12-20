@@ -57,6 +57,16 @@
     }
   });
 
+  // A pane with no session connects to the daemon by itself, and takes up the latest session of
+  // the shown worktree once the daemon has listed them.
+  $effect(() => {
+    if (sessionId !== null) {
+      return;
+    }
+    void agents.ensureStarted();
+    agents.showLatestSession(leafId);
+  });
+
   // The pane follows its session while it shows it, and the daemon starts when the first pane needs it.
   $effect(() => {
     if (sessionId === null) {

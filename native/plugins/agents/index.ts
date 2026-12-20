@@ -53,8 +53,9 @@ export const agents = {
 };
 
 /**
- * Opens a fresh chat beside the editor once the first repository is open, as Grove's default
- * layout. The pane closes like any other; the editor keeps the focus.
+ * Opens a chat beside the editor once the first repository is open, as Grove's default layout:
+ * the latest session of the shown worktree, else a fresh one. The pane closes like any other;
+ * the editor keeps the focus.
  */
 function openChatOnStart(ctx: Context, service: AgentsService): void {
   const stop = ctx.workspace.onSelectionChange((worktree: unknown) => {
@@ -63,7 +64,7 @@ function openChatOnStart(ctx: Context, service: AgentsService): void {
     }
     stop();
     const editorLeafId = ctx.layout.focusedLeafId;
-    void service.newSession().then(() => ctx.layout.focus(editorLeafId));
+    void service.openLatestOrNewSession().then(() => ctx.layout.focus(editorLeafId));
   });
 }
 

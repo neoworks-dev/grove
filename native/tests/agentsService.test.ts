@@ -3,7 +3,7 @@ import { Context as RootContext, type Context } from "@neoworks/extension-system
 import { leaves } from "../plugins/layout/layoutTree";
 import { LayoutService } from "../plugins/layout/service";
 import { AGENT_PANE_TYPE, AgentsService, freeAppName, nextRetryDelay, serviceOpeners, type AgentsTiming, type Openers } from "../plugins/agents/service";
-import { FakeWorkspace, setUpAgents as setUp } from "./support/agentsSetup";
+import { FakeWorkspace, setUpAgents as setUp, worktree } from "./support/agentsSetup";
 import type { SessionEvent } from "@suite/protocol/types";
 import { FakeHost, agentItem, sessionInfo } from "./support/fakeSuite";
 import { noEditDiffs } from "./support/fakeEditDiffs";
@@ -299,6 +299,89 @@ describe("the session list", () => {
     expect(agents.isRunning("a")).toBe(true);
     expect(agents.isRunning("b")).toBe(false);
     expect(agents.isRunning("unknown")).toBe(false);
+  });
+});
+
+describe("a pane that shows no session", () => {
+  /** An empty agent pane next to the editor, as the AI panel opens before anything is picked. */
+  function emptyAgentPane(layout: LayoutService): string {
+    layout.splitFocused("row", AGENT_PANE_TYPE);
+    return layout.focusedLeafId;
+  }
+
+  test("takes up the latest session of the shown worktree, started from outside Grove", async () => {
+    const { host, layout, agents } = await setUp();
+    const leafId = emptyAgentPane(layout);
+    await agents.ensureStarted();
+    host.client.sessions.set([
+      sessionInfo({ id: "older", cwd: "/repo/native", lastActivity: 5 }),
+      sessionInfo({ id: "latest", cwd: "/repo/native/src", lastActivity: 9 }),
+      sessionInfo({ id: "feature", cwd: "/repo/.worktrees/feature", lastActivity: 20 }),
+      sessionInfo({ id: "elsewhere", cwd: "/elsewhere", lastActivity: 30 }),
+    ]);
+    agents.showLatestSession(leafId);
+    expect(agents.sessionOfPane(leafId)).toBe("latest");
+    expect(agents.siblingSessions("latest").map((tab) => tab.id)).toEqual(["latest", "older"]);
+  });
+
+  test("stays empty while the worktree has no session", async () => {
+    const { host, layout, agents } = await setUp();
+    const leafId = emptyAgentPane(layout);
+    await agents.ensureStarted();
+    host.client.sessions.set([sessionInfo({ id: "feature", cwd: "/repo/.worktrees/feature" })]);
+    agents.showLatestSession(leafId);
+    expect(agents.sessionOfPane(leafId)).toBeNull();
+  });
+
+  test("keeps the session it already shows", async () => {
+    const { host, layout, agents } = await setUp();
+    await agents.ensureStarted();
+    host.client.sessions.set([sessionInfo({ id: "a", lastActivity: 1 }), sessionInfo({ id: "b", lastActivity: 2 })]);
+    agents.openSession("a");
+    const leafId = layout.focusedLeafId;
+    agents.showLatestSession(leafId);
+    expect(agents.sessionOfPane(leafId)).toBe("a");
+  });
+
+  test("leaves out a session whose tab was closed", async () => {
+    const { host, layout, agents } = await setUp();
+    await agents.ensureStarted();
+    host.client.sessions.set([sessionInfo({ id: "a", lastActivity: 1 }), sessionInfo({ id: "b", lastActivity: 2 })]);
+    agents.openSession("b");
+    const shownLeaf = layout.focusedLeafId;
+    agents.closeTab(shownLeaf, "b");
+    const leafId = emptyAgentPane(layout);
+    agents.showLatestSession(leafId);
+    expect(agents.sessionOfPane(leafId)).toBe("a");
+  });
+
+  test("the chat Grove opens on start is a session started elsewhere, not a new one", async () => {
+    const { host, layout, agents } = await setUp();
+    host.client.sessions.set([
+      sessionInfo({ id: "running", cwd: "/repo/native", lastActivity: 9 }),
+      sessionInfo({ id: "older", cwd: "/repo", lastActivity: 2 }),
+    ]);
+    const opened = await agents.openLatestOrNewSession();
+    expect(opened).toBe("running");
+    expect(host.client.created).toEqual([]);
+    expect(agents.sessionOfPane(leaves(layout.root)[1].id)).toBe("running");
+  });
+
+  test("the chat Grove opens on start is a new session when the worktree has none", async () => {
+    const { host, layout, agents } = await setUp();
+    host.client.sessions.set([sessionInfo({ id: "feature", cwd: "/repo/.worktrees/feature" })]);
+    const opened = await agents.openLatestOrNewSession();
+    expect(host.client.created).toHaveLength(1);
+    expect(agents.sessionOfPane(leaves(layout.root)[1].id)).toBe(opened);
+  });
+
+  test("a folder outside git lists the sessions below it", async () => {
+    const { host, agents, workspace } = await setUp();
+    workspace.list = [worktree("folder", "/notes")];
+    workspace.selectedId = "folder";
+    await agents.ensureStarted();
+    host.client.sessions.set([sessionInfo({ id: "a", cwd: "/notes/ideas" }), sessionInfo({ id: "b", cwd: "/repo" })]);
+    expect(agents.latestSession()?.id).toBe("a");
   });
 });
 

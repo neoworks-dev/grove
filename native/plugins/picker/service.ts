@@ -30,6 +30,8 @@ export interface PickerItem extends Searchable {
   detail?: string;
   /** Where the item is, in full, shown under the list while the item is highlighted. */
   location?: string;
+  /** Whether the title is a line of code, drawn in the colours of the language the target's file is in. */
+  titleIsCode?: boolean;
   target: PreviewTarget;
 }
 

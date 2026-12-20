@@ -3,12 +3,14 @@ import type { Context } from "@neoworks/extension-system";
 import type { RepoInfo, ReviewFile, Worktree } from "../../src/shared/types";
 import type { GhRunner } from "../plugins/github/client";
 import { PullReviewService, reviewWorktreeName } from "../plugins/pull-review/service";
+import { ViewedStore } from "../plugins/pull-review/store";
 import { WorktreesService } from "../plugins/worktrees/service";
 import { bootWorkspace, settle } from "./support/fakeSidecar";
+import { MemoryReviewFiles } from "./support/memoryReviewFiles";
 
 const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "main" };
 const MERGE_BASE = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b";
-const files: ReviewFile[] = [{ path: "src/a.ts", changeType: "modified" }];
+const files: ReviewFile[] = [{ path: "src/a.ts", changeType: "modified", blob: "blob-a" }];
 
 function main(): Worktree {
   return { id: "/work/repo", name: "repo", path: "/work/repo", branch: "main", isMain: true, isDetached: false, locked: false, dirty: false, portSlot: 0 };
@@ -99,6 +101,7 @@ async function bootWorktreeReview(options: Boot = {}) {
         runGh,
         checkout: { branches: async () => [], onChanged: () => () => {} },
         worktrees,
+        store: new ViewedStore(new MemoryReviewFiles()),
         showChanges: () => shown.push("git changes"),
         onFilesChanged: () => () => {},
       });

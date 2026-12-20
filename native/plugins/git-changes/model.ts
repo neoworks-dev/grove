@@ -25,6 +25,8 @@ export interface ChangeEntry {
   staged: boolean;
   /** Whether it is a file of the review, which differs from the review's base commit and is not staged or unstaged as such. */
   review?: boolean;
+  /** Whether a file of the review is marked as viewed, at the content it has now. */
+  viewed?: boolean;
 }
 
 export interface ChangeGroups {
@@ -71,13 +73,18 @@ function entryOf(file: DiffFile): ChangeEntry {
   return entry;
 }
 
-/** The entries for the files a review lists: each is a file that differs from the review's base commit. */
-export function reviewEntriesOf(files: ReviewFile[]): ChangeEntry[] {
+/** The entries for the files a review lists: each is a file that differs from the review's base commit, `viewed` when its path is in the set. */
+export function reviewEntriesOf(files: ReviewFile[], viewed: ReadonlySet<string> = new Set()): ChangeEntry[] {
   const entries = files.map((file) => {
     const entry = entryOf({ path: file.path, oldPath: file.oldPath, changeType: file.changeType, staged: false });
-    return { ...entry, key: `review:${file.path}`, review: true };
+    return { ...entry, key: `review:${file.path}`, review: true, viewed: viewed.has(file.path) };
   });
   return entries.sort((first, second) => first.path.localeCompare(second.path));
+}
+
+/** How many of a review's entries are not viewed yet. */
+export function unviewedCount(entries: ChangeEntry[]): number {
+  return entries.filter((entry) => entry.viewed !== true).length;
 }
 
 /** The id of the staged section's node, the unstaged one's, and the review's. */
@@ -88,16 +95,18 @@ export const REVIEW_SECTION = "review";
 /** The files a review lists, and what to call them. */
 export interface ReviewSection {
   title: string;
+  /** What follows the title, such as "3 of 5 left". */
+  summary: string;
   entries: ChangeEntry[];
 }
 
-/** One section of the list: a heading node over the tree of its files. */
-function sectionOf(id: string, title: string, entries: ChangeEntry[]): ChangeTreeNode<ChangeEntry> {
+/** One section of the list: a heading node over the tree of its files, `count` after its title. */
+function sectionOf(id: string, title: string, count: string, entries: ChangeEntry[]): ChangeTreeNode<ChangeEntry> {
   const children = buildChangeTree(
     entries.map((entry) => ({ path: entry.path, change: entry.changeType, item: entry })),
     `${id}:`,
   );
-  return { key: id, name: `${title} · ${entries.length}`, relPath: "", isDir: true, section: true, children };
+  return { key: id, name: `${title} · ${count}`, relPath: "", isDir: true, section: true, children };
 }
 
 /**
@@ -108,13 +117,13 @@ function sectionOf(id: string, title: string, entries: ChangeEntry[]): ChangeTre
 export function sectionsOf(groups: ChangeGroups, review: ReviewSection | null = null): ChangeTreeNode<ChangeEntry>[] {
   const sections: ChangeTreeNode<ChangeEntry>[] = [];
   if (review !== null && review.entries.length > 0) {
-    sections.push(sectionOf(REVIEW_SECTION, review.title, review.entries));
+    sections.push(sectionOf(REVIEW_SECTION, review.title, review.summary, review.entries));
   }
   if (groups.staged.length > 0) {
-    sections.push(sectionOf(STAGED_SECTION, "Staged Changes", groups.staged));
+    sections.push(sectionOf(STAGED_SECTION, "Staged Changes", String(groups.staged.length), groups.staged));
   }
   if (groups.unstaged.length > 0) {
-    sections.push(sectionOf(UNSTAGED_SECTION, "Changes", groups.unstaged));
+    sections.push(sectionOf(UNSTAGED_SECTION, "Changes", String(groups.unstaged.length), groups.unstaged));
   }
   return sections;
 }

@@ -5,17 +5,20 @@
 
 import type { Context } from "@neoworks/extension-system";
 import { runOnHost } from "../github/host";
+import { hostReviewFiles } from "./hostFiles";
 import ReviewStatus from "./ReviewStatus.svelte";
 import { PullReviewService } from "./service";
+import { ViewedStore } from "./store";
 
 export const pullReview = {
   name: "pull-review",
-  inject: ["commands", "slots", "workspace", "sidecar", "palette", "checkout", "gitGutter", "gitChanges", "worktrees", "sidebar"],
+  inject: ["commands", "keymap", "slots", "workspace", "sidecar", "palette", "checkout", "gitGutter", "gitChanges", "worktrees", "sidebar", "editor"],
   apply(ctx: Context) {
     const service = new PullReviewService(ctx, {
       runGh: runOnHost,
       checkout: ctx.checkout,
       worktrees: ctx.worktrees,
+      store: new ViewedStore(hostReviewFiles),
       showChanges: () => ctx.sidebar.open("git"),
       onFilesChanged: (handler) => ctx.sidecar.on("event:fs-change", handler),
     });
@@ -27,11 +30,62 @@ export const pullReview = {
         }),
       "pullReview.gutter",
     );
-    ctx.effect(() => ctx.gitChanges.registerReview({ active: () => service.reviewedChanges() }), "pullReview.changes");
+    ctx.effect(
+      () =>
+        ctx.gitChanges.registerReview({
+          active: () => service.reviewedChanges(),
+          setViewed: (path, viewed) => service.setViewed(path, viewed),
+        }),
+      "pullReview.changes",
+    );
     ctx.slots.register("statusbar", { id: "pullReview.status", order: 3, component: ReviewStatus, props: { review: service } });
     registerCommands(ctx, service);
+    registerViewedCommands(ctx, service);
   },
 };
+
+/** Registers the commands that mark the file being read as viewed and go to the next one not viewed yet, with their keys. */
+function registerViewedCommands(ctx: Context, service: PullReviewService): void {
+  /** The path of the file in the focused editor, or an empty string. */
+  const activePath = (): string => {
+    const active = ctx.editor.active();
+    if (active === null) {
+      return "";
+    }
+    return active.path;
+  };
+  ctx.commands.register({
+    id: "pullReview.toggleViewed",
+    title: "Review: mark this file as viewed, or not",
+    group: "Git",
+    keywords: "pull request reviewed read checkbox",
+    when: () => service.active() !== null,
+    run: () => {
+      if (!service.toggleViewedAt(activePath())) {
+        service.tell("This file is not one the review lists.");
+      }
+    },
+  });
+  ctx.commands.register({
+    id: "pullReview.nextUnviewed",
+    title: "Review: go to the next file not viewed yet",
+    group: "Git",
+    keywords: "pull request reviewed read next queue",
+    when: () => service.active() !== null,
+    run: async () => {
+      const next = service.nextUnviewed(service.relativePath(activePath()));
+      if (next === null) {
+        service.tell("Every file of the review is viewed.");
+        return;
+      }
+      await ctx.gitChanges.openReviewFile(next.path);
+    },
+  });
+  ctx.keymap.bind([
+    { id: "pullReview.toggleViewed", keys: "ctrl+alt+v", command: "pullReview.toggleViewed", description: "Mark file as viewed" },
+    { id: "pullReview.nextUnviewed", keys: "ctrl+alt+j", command: "pullReview.nextUnviewed", description: "Next file not viewed" },
+  ]);
+}
 
 /** Registers the commands that choose or end what is reviewed against. */
 function registerCommands(ctx: Context, service: PullReviewService): void {

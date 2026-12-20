@@ -50,12 +50,18 @@ export interface ReviewedChanges {
   /** The commit the files are compared with. */
   baseCommit: string;
   files: ReviewFile[];
+  /** The paths of the files marked as viewed, at the content they have now. */
+  viewed: ReadonlySet<string>;
+  /** What follows the title in the section's heading, such as "3 of 5 left". */
+  summary: string;
 }
 
 /** Where the service reads the review of the shown worktree from. */
 export interface ReviewSource {
   /** The review, or null when the worktree has none. Reactive. */
   active(): ReviewedChanges | null;
+  /** Marks a file of the review as viewed at the content it has now, or takes the mark away. */
+  setViewed(path: string, viewed: boolean): void;
 }
 
 export interface GitChangesDeps {
@@ -114,7 +120,29 @@ export class GitChangesService extends Service {
     if (review === null) {
       return null;
     }
-    return { title: review.title, entries: reviewEntriesOf(review.files) };
+    return { title: review.title, summary: review.summary, entries: reviewEntriesOf(review.files, review.viewed) };
+  }
+
+  /** Marks a file of the review as viewed, or takes the mark away when it has one. */
+  toggleViewed(entry: ChangeEntry): void {
+    if (entry.review !== true || this.reviewSource === null) {
+      return;
+    }
+    this.reviewSource.setViewed(entry.path, entry.viewed !== true);
+  }
+
+  /** Shows the diff of a file of the review, by its path from the worktree's root. Resolves to whether it is one. */
+  async openReviewFile(path: string): Promise<boolean> {
+    const section = this.reviewSection();
+    if (section === null) {
+      return false;
+    }
+    const entry = section.entries.find((candidate) => candidate.path === path);
+    if (entry === undefined) {
+      return false;
+    }
+    await this.open(entry);
+    return true;
   }
 
   /** The staged and unstaged files. Reactive. */

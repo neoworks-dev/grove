@@ -76,6 +76,11 @@ export interface ReviewFile {
   /** Where a renamed file was. */
   oldPath?: string
   changeType: DiffChangeType
+  /**
+   * Names the file's content in the working tree, so a mark that was made on one content can tell
+   * when the file has become another: git's hash of it, or `deleted` for a file that is gone.
+   */
+  blob: string
 }
 
 export interface DiffSides {

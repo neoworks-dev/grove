@@ -3,6 +3,7 @@
 // runs under `bun test`.
 
 import type { ReviewFile } from "../../../src/shared/types";
+import { buildChangeTree, type ChangeTreeNode } from "../explorer/changeTree";
 
 /** What a review of a worktree compares the working tree with. */
 export interface ActiveReview {
@@ -21,6 +22,83 @@ export interface ActiveReview {
   baseCommit: string;
   /** The files that differ from that commit. */
   files: ReviewFile[];
+  /** The files marked as viewed, by path, each with the content it was viewed at. A file whose content moved on is not in it. */
+  viewed: ViewedMarks;
+}
+
+/** The files marked as viewed, by path, each with the blob its content had when it was marked. */
+export type ViewedMarks = Record<string, string>;
+
+/** Whether a file is marked as viewed at the content it has now. */
+export function isViewedFile(marks: ViewedMarks, file: ReviewFile): boolean {
+  return marks[file.path] === file.blob;
+}
+
+/** The marks that still hold: those of files that are still listed with the content they were viewed at. */
+export function currentMarks(marks: ViewedMarks, files: ReviewFile[]): ViewedMarks {
+  const kept: ViewedMarks = {};
+  for (const file of files) {
+    if (isViewedFile(marks, file)) {
+      kept[file.path] = file.blob;
+    }
+  }
+  return kept;
+}
+
+/** The files not yet viewed, in the order the tree lists them. */
+export function unviewedFiles(files: ReviewFile[], marks: ViewedMarks): ReviewFile[] {
+  return inTreeOrder(files).filter((file) => !isViewedFile(marks, file));
+}
+
+/**
+ * The file to read next: the first one after `afterPath` in the order of the tree that is not
+ * viewed, going back to the first of them after the last. Null when every file is viewed. With no
+ * `afterPath`, it is the first unviewed file.
+ */
+export function nextUnviewedFile(files: ReviewFile[], marks: ViewedMarks, afterPath: string | null): ReviewFile | null {
+  const unviewed = unviewedFiles(files, marks);
+  if (unviewed.length === 0) {
+    return null;
+  }
+  if (afterPath === null) {
+    return unviewed[0];
+  }
+  const order = inTreeOrder(files).map((file) => file.path);
+  const afterIndex = order.indexOf(afterPath);
+  if (afterIndex < 0) {
+    return unviewed[0];
+  }
+  const later = unviewed.find((file) => order.indexOf(file.path) > afterIndex);
+  if (later !== undefined) {
+    return later;
+  }
+  return unviewed[0];
+}
+
+/** How many files are left, as the heading says it: "3 of 5 left", or "all 5 viewed". */
+export function remainingText(total: number, remaining: number): string {
+  if (remaining === 0) {
+    return `all ${total} viewed`;
+  }
+  return `${remaining} of ${total} left`;
+}
+
+/** The files in the order Git changes lists them: folders before files, each by name, all the way down. */
+function inTreeOrder(files: ReviewFile[]): ReviewFile[] {
+  const tree = buildChangeTree(files.map((file) => ({ path: file.path, item: file })));
+  const ordered: ReviewFile[] = [];
+  collectFiles(tree, ordered);
+  return ordered;
+}
+
+/** Adds the files below the nodes to a list, in the order the nodes are drawn. */
+function collectFiles(nodes: ChangeTreeNode<ReviewFile>[], into: ReviewFile[]): void {
+  for (const node of nodes) {
+    if (node.item !== undefined) {
+      into.push(node.item);
+    }
+    collectFiles(node.children, into);
+  }
 }
 
 /** The pull request `gh pr view` names for a branch. A merged or closed one counts: its changes are still worth reading. */

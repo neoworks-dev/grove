@@ -4,8 +4,10 @@
   file opens it with the pull request's changes.
 -->
 <script lang="ts">
-  import { Icon, Text, View } from "@neoworks/svelte-gpui/ui";
+  import { Button, Icon, Text, View } from "@neoworks/svelte-gpui/ui";
   import checkCircle from "@phosphor-icons/core/regular/check-circle.svg";
+  import checkSquare from "@phosphor-icons/core/regular/check-square.svg";
+  import square from "@phosphor-icons/core/regular/square.svg";
   import circleNotch from "@phosphor-icons/core/regular/circle-notch.svg";
   import minusCircle from "@phosphor-icons/core/regular/minus-circle.svg";
   import xCircle from "@phosphor-icons/core/regular/x-circle.svg";
@@ -16,6 +18,7 @@
   import Markdown from "./Markdown.svelte";
   import { checksSummary, type Check, type CheckState, type PullFile, type Review } from "./model";
   import { agoOf, checkCountWord, checkWord, reviewWord } from "./present";
+  import { remainingText } from "../pull-review/model";
   import { pullFileTree } from "./tree";
 
   interface Props {
@@ -26,9 +29,13 @@
     loaded: boolean;
     icons: FileIconSource;
     onfile: (file: PullFile) => void;
+    /** The files marked as viewed when this pull request is under review in the shown worktree; else null, and the files carry no box. */
+    viewed: ReadonlySet<string> | null;
+    /** Marks a file as viewed, or takes the mark away. */
+    ontoggleViewed: (path: string) => void;
   }
 
-  let { checks, reviews, files, loaded, icons, onfile }: Props = $props();
+  let { checks, reviews, files, loaded, icons, onfile, viewed, ontoggleViewed }: Props = $props();
 
   const ROW_HEIGHT = 24;
   const MAX_TREE_HEIGHT = 360;
@@ -38,6 +45,14 @@
   const tree = $derived(pullFileTree(files));
   const treeHeight = $derived(Math.min(treeRows(tree) * ROW_HEIGHT, MAX_TREE_HEIGHT));
   const decisions = $derived(reviews.filter((review) => review.state !== "commented" || review.body.trim() !== ""));
+  /** What follows "Files changed" when the pull request is under review: how many files are left to view. */
+  const filesLeft = $derived.by(() => {
+    if (viewed === null) {
+      return "";
+    }
+    const marked = viewed;
+    return ` · ${remainingText(files.length, files.filter((file) => !marked.has(file.path)).length)}`;
+  });
 
   /** How many rows a fully opened tree has. */
   function treeRows(nodes: ChangeTreeNode<PullFile>[]): number {
@@ -137,7 +152,7 @@
   </View>
 
   <View style={{ gap: 6 }}>
-    <Text style={{ fontSize: fontSize.xxs, color: colors.dim, uppercase: true }}>Files changed ({files.length})</Text>
+    <Text style={{ fontSize: fontSize.xxs, color: colors.dim, uppercase: true }}>Files changed ({files.length}){filesLeft}</Text>
     {#if !loaded}
       <Text style={{ fontSize: fontSize.xs, color: colors.dim }}>Loading…</Text>
     {:else if files.length > 0}
@@ -145,8 +160,19 @@
         <ChangeTree roots={tree} iconSet={icons.iconSet()} rowHeight={ROW_HEIGHT} onopen={openFile}>
           {#snippet trailing(node: ChangeTreeNode<PullFile>)}
             {#if node.item !== undefined}
-              <Text style={{ shrink: 0, fontFamily: "mono", fontSize: fontSize.xxs, color: colors.green }}>+{node.item.additions}</Text>
-              <Text style={{ shrink: 0, fontFamily: "mono", fontSize: fontSize.xxs, color: colors.red }}>-{node.item.deletions}</Text>
+              {@const file = node.item}
+              <Text style={{ shrink: 0, fontFamily: "mono", fontSize: fontSize.xxs, color: colors.green }}>+{file.additions}</Text>
+              <Text style={{ shrink: 0, fontFamily: "mono", fontSize: fontSize.xxs, color: colors.red }}>-{file.deletions}</Text>
+              {#if viewed !== null}
+                {@const isViewed = viewed.has(file.path)}
+                <Button
+                  style={{ size: 20, align: "center", justify: "center", shrink: 0, color: isViewed ? colors.green : colors.dim }}
+                  hover={{ color: colors.text }}
+                  onpress={() => ontoggleViewed(file.path)}
+                >
+                  <Icon svg={isViewed ? checkSquare : square} size={14} />
+                </Button>
+              {/if}
             {/if}
           {/snippet}
         </ChangeTree>

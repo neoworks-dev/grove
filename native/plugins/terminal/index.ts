@@ -18,7 +18,8 @@ export const terminal = {
       id: "terminal",
       key: TERMINAL_PANE_TYPE,
       component: TerminalPane,
-      props: { title: (leafId: string) => service.paneTitle(leafId), icon: terminalWindow, service, layout: ctx.layout },
+      // The terminal draws its text at the size it is given, so it zooms by that size rather than a zoom style.
+      props: { title: (leafId: string) => service.paneTitle(leafId), icon: terminalWindow, ownZoom: true, service, layout: ctx.layout },
     });
     // Order 1 keeps it the panel's first tab, which is what the panel shows until a tab is chosen.
     ctx.slots.register("panel.bottom", {

@@ -20,6 +20,7 @@ import {
   type LayoutNode,
   type SplitDirection,
 } from "./layoutTree";
+import { nextZoom, ZOOM_FIELD, zoomOfState, type ZoomDirection } from "./zoom";
 
 declare module "@neoworks/extension-system" {
   interface Context {
@@ -127,6 +128,22 @@ export class LayoutService extends Service implements LayoutHost {
     }
     this.rootNode = updateLeafState(this.rootNode, leafId, patch);
     this.changes.notify();
+  }
+
+  /** How far a pane is zoomed, 1 for as drawn. Kept in its state, so it outlasts a restart. Reactive. */
+  zoomOf(leafId: string): number {
+    return zoomOfState(this.paneState(leafId));
+  }
+
+  /** Zooms the focused pane one step in or out. */
+  zoomFocused(direction: ZoomDirection): void {
+    const leafId = this.focusedLeafId;
+    this.setPaneState(leafId, { [ZOOM_FIELD]: nextZoom(this.zoomOf(leafId), direction) });
+  }
+
+  /** Puts the focused pane back to its drawn size. */
+  resetFocusedZoom(): void {
+    this.setPaneState(this.focusedLeafId, { [ZOOM_FIELD]: 1 });
   }
 
   /**

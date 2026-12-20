@@ -56,6 +56,19 @@
     return true;
   }
 
+  /**
+   * The `zoom` style a pane's content is drawn under. A pane type whose entry says `ownZoom: true`,
+   * as the editor and the terminal do, draws text at a size of its own that a zoom style would not
+   * reach, so it reads `layout.zoomOf` itself and gets none here.
+   */
+  function contentZoomFor(paneTypeId: string, leafId: string): number {
+    const props = entryFor(paneTypeId)?.props;
+    if (props && props.ownZoom === true) {
+      return 1;
+    }
+    return layout.zoomOf(leafId);
+  }
+
   /** The close handler for a pane: none while it is the only one, so the last pane has no button. */
   function closeHandlerFor(leafId: string): (() => void) | undefined {
     if (layout.leafCount() <= 1) {
@@ -77,7 +90,7 @@
         onclose={closeHandlerFor(node.id)}
         ondroppane={(draggedLeafId, zone) => layout.dropPane(draggedLeafId, node.id, zone)}
       >
-        <View style={{ flex: 1, minHeight: 0 }} ondown={() => layout.focus(node.id)}>
+        <View style={{ flex: 1, minHeight: 0, zoom: contentZoomFor(node.paneTypeId, node.id) }} ondown={() => layout.focus(node.id)}>
           {#if entryFor(node.paneTypeId)}
             <Slot name="main" key={node.paneTypeId} props={{ leafId: node.id }} />
           {:else}

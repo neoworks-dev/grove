@@ -14,9 +14,11 @@
     terminal: TerminalInfo;
     /** The pane the terminal is in, whose focus follows the pressing in it; none for the panel. */
     onfocus?: () => void;
+    /** How far the pane is zoomed, which the text size follows; 1 in the panel. */
+    zoom?: number;
   }
 
-  let { service, terminal, onfocus }: Props = $props();
+  let { service, terminal, onfocus, zoom = 1 }: Props = $props();
 
   /** What the terminal element offers the app. */
   interface TerminalViewMethods {
@@ -67,7 +69,7 @@
   key={`terminal-${terminal.id}`}
   session={{ id: terminal.id, cwd: terminal.cwd }}
   theme={activeTerminalTheme()}
-  fontSize={FONT_SIZE}
+  fontSize={Math.round(FONT_SIZE * zoom)}
   onfocus={() => {
     service.seen(terminal.id);
     onfocus?.();

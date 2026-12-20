@@ -51,6 +51,6 @@
       </Button>
     </View>
   {:else if terminal !== null}
-    <TerminalSurface {service} {terminal} onfocus={() => layout.focus(leafId)} />
+    <TerminalSurface {service} {terminal} zoom={layout.zoomOf(leafId)} onfocus={() => layout.focus(leafId)} />
   {/if}
 </View>

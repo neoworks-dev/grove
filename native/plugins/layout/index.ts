@@ -47,4 +47,23 @@ function registerCommands(ctx: Context, service: LayoutService): void {
     { id: "window.close", keys: "ctrl+k w", command: "window.close", description: "Close pane" },
     { id: "window.focusNext", keys: "ctrl+k n", command: "window.focusNext", description: "Focus next pane" },
   ]);
+  registerZoom(ctx, service);
+}
+
+/**
+ * Registers zooming the focused pane, and its keys. Ctrl + is bound as the `+` key, which has a key
+ * of its own on German keyboards, and as `=` with and without Shift for US ones; Ctrl - and Ctrl 0
+ * as themselves.
+ */
+function registerZoom(ctx: Context, service: LayoutService): void {
+  ctx.commands.register({ id: "window.zoomIn", title: "Zoom in", group: "Window", run: () => service.zoomFocused("in") });
+  ctx.commands.register({ id: "window.zoomOut", title: "Zoom out", group: "Window", run: () => service.zoomFocused("out") });
+  ctx.commands.register({ id: "window.zoomReset", title: "Reset zoom", group: "Window", run: () => service.resetFocusedZoom() });
+  ctx.keymap.bind([
+    { id: "window.zoomIn", keys: "<Ctrl-+>", command: "window.zoomIn", description: "Zoom in" },
+    { id: "window.zoomIn.shiftPlus", keys: "<Ctrl-Shift-+>", command: "window.zoomIn", description: "Zoom in" },
+    { id: "window.zoomIn.equals", keys: "ctrl+=", command: "window.zoomIn", description: "Zoom in" },
+    { id: "window.zoomOut", keys: "ctrl+-", command: "window.zoomOut", description: "Zoom out" },
+    { id: "window.zoomReset", keys: "ctrl+0", command: "window.zoomReset", description: "Reset zoom" },
+  ]);
 }

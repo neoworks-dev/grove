@@ -216,7 +216,7 @@ describe("a worktree without a pull request", () => {
     await service.chooseBase();
     expect(calls[0]).toEqual({ channel: "review:mergeBase", args: ["/work/repo", "develop", false] });
     expect(service.active()).toMatchObject({ key: "branch:develop", number: null, baseBranch: "develop" });
-    expect(service.status()).toBe("Changes from develop against develop @ 1a2b3c4, 2 files");
+    expect(service.status()).toBe("Comparing with develop @ 1a2b3c4, 2 files");
     const askedBefore = ghCalls.length;
     await service.detect();
     expect(ghCalls).toHaveLength(askedBefore);

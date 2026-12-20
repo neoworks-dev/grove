@@ -74,6 +74,9 @@ export function statusText(review: ActiveReview): string {
   if (review.files.length === 1) {
     files = "1 file";
   }
+  if (review.number === null) {
+    return `Comparing with ${baseCommitLabel(review)}, ${files}`;
+  }
   return `${reviewTitle(review)} against ${baseCommitLabel(review)}, ${files}`;
 }
 

@@ -295,14 +295,7 @@ export class AgentsService extends Service {
     this.workspace = workspace;
     this.timing = timing;
     ctx.effect(() => panes.onPaneSplit((newLeafId, sourceLeafId) => this.paneSplit(newLeafId, sourceLeafId)), "agents.paneSplit");
-    ctx.effect(
-      () =>
-        workspace.onSelectionChange(() => {
-          this.dropForeignSessions();
-          void this.updateContext();
-        }),
-      "agents.worktreeChanged",
-    );
+    ctx.effect(() => workspace.onSelectionChange(() => void this.updateContext()), "agents.worktreeChanged");
     ctx.effect(() => this.components.onChange(() => void this.resendPresence()), "agents.componentsChanged");
     ctx.effect(() => this.tools.onChange(() => void this.resendPresence()), "agents.toolsChanged");
     ctx.effect(() => () => this.disconnect(), "agents.disconnect");
@@ -1007,29 +1000,6 @@ export class AgentsService extends Service {
       }
       const sessionId = this.sessionOfPane(leafId);
       if (sessionId === null || listed.has(sessionId)) {
-        continue;
-      }
-      this.panes.setPaneState(leafId, { sessionId: null });
-      this.showLatestSession(leafId);
-    }
-  }
-
-  /**
-   * Empties the agent panes whose session works outside the open repository, as after another
-   * folder was opened, so each takes up the latest session of the shown worktree instead. A
-   * session the daemon has not listed yet is left alone, since where it works is not known.
-   */
-  private dropForeignSessions(): void {
-    for (const leafId of this.panes.leafIds()) {
-      if (this.panes.paneTypeOf(leafId) !== AGENT_PANE_TYPE) {
-        continue;
-      }
-      const sessionId = this.sessionOfPane(leafId);
-      if (sessionId === null) {
-        continue;
-      }
-      const info = this.sessionInfo(sessionId);
-      if (info === undefined || this.worktreePathOf(info.cwd) !== null) {
         continue;
       }
       this.panes.setPaneState(leafId, { sessionId: null });

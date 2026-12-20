@@ -330,7 +330,7 @@ export class GithubService extends Service {
     ctx.effect(
       () =>
         deps.workspace.onSelectionChange(() => {
-          void this.folderChanged();
+          this.folderRepo = null;
         }),
       "github.selection",
     );
@@ -977,36 +977,6 @@ export class GithubService extends Service {
     const repo = await resolving.repo;
     this.folderRepo = { directory, repo };
     return repo;
-  }
-
-  /**
-   * Points the panes that follow the open folder at its repository once another folder is
-   * opened: a pane that showed another repository goes back to the list and reads it again.
-   * Panes that name their own repository stay where they are.
-   */
-  private async folderChanged(): Promise<void> {
-    this.folderRepo = null;
-    let repo: string | null = null;
-    try {
-      repo = await this.folderRepository();
-    } catch {
-      // Each pane reads the failure for itself when it loads its list.
-    }
-    for (const leafId of this.followingPanes()) {
-      if (repo !== null && this.recordOf(leafId).repo === repo) {
-        continue;
-      }
-      this.place(leafId, { ...this.placeOf(leafId), view: "list", item: null });
-      void this.loadList(leafId);
-    }
-  }
-
-  /** The GitHub panes that read the open folder's repository rather than one of their own. */
-  private followingPanes(): string[] {
-    const layout = this.deps.layout;
-    return layout
-      .leafIds()
-      .filter((leafId) => layout.paneTypeOf(leafId) === GITHUB_PANE_TYPE && this.placeOf(leafId).repo === null);
   }
 
   /** The repository a pane reads, resolved into its record, or the failure that stops it. */

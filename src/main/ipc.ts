@@ -4,6 +4,7 @@
 
 import { dirname, join } from 'path'
 import { mkdirSync } from 'fs'
+import { stat } from 'fs/promises'
 import { homedir } from 'os'
 import { profileHash, profileSocketPath } from './socketPath'
 import type { Context } from '@neoworks/extension-system'
@@ -771,15 +772,20 @@ function refreshWorktrees(): Promise<Worktree[]> {
   return refreshRepoWorktrees(context, worktrees.listWithPorts)
 }
 
-// Open a repo: validate, load config, remember it, list worktrees.
+// Open a repo: validate, load config, remember it, list worktrees. A path inside
+// a repository opens the repository; a folder in none opens as a plain folder.
 async function openRepo(repoPath: string): Promise<{
   info: RepoInfo
   worktrees: Worktree[]
 }> {
-  if (!(await git.isGitRepo(repoPath))) {
-    throw new Error(`${repoPath} is not a git repository`)
+  const plainFolder = !(await git.isGitRepo(repoPath))
+  if (plainFolder && !(await isDirectory(repoPath))) {
+    throw new Error(`${repoPath} is not a folder`)
   }
-  const root = await git.repoRoot(repoPath)
+  let root = repoPath
+  if (!plainFolder) {
+    root = await git.repoRoot(repoPath)
+  }
   context.repoPath = root
   context.config = await config.loadConfig(root)
   send('event:recent-repos', await setLastRepo(root))
@@ -790,13 +796,21 @@ async function openRepo(repoPath: string): Promise<{
   checkpoints.hydrate(repoState.checkpoints || {})
   await debugService.openRepo(root)
   const list = await refreshWorktrees()
-  return {
-    info: {
-      path: root,
-      name: root.split('/').pop() || root,
-      currentBranch: await git.currentBranch(root)
-    },
-    worktrees: list
+  const info: RepoInfo = { path: root, name: root.split('/').pop() || root, currentBranch: '' }
+  if (plainFolder) {
+    info.plainFolder = true
+  } else {
+    info.currentBranch = await git.currentBranch(root)
+  }
+  return { info, worktrees: list }
+}
+
+/** Whether a path is a directory that exists. */
+async function isDirectory(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory()
+  } catch {
+    return false
   }
 }
 

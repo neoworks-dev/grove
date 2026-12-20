@@ -1,5 +1,5 @@
 <!--
-  The header's middle pill with the open repository's name on it, in place of the generic title.
+  The header's middle pill with the opened folder's name on it, in place of the generic title.
   Pressing it opens the command palette like the pill it replaces, or the file finder when there is no palette.
 -->
 <script lang="ts">
@@ -11,10 +11,10 @@
   let { workspace, fallbackLabel }: { workspace: WorkspaceService; fallbackLabel: string } = $props();
 
   const kernel = useKernel();
-  const repo = $derived(workspace.repo());
+  const folderName = $derived(workspace.folderName());
 
-  /** The repository's name, or the header's own title while none is open. */
-  const label = $derived(repo === null ? fallbackLabel : repo.name);
+  /** The opened folder's name (the repository's, for its root), or the header's own title while none is open. */
+  const label = $derived(folderName === null ? fallbackLabel : folderName);
 </script>
 
 <CommandCenter {label} onpress={() => openPalette(kernel)} />

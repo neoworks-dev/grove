@@ -93,6 +93,15 @@ describe("ExplorerService listing", () => {
     expect(service.changeOf("README.md")).toBeUndefined();
   });
 
+  test("a folder opened inside the repository is the top of the tree, with paths still counted from the worktree", async () => {
+    const { harness, service, files } = await bootExplorer();
+    await harness.workspace.open("/work/repo/src");
+    await service.show("/work/repo");
+    expect(service.roots().map((node) => node.relPath)).toEqual(["src/lib", "src/index.ts"]);
+    expect(files.listings).toEqual(["src"]);
+    expect(service.changeOf("src/index.ts")).toBe("modified");
+  });
+
   test("lists a folder only when it is first opened", async () => {
     const { service, files } = await bootExplorer();
     await service.show("/work/repo");

@@ -61,6 +61,8 @@ export interface TerminalHost {
 /** The part of the workspace the service reads: where new terminals start. */
 export interface TerminalWorkspace {
   selectedWorktree(): Worktree | null;
+  /** The opened folder inside the selected worktree, where a new shell starts. */
+  folder(): string | null;
 }
 
 /** The part of the bottom panel the service drives. */
@@ -338,6 +340,10 @@ export class TerminalService extends Service {
     if (worktree !== null) {
       cwd = worktree.path;
       worktreeId = worktree.id;
+    }
+    const folder = this.workspace.folder();
+    if (folder !== null) {
+      cwd = folder;
     }
     const info: TerminalInfo = {
       id: `terminal-${this.counter}`,

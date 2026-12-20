@@ -11,16 +11,16 @@ const feature = worktree("repo-feature", "/work/repo-feature", "feature-x");
 const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "main" };
 
 /** Routes for a repository with two worktrees, and a remembered selection if given. */
-function routes(selectedWorktreeId: string | null = null, extra: Record<string, Route> = {}): Record<string, Route> {
+function routes(selectedWorktreeId: string | null = null, extra: Record<string, Route> = {}, openedFolder?: string): Record<string, Route> {
   return {
     "repo:open": (path) => {
-      if (path !== "/work/repo") {
+      if (path !== "/work/repo" && !String(path).startsWith("/work/repo/")) {
         throw new Error(`${path} is not a git repository`);
       }
       return { info, worktrees: [main, feature] };
     },
     "repo:last": () => "/work/repo",
-    "state:getRepo": () => ({ selectedWorktreeId }),
+    "state:getRepo": () => ({ selectedWorktreeId, openedFolder }),
     "state:update": () => undefined,
     "fs:watch": () => undefined,
     "worktrees:list": () => [main, feature],
@@ -73,6 +73,47 @@ describe("WorkspaceService.open", () => {
   });
 });
 
+describe("WorkspaceService folders", () => {
+  test("a folder inside the repository opens the repository, with the file views starting at the folder", async () => {
+    const { workspace, link } = await bootWorkspace(routes());
+    await workspace.open("/work/repo/native");
+    expect(workspace.repo()).toEqual(info);
+    expect(workspace.subfolderPath()).toBe("native");
+    expect(workspace.folder()).toBe("/work/repo/native");
+    expect(workspace.folderName()).toBe("native");
+    const update = link.calls.filter((call) => call.channel === "state:update").pop();
+    expect(update?.args).toEqual([{ selectedWorktreeId: "/work/repo", openedFolder: "native" }]);
+  });
+
+  test("the folder is the same one in another worktree", async () => {
+    const { workspace } = await bootWorkspace(routes());
+    await workspace.open("/work/repo/native");
+    await workspace.selectWorktree("/work/repo-feature");
+    expect(workspace.folder()).toBe("/work/repo-feature/native");
+  });
+
+  test("opening another folder of the open repository is heard by the selection listeners", async () => {
+    const { workspace } = await bootWorkspace(routes());
+    const heard: string[] = [];
+    workspace.onSelectionChange(() => heard.push(String(workspace.folder())));
+    await workspace.open("/work/repo");
+    await workspace.open("/work/repo/native");
+    expect(heard).toEqual(["/work/repo", "/work/repo/native"]);
+  });
+
+  test("the next start opens the folder the repository was left on", async () => {
+    const { workspace } = await bootWorkspace(routes(null, {}, "native"));
+    await workspace.restore("");
+    expect(workspace.folder()).toBe("/work/repo/native");
+  });
+
+  test("opening the repository's root by hand leaves the folder it was left on", async () => {
+    const { workspace } = await bootWorkspace(routes(null, {}, "native"));
+    await workspace.open("/work/repo");
+    expect(workspace.folder()).toBe("/work/repo");
+  });
+});
+
 describe("WorkspaceService.restore", () => {
   test("opens the repository the host names before the last one", async () => {
     const { workspace, link } = await bootWorkspace(routes());
@@ -107,7 +148,7 @@ describe("WorkspaceService worktrees", () => {
     await workspace.selectWorktree("/work/repo-feature");
     expect(workspace.branch()).toBe("feature-x");
     const update = link.calls.filter((call) => call.channel === "state:update").pop();
-    expect(update?.args).toEqual([{ selectedWorktreeId: "/work/repo-feature" }]);
+    expect(update?.args).toEqual([{ selectedWorktreeId: "/work/repo-feature", openedFolder: "" }]);
     const watched = link.calls.filter((call) => call.channel === "fs:watch").pop();
     expect(watched?.args).toEqual([["/work/repo-feature"]]);
   });

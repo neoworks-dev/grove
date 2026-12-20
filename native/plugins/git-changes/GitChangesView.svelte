@@ -105,6 +105,10 @@
     <View style={{ padding: 12 }}>
       <Text style={{ fontSize: fontSize.xs, color: colors.dim }}>Open a folder to see its changes.</Text>
     </View>
+  {:else if workspace.isPlainFolder()}
+    <View style={{ padding: 12 }}>
+      <Text style={{ fontSize: fontSize.xs, color: colors.dim }}>This folder is not a git repository, so it has no changes to show.</Text>
+    </View>
   {:else}
     <View style={{ gap: 6, paddingX: 10, paddingTop: 8, paddingBottom: 8, shrink: 0 }}>
       <Input

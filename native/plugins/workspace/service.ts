@@ -3,6 +3,11 @@
 // and reopened at the next start. Opening one also makes its `.grove/profile.json` the
 // project layer of the profile. Plugins read it reactively, and it reads as "nothing open"
 // whenever the sidecar cannot answer.
+//
+// The folder that was opened can lie inside the repository, such as `grove/native`. Git still
+// works on the whole repository, and the views that show files start at that folder in the
+// selected worktree (`folder()`). Which folder it was is kept in the repository's state, so the
+// next start opens it again.
 
 import { Service, type Context } from "@neoworks/extension-system";
 import type { RepoInfo, Worktree } from "../../../src/shared/types";
@@ -23,6 +28,8 @@ interface OpenedRepo {
 /** The repository's state in the sidecar's per-repo store that the workspace keeps. */
 interface RepoState {
   selectedWorktreeId?: string | null;
+  /** The opened folder, relative to the repository's root; empty for the root itself. */
+  openedFolder?: string;
 }
 
 export type WorkspaceState = "none" | "opening" | "open";
@@ -35,7 +42,9 @@ export class WorkspaceService extends Service {
   private failure: string | null = null;
   private changes: ChangeSignal = createChangeSignal();
   private selectionListeners = new Set<(worktree: Worktree | null) => void>();
-  /** The directory of the worktree the listeners were last told about. */
+  /** The opened folder, relative to the root of the repository and of every worktree; empty for the root. */
+  private subfolder = "";
+  /** The folder the listeners were last told about. */
   private announcedPath: string | null = null;
 
   constructor(ctx: Context) {
@@ -65,8 +74,37 @@ export class WorkspaceService extends Service {
     return found;
   }
 
+  /** The opened folder relative to the worktree's root, such as `native`; empty for the root. Reactive. */
+  subfolderPath(): string {
+    this.changes.track();
+    return this.subfolder;
+  }
+
+  /** The opened folder inside the selected worktree, where the file views start; null while none is open. Reactive. */
+  folder(): string | null {
+    const selected = this.selectedWorktree();
+    if (selected === null) {
+      return null;
+    }
+    return joinFolder(selected.path, this.subfolder);
+  }
+
+  /** What the opened folder is called: its own name, or the repository's for the root. Reactive. */
+  folderName(): string | null {
+    const repoInfo = this.repo();
+    if (repoInfo === null) {
+      return null;
+    }
+    if (this.subfolder === "") {
+      return repoInfo.name;
+    }
+    const parts = this.subfolder.split("/");
+    return parts[parts.length - 1];
+  }
+
   /**
-   * Calls `listener` whenever the selected worktree becomes another one, or none, for plain
+   * Calls `listener` whenever the selected worktree becomes another one, or none, or another
+   * folder of it is opened, for plain
    * code that cannot read the reactive accessors. Stops with the calling plugin, or when the
    * returned function is called.
    */
@@ -79,8 +117,17 @@ export class WorkspaceService extends Service {
     }, "workspace.onSelectionChange");
   }
 
-  /** The branch checked out in the selected worktree, or null. Reactive. */
+  /** Whether the open folder is in no git repository, so there are no branches, changes or other worktrees. Reactive. */
+  isPlainFolder(): boolean {
+    const repoInfo = this.repo();
+    return repoInfo !== null && repoInfo.plainFolder === true;
+  }
+
+  /** The branch checked out in the selected worktree, or null, as for a folder outside git. Reactive. */
   branch(): string | null {
+    if (this.isPlainFolder()) {
+      return null;
+    }
     const selected = this.selectedWorktree();
     if (selected) {
       return selected.branch;
@@ -104,16 +151,22 @@ export class WorkspaceService extends Service {
   }
 
   /**
-   * Opens the repository at a path. Resolves to whether it opened; a path that is not a
-   * repository, or a sidecar that is down, leaves the current repository open and sets `error()`.
+   * Opens the folder at a path: the repository it is in, with the file views starting at the
+   * folder. Resolves to whether it opened; a path that is not in a repository, or a sidecar that
+   * is down, leaves the current repository open and sets `error()`.
    */
   async open(path: string): Promise<boolean> {
+    return this.openAt(path, false);
+  }
+
+  /** Opens the repository a path is in; `reopening` takes the folder it was last left on instead of the path's own. */
+  private async openAt(path: string, reopening: boolean): Promise<boolean> {
     const previousState = this.currentState;
     this.currentState = "opening";
     this.changes.notify();
     try {
       const opened = await this.ctx.sidecar.call<OpenedRepo>("repo:open", path);
-      await this.adopt(opened);
+      await this.adopt(opened, path, reopening);
       return true;
     } catch (error) {
       this.failure = describeError(error);
@@ -142,7 +195,7 @@ export class WorkspaceService extends Service {
     if (last === null) {
       return false;
     }
-    return this.open(last);
+    return this.openAt(last, true);
   }
 
   /** Makes a worktree the one the views show, and has the sidecar watch it. */
@@ -162,49 +215,44 @@ export class WorkspaceService extends Service {
     this.replaceWorktrees(list);
   }
 
-  /** Takes an opened repository as the workspace: its worktrees, the selected one, and its profile. */
-  private async adopt(opened: OpenedRepo): Promise<void> {
+  /**
+   * Takes an opened repository as the workspace: its worktrees, the selected one, the folder
+   * in it that `path` names (or, `reopening`, the one it was last left on), and its profile.
+   */
+  private async adopt(opened: OpenedRepo, path: string, reopening: boolean): Promise<void> {
+    const repoState = await this.readRepoState();
     this.repoInfo = opened.info;
     this.worktreeList = opened.worktrees;
     this.failure = null;
     this.currentState = "open";
-    this.selectedId = await this.rememberedSelection(opened);
+    this.selectedId = rememberedSelection(opened, repoState);
+    this.subfolder = subfolderOf(opened.info.path, path);
+    if (reopening && typeof repoState.openedFolder === "string") {
+      this.subfolder = repoState.openedFolder;
+    }
     this.changes.notify();
     this.announceSelection();
     await this.afterSelection();
     await this.ctx.profile.setProjectFolder(opened.info.path);
   }
 
-  /** The worktree the repository was last left on, else the one at the repository's own path, else the first. */
-  private async rememberedSelection(opened: OpenedRepo): Promise<string | null> {
-    let remembered: string | null | undefined;
+  /** What the sidecar keeps for the open repository; nothing when it cannot say. */
+  private async readRepoState(): Promise<RepoState> {
     try {
-      const repoState = await this.ctx.sidecar.call<RepoState>("state:getRepo");
-      remembered = repoState.selectedWorktreeId;
+      return await this.ctx.sidecar.call<RepoState>("state:getRepo");
     } catch {
-      remembered = null;
+      return {};
     }
-    if (remembered && opened.worktrees.some((worktree) => worktree.id === remembered)) {
-      return remembered;
-    }
-    const atRoot = opened.worktrees.find((worktree) => worktree.path === opened.info.path);
-    if (atRoot) {
-      return atRoot.id;
-    }
-    if (opened.worktrees.length > 0) {
-      return opened.worktrees[0].id;
-    }
-    return null;
   }
 
-  /** Tells the sidecar which worktree to watch and remember. Failing to is not worth interrupting for. */
+  /** Tells the sidecar which worktree to watch, and which worktree and folder to remember. Failing to is not worth interrupting for. */
   private async afterSelection(): Promise<void> {
     if (this.selectedId === null) {
       return;
     }
     try {
       await this.ctx.sidecar.call("fs:watch", [this.selectedId]);
-      await this.ctx.sidecar.call("state:update", { selectedWorktreeId: this.selectedId });
+      await this.ctx.sidecar.call("state:update", { selectedWorktreeId: this.selectedId, openedFolder: this.subfolder });
     } catch (error) {
       this.ctx.logger.warn(`could not watch the worktree: ${describeError(error)}`);
     }
@@ -223,13 +271,10 @@ export class WorkspaceService extends Service {
     this.announceSelection();
   }
 
-  /** Tells the selection listeners when the selected worktree is another directory than they last heard of. */
+  /** Tells the selection listeners when the opened folder is another directory than they last heard of. */
   private announceSelection(): void {
     const selected = this.selectedWorktree();
-    let path: string | null = null;
-    if (selected !== null) {
-      path = selected.path;
-    }
+    const path = this.folder();
     if (path === this.announcedPath) {
       return;
     }
@@ -238,6 +283,40 @@ export class WorkspaceService extends Service {
       listener(selected);
     }
   }
+}
+
+/** The worktree the repository was last left on, else the one at the repository's own path, else the first. */
+function rememberedSelection(opened: OpenedRepo, repoState: RepoState): string | null {
+  const remembered = repoState.selectedWorktreeId;
+  if (remembered && opened.worktrees.some((worktree) => worktree.id === remembered)) {
+    return remembered;
+  }
+  const atRoot = opened.worktrees.find((worktree) => worktree.path === opened.info.path);
+  if (atRoot) {
+    return atRoot.id;
+  }
+  if (opened.worktrees.length > 0) {
+    return opened.worktrees[0].id;
+  }
+  return null;
+}
+
+/** Where `path` lies inside the repository at `root`, such as `native`; empty for the root, or a path outside it. */
+export function subfolderOf(root: string, path: string): string {
+  const trimmedRoot = root.replace(/\/+$/, "");
+  const trimmedPath = path.replace(/\/+$/, "");
+  if (!trimmedPath.startsWith(`${trimmedRoot}/`)) {
+    return "";
+  }
+  return trimmedPath.slice(trimmedRoot.length + 1);
+}
+
+/** A folder inside a worktree, as one path. */
+function joinFolder(worktreePath: string, subfolder: string): string {
+  if (subfolder === "") {
+    return worktreePath;
+  }
+  return `${worktreePath.replace(/\/+$/, "")}/${subfolder}`;
 }
 
 /** An error as the sentence to show for it. */

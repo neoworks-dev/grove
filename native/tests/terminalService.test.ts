@@ -90,7 +90,7 @@ interface Setup {
   panel: FakePanel;
   editor: FakeEditor;
   layout: LayoutService;
-  workspace: { selected: Worktree | null; selectedWorktree(): Worktree | null };
+  workspace: { selected: Worktree | null; subfolder: string; selectedWorktree(): Worktree | null; folder(): string | null };
 }
 
 /** The service over fakes, in a layout with one editor pane and a workspace on the `main` worktree. */
@@ -101,8 +101,18 @@ async function setUp(): Promise<Setup> {
   const editor = new FakeEditor();
   const workspace = {
     selected: worktree("main", "/repo") as Worktree | null,
+    subfolder: "",
     selectedWorktree() {
       return this.selected;
+    },
+    folder(): string | null {
+      if (this.selected === null) {
+        return null;
+      }
+      if (this.subfolder === "") {
+        return this.selected.path;
+      }
+      return `${this.selected.path}/${this.subfolder}`;
     },
   };
   let layout!: LayoutService;
@@ -127,6 +137,13 @@ describe("the panel", () => {
     expect(first.cwd).toBe("/repo");
     expect(service.activePanelTerminal()?.id).toBe(first.id);
     expect(service.focusRequest()).toBe(first.id);
+  });
+
+  test("a terminal starts in the folder opened inside the worktree", async () => {
+    const { service, workspace } = await setUp();
+    workspace.subfolder = "native";
+    service.togglePanel();
+    expect(service.panelTerminals()[0].cwd).toBe("/repo/native");
   });
 
   test("a panel drawn for a worktree with no terminal gets one, without the keyboard or the panel", async () => {

@@ -3,7 +3,7 @@
 
 import { exec } from 'child_process'
 import { promisify } from 'util'
-import { resolve, join } from 'path'
+import { basename, resolve, join } from 'path'
 import type { Worktree, WorkbenchConfig } from '../shared/types'
 import * as git from './git'
 import { assignSlots, portsForSlot } from './ports'
@@ -24,11 +24,15 @@ export function worktreesDir(repoPath: string, config: WorkbenchConfig): string 
 }
 
 // List worktrees and attach persisted port slots (assigning any missing ones).
+// A folder outside git is its own one worktree.
 export async function listWithPorts(
   repoPath: string,
   _config: WorkbenchConfig
 ): Promise<Worktree[]> {
-  const worktrees = await git.listWorktrees(repoPath)
+  let worktrees: Worktree[] = [plainFolderWorktree(repoPath)]
+  if (await git.isGitRepo(repoPath)) {
+    worktrees = await git.listWorktrees(repoPath)
+  }
   const repoState = await getRepoState(repoPath)
   const slots = assignSlots(
     repoState.portSlots,
@@ -36,6 +40,21 @@ export async function listWithPorts(
   )
   await updateRepoState(repoPath, { portSlots: slots })
   return worktrees.map((worktree) => ({ ...worktree, portSlot: slots[worktree.id] }))
+}
+
+/** The one worktree of a folder that is in no git repository: the folder, with no branch. */
+export function plainFolderWorktree(folderPath: string): Worktree {
+  return {
+    id: folderPath,
+    name: basename(folderPath),
+    path: folderPath,
+    branch: '',
+    isMain: true,
+    isDetached: false,
+    locked: false,
+    dirty: false,
+    portSlot: 0
+  }
 }
 
 export function portsForWorktree(config: WorkbenchConfig, slot: number): number[] {

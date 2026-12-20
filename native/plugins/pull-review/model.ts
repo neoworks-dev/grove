@@ -163,10 +163,10 @@ export function baseCommitLabel(review: Pick<ActiveReview, "baseBranch" | "baseC
   return `${review.baseBranch} @ ${shortCommit(review.baseCommit)}`;
 }
 
-/** What the heading over a review's files says it is: the review, and "since last review" when only what is new is listed. */
+/** What the heading over a review's files says it is: the review, or "Since last review" when only what is new is listed, which the status bar says more of. */
 export function sectionTitle(review: Pick<ActiveReview, "number" | "baseBranch" | "compare">): string {
   if (review.compare === "since") {
-    return `${reviewTitle(review)}, since last review`;
+    return "Since last review";
   }
   return reviewTitle(review);
 }

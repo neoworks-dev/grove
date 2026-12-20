@@ -70,7 +70,7 @@ describe("saying what a review compares with", () => {
     expect(compareCommit(since)).toBe(HEAD_ONE);
     expect(compareCommit(finished)).toBe(MERGE_BASE);
     expect(compareCommit({ ...review, compare: "since" })).toBe(MERGE_BASE);
-    expect(sectionTitle(since)).toBe("Pull request #12, since last review");
+    expect(sectionTitle(since)).toBe("Since last review");
     expect(sectionTitle(finished)).toBe("Pull request #12");
   });
 
@@ -471,7 +471,7 @@ describe("what changed since the last review", () => {
     expect(calls.filter((call) => call.channel === "review:files").at(-1)?.args).toEqual(["/work/repo", HEAD_ONE]);
     expect(service.active()?.files.map((file) => file.path)).toEqual(["src/a.ts"]);
     expect(service.baseCommitFor("/work/repo/src/a.ts")).toBe(HEAD_ONE);
-    expect(service.reviewedChanges()).toMatchObject({ title: "Pull request #12, since last review", baseLabel: "last review @ aaaaaaa", baseCommit: HEAD_ONE });
+    expect(service.reviewedChanges()).toMatchObject({ title: "Since last review", baseLabel: "last review @ aaaaaaa", baseCommit: HEAD_ONE });
     expect(heard).toBe(1);
     expect(service.isComparingSince()).toBe(true);
   });

@@ -124,20 +124,22 @@
           <Text style={{ fontSize: fontSize.xs, color: checkoutColor }}>{checkout.message}</Text>
         {/if}
         {#if since !== null}
-          <View style={{ direction: "row", align: "center", gap: 8, wrap: true }}>
+          <View style={{ gap: 6 }}>
             <Text style={{ fontSize: fontSize.xs, color: colors.amber }}>{commitCountWords(since.commits)} since you last reviewed this</Text>
-            <Button
-              style={{ height: 22, paddingX: 8, gap: 4, align: "center", radius: radius.sm, fontSize: fontSize.xs, background: colors.raised, color: colors.text }}
-              hover={{ background: colors.hover }}
-              onpress={() => {
-                if (!checkingOut) {
-                  onsince();
-                }
-              }}
-            >
-              <Icon svg={eye} size={12} />
-              <Text>Since last review</Text>
-            </Button>
+            <View style={{ direction: "row" }}>
+              <Button
+                style={{ height: 22, paddingX: 8, gap: 4, align: "center", radius: radius.sm, fontSize: fontSize.xs, background: colors.raised, color: colors.text }}
+                hover={{ background: colors.hover }}
+                onpress={() => {
+                  if (!checkingOut) {
+                    onsince();
+                  }
+                }}
+              >
+                <Icon svg={eye} size={12} />
+                <Text>Since last review</Text>
+              </Button>
+            </View>
           </View>
         {/if}
         <Text style={{ fontSize: fontSize.xs, color: colors.muted }}>

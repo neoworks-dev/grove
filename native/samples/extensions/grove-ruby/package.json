@@ -1,0 +1,62 @@
+{
+  "name": "grove-ruby",
+  "version": "0.1.0",
+  "description": "Ruby for Grove: syntax highlighting from tree-sitter-ruby, and the Ruby LSP server.",
+  "keywords": [
+    "grove-extension"
+  ],
+  "license": "MIT",
+  "files": [
+    "grammars",
+    "queries",
+    "LICENSE",
+    "package.json"
+  ],
+  "grove": {
+    "title": "Ruby",
+    "grammars": [
+      {
+        "language": "ruby",
+        "wasm": "grammars/ruby.wasm",
+        "highlights": "queries/highlights.scm",
+        "locals": "queries/locals.scm",
+        "extensions": [
+          "rb",
+          "rake",
+          "gemspec",
+          "ru"
+        ],
+        "fileNames": [
+          "Gemfile",
+          "Rakefile",
+          "Guardfile",
+          "Podfile",
+          "Capfile",
+          "Vagrantfile"
+        ]
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "ruby-lsp",
+        "name": "Ruby LSP",
+        "command": "ruby-lsp",
+        "languageId": "ruby",
+        "extensions": [
+          "rb",
+          "rake",
+          "gemspec",
+          "ru"
+        ],
+        "fileNames": [
+          "Gemfile",
+          "Rakefile"
+        ],
+        "rootMarkers": [
+          "Gemfile",
+          ".git"
+        ]
+      }
+    ]
+  }
+}

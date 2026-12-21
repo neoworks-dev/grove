@@ -140,6 +140,8 @@ export interface EditorOpener {
 export interface DiffOpener extends EditDiffOpener {
   /** Shows how a file differs from HEAD, or from a text a caller names, drawn over the file in an editor. */
   showInEditor(path: string, base?: { text: string; label: string }): Promise<boolean>;
+  /** Like `showInEditor`, and puts the cursor on the diff's first change. */
+  showChangeInEditor(path: string, base?: { text: string; label: string }): Promise<boolean>;
 }
 
 /** What the GitHub plugin offers the chat. */
@@ -203,10 +205,10 @@ export function serviceOpeners(
     },
     openDiff: (path, texts) => {
       if (texts === undefined) {
-        void diff.showInEditor(path);
+        void diff.showChangeInEditor(path);
         return true;
       }
-      void diff.showInEditor(path, { text: texts.oldText, label: "the agent's start" });
+      void diff.showChangeInEditor(path, { text: texts.oldText, label: "the agent's start" });
       return true;
     },
     showEditQuestion: (question) => showEditQuestion(diff, question),

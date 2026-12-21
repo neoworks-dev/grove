@@ -293,7 +293,7 @@ describe("the open-file tool", () => {
       apply: (ctx: Context) => {
         const layout = new LayoutService(ctx, "editor", null);
         editor = new EditorService(ctx, documents, layout);
-        const diff = { ...noEditDiffs, showInEditor: async () => true };
+        const diff = { ...noEditDiffs, showInEditor: async () => true, showChangeInEditor: async () => true };
         agents = new AgentsService(ctx, host, layout, new FakeWorkspace(), undefined, serviceOpeners(editor, diff, { openItem: async () => null }));
       },
     });
@@ -384,7 +384,7 @@ describe("the checkout tool", () => {
             return `pr-${number}`;
           },
         };
-        const openers = serviceOpeners(editor, { ...noEditDiffs, showInEditor: async () => true }, { openItem: async () => null }, undefined, checkout);
+        const openers = serviceOpeners(editor, { ...noEditDiffs, showInEditor: async () => true, showChangeInEditor: async () => true }, { openItem: async () => null }, undefined, checkout);
         agents = new AgentsService(ctx, host, layout, new FakeWorkspace(), undefined, openers);
       },
     });
@@ -446,7 +446,7 @@ describe("the open-issue tool", () => {
           openUrl: () => {},
         });
         const editor = new EditorService(ctx, new PathHost(), layout);
-        agents = new AgentsService(ctx, host, layout, new FakeWorkspace(), undefined, serviceOpeners(editor, { ...noEditDiffs, showInEditor: async () => true }, github));
+        agents = new AgentsService(ctx, host, layout, new FakeWorkspace(), undefined, serviceOpeners(editor, { ...noEditDiffs, showInEditor: async () => true, showChangeInEditor: async () => true }, github));
       },
     });
     agents.registerTools(groveTools(agents));

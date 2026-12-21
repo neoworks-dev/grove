@@ -49,6 +49,20 @@ function focused(setup: Setup): { leafId: string; documentId: number } {
   return { leafId, documentId: setup.editor.activeTabIn(leafId)?.id as number };
 }
 
+describe("a change shown from the agent pane", () => {
+  test("opens the diff tab with the cursor on its first change", async () => {
+    const setup = await setUp();
+    setup.host.found = [
+      { oldStart: 8, oldLen: 1, newStart: 9, newLen: 2 },
+      { oldStart: 3, oldLen: 1, newStart: 4, newLen: 1 },
+    ];
+    expect(await setup.diff.showChangeInEditor(FILE)).toBe(true);
+    const { leafId, documentId } = focused(setup);
+    expect(setup.editor.activeTabIn(leafId)).toMatchObject({ kind: "diff" });
+    expect(setup.editor.pendingRevealFor(documentId)).toMatchObject({ line: 4, character: 0 });
+  });
+});
+
 describe("the staged changes", () => {
   test("are a diff tab of the index's text against HEAD, which is not the file's own document", async () => {
     const setup = await setUp();

@@ -795,7 +795,11 @@ describe("the openers over the editor and diff services", () => {
       { open: (path) => asked.push(`file ${path}`), reveal: async () => {} },
       {
         ...noEditDiffs,
-        async showInEditor(path, base) {
+        async showInEditor() {
+          asked.push("diff without its change");
+          return true;
+        },
+        async showChangeInEditor(path, base) {
           asked.push(base === undefined ? `diff ${path}` : `diff ${path} ${base.label}: ${base.text}`);
           return true;
         },

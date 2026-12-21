@@ -867,6 +867,16 @@ export class EditorService extends Service {
     }
   }
 
+  /**
+   * Moves the cursor of the pane that shows a document to a line, counted from zero, once it is
+   * shown there, as `reveal` does, but in whichever tab shows it, such as its diff tab.
+   */
+  revealShown(documentId: number, line: number, character: number): void {
+    this.pendingReveals.delete(documentId);
+    this.pendingReveals.set(documentId, { documentId, line, character });
+    this.changes.notify();
+  }
+
   /** Takes the highlight of a revealed range off a document, if it has one. */
   private async clearPointed(documentId: number): Promise<void> {
     if (!this.pointed.delete(documentId)) {

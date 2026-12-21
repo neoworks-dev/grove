@@ -102,6 +102,22 @@ export class DiffService extends Service {
     return this.inline.show(path, base);
   }
 
+  /** Like `showInEditor`, and puts the cursor on the diff's first change. */
+  async showChangeInEditor(path: string, base: DiffBase = "head"): Promise<boolean> {
+    if (!(await this.showInEditor(path, base))) {
+      return false;
+    }
+    const shown = this.focusedDiff();
+    if (shown === null) {
+      return true;
+    }
+    const row = stepHunkRow(shown.hunks, -1, 1);
+    if (row !== null) {
+      this.editor.revealShown(shown.documentId, row, 0);
+    }
+    return true;
+  }
+
   /** Shows how two texts differ in a diff tab. `name`'s extension says what language they are. Resolves to the tab, or null. */
   showTextsInEditor(name: string, oldText: string, newText: string, label = "Before"): Promise<DiffTab | null> {
     return this.inline.showTexts(name, oldText, newText, label);

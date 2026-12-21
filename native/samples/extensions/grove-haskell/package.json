@@ -1,0 +1,48 @@
+{
+  "name": "grove-haskell",
+  "version": "0.1.0",
+  "description": "Haskell for Grove: syntax highlighting from tree-sitter-haskell, and the Haskell language server.",
+  "keywords": [
+    "grove-extension"
+  ],
+  "license": "MIT",
+  "files": [
+    "grammars",
+    "queries",
+    "LICENSE",
+    "package.json"
+  ],
+  "grove": {
+    "title": "Haskell",
+    "grammars": [
+      {
+        "language": "haskell",
+        "wasm": "grammars/haskell.wasm",
+        "highlights": "queries/highlights.scm",
+        "extensions": [
+          "hs"
+        ]
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "haskell-language-server",
+        "name": "Haskell Language Server",
+        "command": "haskell-language-server-wrapper",
+        "args": [
+          "--lsp"
+        ],
+        "languageId": "haskell",
+        "extensions": [
+          "hs"
+        ],
+        "rootMarkers": [
+          "hie.yaml",
+          "stack.yaml",
+          "cabal.project",
+          ".git"
+        ]
+      }
+    ]
+  }
+}

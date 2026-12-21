@@ -85,6 +85,13 @@ export interface PaneHost {
   focus(leafId: string): void;
   onPaneSplit(listener: (newLeafId: string, sourceLeafId: string) => void): () => void;
   onPaneClosed(listener: (leafId: string) => void): () => void;
+  /** What a pane keeps with the layout between runs. */
+  paneState(leafId: string): Record<string, unknown>;
+  setPaneState(leafId: string, patch: Record<string, unknown>): void;
+  /** Settles once the layout of the last run is in place. */
+  ready(): Promise<void>;
+  /** Calls the listener each time a project's layout is in place. */
+  onProjectShown(listener: (restored: boolean) => void): () => void;
 }
 
 /** A right press in an editor, where a menu of its actions is to open. */
@@ -195,6 +202,30 @@ interface PaneTabs {
   active: PaneTab | null;
 }
 
+/** The files an editor pane keeps in its layout state between runs, and the one shown in front. */
+interface KeptTabs {
+  files: string[];
+  active: string | null;
+}
+
+/** The pane state fields the open files are kept under. */
+const KEPT_FILES = "files";
+const KEPT_ACTIVE = "activeFile";
+
+/** The files a pane's layout state keeps, leaving out anything that is not a path. */
+function keptTabsOf(state: Record<string, unknown>): KeptTabs {
+  const kept: KeptTabs = { files: [], active: null };
+  const files = state[KEPT_FILES];
+  if (Array.isArray(files)) {
+    kept.files = files.filter((file): file is string => typeof file === "string" && file !== "");
+  }
+  const active = state[KEPT_ACTIVE];
+  if (typeof active === "string" && kept.files.includes(active)) {
+    kept.active = active;
+  }
+  return kept;
+}
+
 /** The key that names a tab in its pane, such as `7` for a file and `7:diff` for its diff. */
 export function tabKey(documentId: number, kind: TabKind): string {
   if (kind === "diff") {
@@ -263,6 +294,8 @@ export class EditorService extends Service {
   private lastFocusedLeafId: string | null = null;
   /** Who wants a pane's plain Tab left to the app, from `passTabWhen`. */
   private tabTakers: ((leafId: string) => boolean)[] = [];
+  /** Panes whose kept files are being opened again, which are not written back until all are. */
+  private reopening = new Set<string>();
   /** The document a pane's tab draws read-only beside its own, by `leafId:tabKey`: the old side of a side-by-side diff. */
   private companions = new Map<string, Companion>();
   private diffTabListeners = new Set<(leafId: string, documentId: number) => void>();
@@ -291,6 +324,100 @@ export class EditorService extends Service {
     ctx.effect(() => host.onEvent((event) => this.handleEvent(event)), "editor.documents");
     ctx.effect(() => panes.onPaneSplit((newLeafId, sourceLeafId) => this.paneSplit(newLeafId, sourceLeafId)), "editor.paneSplit");
     ctx.effect(() => panes.onPaneClosed((leafId) => this.paneClosed(leafId)), "editor.paneClosed");
+    void panes.ready().then(() => this.reopenKeptTabs());
+    panes.onProjectShown(() => void this.reopenKeptTabs());
+  }
+
+  /**
+   * Opens again the files each editor pane of the layout shown kept, as tabs in the order they
+   * had, once the layout is in place. Tabs of panes that are no longer in the layout are dropped.
+   */
+  private async reopenKeptTabs(): Promise<void> {
+    const shown = new Set(this.panes.leafIds());
+    for (const leafId of [...this.paneTabs.keys()]) {
+      if (!shown.has(leafId)) {
+        this.paneTabs.delete(leafId);
+      }
+    }
+    this.changes.notify();
+    for (const leafId of shown) {
+      if (this.panes.paneTypeOf(leafId) === EDITOR_PANE_TYPE) {
+        await this.reopenTabsIn(leafId);
+      }
+    }
+  }
+
+  /** Opens the files a pane kept as its tabs, unless it already shows some. */
+  private async reopenTabsIn(leafId: string): Promise<void> {
+    const kept = keptTabsOf(this.panes.paneState(leafId));
+    const pane = this.paneTabs.get(leafId);
+    if (kept.files.length === 0 || (pane !== undefined && pane.tabs.length > 0)) {
+      return;
+    }
+    this.reopening.add(leafId);
+    try {
+      for (const path of kept.files) {
+        await this.reopenTab(leafId, path, path === kept.active);
+      }
+    } finally {
+      this.reopening.delete(leafId);
+    }
+    this.keepTabs(leafId);
+  }
+
+  /** Opens a kept file as a tab of a pane; a file that is gone is left out. */
+  private async reopenTab(leafId: string, path: string, activate: boolean): Promise<void> {
+    let summary: DocumentSummary;
+    try {
+      summary = await this.host.open(path);
+    } catch (error) {
+      this.ctx.logger.warn(`editor: could not open ${path} again: ${describeError(error)}`);
+      return;
+    }
+    this.adopt(summary);
+    this.showIn(leafId, summary.id, activate);
+  }
+
+  /** Writes the files a pane shows, and the one in front, into its state in the layout. Diff tabs are the diff plugin's. */
+  private keepTabs(leafId: string): void {
+    if (this.reopening.has(leafId) || this.panes.paneTypeOf(leafId) !== EDITOR_PANE_TYPE) {
+      return;
+    }
+    const pane = this.paneTabs.get(leafId);
+    const kept: KeptTabs = { files: [], active: null };
+    if (pane !== undefined) {
+      kept.files = this.filePathsOf(pane.tabs);
+      kept.active = this.activeFilePathOf(pane);
+    }
+    const before = keptTabsOf(this.panes.paneState(leafId));
+    if (JSON.stringify(before) === JSON.stringify(kept)) {
+      return;
+    }
+    this.panes.setPaneState(leafId, { [KEPT_FILES]: kept.files, [KEPT_ACTIVE]: kept.active });
+  }
+
+  /** The paths of a pane's file tabs, in order, leaving out documents with no file. */
+  private filePathsOf(tabs: PaneTab[]): string[] {
+    const paths: string[] = [];
+    for (const tab of tabs) {
+      const info = this.documentsById.get(tab.documentId);
+      if (tab.kind === "file" && info !== undefined && info.path !== "") {
+        paths.push(info.path);
+      }
+    }
+    return paths;
+  }
+
+  /** The path of the file a pane shows in front, or null when it shows a diff or nothing. */
+  private activeFilePathOf(pane: PaneTabs): string | null {
+    if (pane.active === null || pane.active.kind !== "file") {
+      return null;
+    }
+    const info = this.documentsById.get(pane.active.documentId);
+    if (info === undefined || info.path === "") {
+      return null;
+    }
+    return info.path;
   }
 
   /**
@@ -1004,6 +1131,7 @@ export class EditorService extends Service {
     }
     const pane = this.paneTabs.get(leafId) as PaneTabs;
     pane.active = tab;
+    this.keepTabs(leafId);
     this.panes.focus(leafId);
     this.setMessage("");
   }
@@ -1025,6 +1153,7 @@ export class EditorService extends Service {
     const next = (position + step + pane.tabs.length) % pane.tabs.length;
     pane.active = pane.tabs[next];
     this.changes.notify();
+    this.keepTabs(this.panes.focusedLeafId);
   }
 
   /** Whether the focused pane has a tab to close. Reactive. */
@@ -1183,6 +1312,7 @@ export class EditorService extends Service {
       pane.active = tab;
     }
     this.changes.notify();
+    this.keepTabs(leafId);
   }
 
   /** The pane's tab that is the same as `wanted`, or null when it has none. */
@@ -1239,6 +1369,7 @@ export class EditorService extends Service {
     this.hiddenSources.delete(`${leafId}:${tabKey(removed.documentId, removed.kind)}`);
     this.companions.delete(`${leafId}:${tabKey(removed.documentId, removed.kind)}`);
     this.changes.notify();
+    this.keepTabs(leafId);
     if (removed.kind === "diff") {
       for (const listener of [...this.diffTabListeners]) {
         listener(leafId, removed.documentId);

@@ -4,6 +4,8 @@ import { leaves } from "../plugins/layout/layoutTree";
 import { LayoutService } from "../plugins/layout/service";
 import { LayoutStore, layoutPath, parseLayout, type LayoutFiles } from "../plugins/layout/store";
 import { PanelService } from "../plugins/panel/service";
+import { EditorService } from "../plugins/editor/service";
+import { FakeDocuments } from "./support/fakeDiffHost";
 
 /** A data directory in memory. */
 function memoryFiles(): LayoutFiles & { written: Map<string, string> } {
@@ -51,6 +53,20 @@ async function makePanel(layout: LayoutService): Promise<PanelService> {
   });
   await layout.ready();
   return panel;
+}
+
+/** An editor over a layout, as the plugin makes it. */
+async function makeEditor(layout: LayoutService, documents: FakeDocuments): Promise<EditorService> {
+  const root = new RootContext();
+  let editor!: EditorService;
+  await root.plugin({
+    name: "editor-test",
+    apply: (ctx: Context) => {
+      editor = new EditorService(ctx, documents, layout);
+    },
+  });
+  await layout.ready();
+  return editor;
 }
 
 describe("the layout between runs", () => {
@@ -136,6 +152,34 @@ describe("the layout between runs", () => {
     expect(secondPanel.isOpen()).toBe(true);
     await second.showProject("/work/grove");
     expect(secondPanel.isOpen()).toBe(false);
+  });
+
+  test("an editor pane's open files come back in the next run, in order, with the one in front", async () => {
+    const files = memoryFiles();
+    const documents = new FakeDocuments();
+    documents.files.set("/work/grove/a.ts", "a");
+    documents.files.set("/work/grove/b.ts", "b");
+    documents.files.set("/work/grove/c.ts", "c");
+    const first = await makeLayout();
+    await first.restoreFrom(new LayoutStore(files));
+    await first.showProject("/work/grove");
+    const firstEditor = await makeEditor(first, documents);
+    await firstEditor.openPath("/work/grove/a.ts");
+    await firstEditor.openPath("/work/grove/b.ts");
+    await firstEditor.openPath("/work/grove/c.ts");
+    firstEditor.select(first.focusedLeafId, firstEditor.buffers()[1].id);
+    await Bun.sleep(600);
+
+    const second = await makeLayout();
+    await second.restoreFrom(new LayoutStore(files));
+    const restarted = new FakeDocuments();
+    restarted.files = documents.files;
+    const secondEditor = await makeEditor(second, restarted);
+    await second.showProject("/work/grove");
+    await Bun.sleep(10);
+    const tabs = secondEditor.tabsIn(second.focusedLeafId);
+    expect(tabs.map((tab) => tab.path)).toEqual(["/work/grove/a.ts", "/work/grove/b.ts", "/work/grove/c.ts"]);
+    expect(secondEditor.activeIn(second.focusedLeafId)?.path).toBe("/work/grove/b.ts");
   });
 
   test("a change to the old layout while the new one loads is not kept in either", async () => {

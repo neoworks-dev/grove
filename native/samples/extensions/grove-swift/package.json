@@ -1,0 +1,44 @@
+{
+  "name": "grove-swift",
+  "version": "0.1.0",
+  "description": "Swift for Grove: syntax highlighting from tree-sitter-swift, and SourceKit-LSP from the Swift toolchain.",
+  "keywords": [
+    "grove-extension"
+  ],
+  "license": "MIT",
+  "files": [
+    "grammars",
+    "queries",
+    "LICENSE",
+    "package.json"
+  ],
+  "grove": {
+    "title": "Swift",
+    "grammars": [
+      {
+        "language": "swift",
+        "wasm": "grammars/swift.wasm",
+        "highlights": "queries/highlights.scm",
+        "locals": "queries/locals.scm",
+        "extensions": [
+          "swift"
+        ]
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "sourcekit-lsp",
+        "name": "SourceKit-LSP",
+        "command": "sourcekit-lsp",
+        "languageId": "swift",
+        "extensions": [
+          "swift"
+        ],
+        "rootMarkers": [
+          "Package.swift",
+          ".git"
+        ]
+      }
+    ]
+  }
+}

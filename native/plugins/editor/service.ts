@@ -259,6 +259,8 @@ export class EditorService extends Service {
   private cursorsById = new Map<number, CursorInfo>();
   /** The decoration sources a pane's tab leaves out, by `leafId:tabKey`. */
   private hiddenSources = new Map<string, string[]>();
+  /** Who wants a pane's plain Tab left to the app, from `passTabWhen`. */
+  private tabTakers: ((leafId: string) => boolean)[] = [];
   /** The document a pane's tab draws read-only beside its own, by `leafId:tabKey`: the old side of a side-by-side diff. */
   private companions = new Map<string, Companion>();
   private diffTabListeners = new Set<(leafId: string, documentId: number) => void>();
@@ -843,6 +845,30 @@ export class EditorService extends Service {
       return NO_SOURCES;
     }
     return sources;
+  }
+
+  /**
+   * Lets a field drawn over a pane's text, such as an input the focus left, take a plain Tab from
+   * the editor while `wants` says so for the pane. Returns the call that stops it.
+   */
+  passTabWhen(wants: (leafId: string) => boolean): () => void {
+    this.tabTakers = [...this.tabTakers, wants];
+    this.changes.notify();
+    return () => {
+      this.tabTakers = this.tabTakers.filter((taker) => taker !== wants);
+      this.changes.notify();
+    };
+  }
+
+  /** Whether a pane's editor leaves a plain Tab to the app, for a field over its text to take. Reactive. */
+  passesTab(leafId: string): boolean {
+    this.changes.track();
+    for (const wants of this.tabTakers) {
+      if (wants(leafId)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

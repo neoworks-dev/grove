@@ -98,6 +98,10 @@ interface SentReview {
 export class ReviewCommentsService extends Service {
   private byWorktree = new Map<string, ReviewComment[]>();
   private draft: Draft | null = null;
+  /** Whether the input has the keyboard; it only takes the window's keys while it does. */
+  private typing = false;
+  /** Counts the times the input was asked to take the keyboard back, which the input watches. */
+  private focusRequests = 0;
   private sent: SentReview | null = null;
   private sentTimer: ReturnType<typeof setTimeout> | undefined;
   private changes: ChangeSignal = createChangeSignal();
@@ -230,6 +234,55 @@ export class ReviewCommentsService extends Service {
       return false;
     }
     return this.shownFile(this.draft.leafId, this.draft.documentId) !== undefined;
+  }
+
+  /** Whether the input is open and has the keyboard, so the window's keys are its own. Reactive. */
+  isTyping(): boolean {
+    this.changes.track();
+    return this.draft !== null && this.typing;
+  }
+
+  /** Whether this pane has the input open while the focus is elsewhere, so Tab goes back to it. Reactive. */
+  isLeftIn(leafId: string): boolean {
+    this.changes.track();
+    if (this.draft === null || this.typing) {
+      return false;
+    }
+    return this.draft.leafId === leafId;
+  }
+
+  /** Whether the focused pane has the input open while the focus is elsewhere. Reactive. */
+  isLeftInFocused(): boolean {
+    return this.isLeftIn(this.panes.focusedLeafId);
+  }
+
+  /** Has the editor leave Tab to the app in a pane whose input the focus left. Returns the call that stops it. */
+  passTabToInput(): () => void {
+    return this.editor.passTabWhen((leafId) => this.isLeftIn(leafId));
+  }
+
+  /** Remembers whether the input has the keyboard, as it gains and loses the focus. */
+  setTyping(typing: boolean): void {
+    if (this.typing === typing) {
+      return;
+    }
+    this.typing = typing;
+    this.changes.notify();
+  }
+
+  /** How many times the input was asked to take the keyboard back. Reactive. */
+  focusRequest(): number {
+    this.changes.track();
+    return this.focusRequests;
+  }
+
+  /** Gives the open input the keyboard back, after the focus went elsewhere. */
+  focusInput(): void {
+    if (this.draft === null) {
+      return;
+    }
+    this.focusRequests += 1;
+    this.changes.notify();
   }
 
   /** Starts a comment on the lines the focused pane's selection covers, or on the cursor's line. */

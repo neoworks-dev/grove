@@ -160,4 +160,23 @@ describe("asking the agent about the selected lines of a file", () => {
     await settle(5);
     expect(setup.ask.isAsking()).toBe(true);
   });
+
+  test("an input the focus left gives the keys back, and Tab returns to it", async () => {
+    const setup = await setUp();
+    const root = new RootContext();
+    await root.plugin(CommandsService);
+    await root.plugin(KeymapService);
+    await root.plugin({ name: "ask-commands", inject: ["commands", "keymap"], apply: (ctx: Context) => registerAskCommands(ctx, setup.ask) });
+    root.keymap.allowBareKeys(() => true);
+    await setup.ask.begin();
+    setup.ask.setTyping(true);
+    expect(root.keymap.dispatch(press("x"))).toBe(true);
+    expect(setup.editor.passesTab(setup.leafId)).toBe(false);
+
+    setup.ask.setTyping(false);
+    expect(setup.editor.passesTab(setup.leafId)).toBe(true);
+    expect(root.keymap.dispatch(press("Tab"))).toBe(true);
+    expect(setup.ask.focusRequest()).toBe(1);
+    expect(setup.ask.isAsking()).toBe(true);
+  });
 });

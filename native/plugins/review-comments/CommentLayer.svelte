@@ -58,6 +58,22 @@
     field.focus();
   });
 
+  // The service asks for the keyboard back when the person returns to an input they left.
+  $effect(() => {
+    if (review.focusRequest() === 0) {
+      return;
+    }
+    focusField();
+  });
+
+  /** Gives the input the keyboard, as a click anywhere on its card does. */
+  function focusField(): void {
+    if (field === undefined || field === null) {
+      return;
+    }
+    field.focus();
+  }
+
   /** The look of a small text button in a card's header. */
   const textButton = { height: HEADER_HEIGHT - 2, paddingX: 6, align: "center", radius: radius.sm, color: colors.dim, fontSize: fontSize.xxs } as const;
 
@@ -185,7 +201,9 @@
               borderColor: colors.accent,
               radius: radius.md,
               overflow: "hidden",
+              cursor: "text",
             }}
+            onpress={focusField}
           >
             <View style={{ direction: "row", align: "center", gap: 6, height: HEADER_HEIGHT }}>
               <Text style={{ fontSize: fontSize.xxs, color: colors.muted, flex: 1, truncate: true }}>
@@ -202,6 +220,8 @@
                 placeholder="Say what should change"
                 style={{ color: colors.text, fontSize: fontSize.sm, lineHeight: EDITOR_LINE_HEIGHT }}
                 oninput={(text) => review.setDraftText(text)}
+                onfocus={() => review.setTyping(true)}
+                onblur={() => review.setTyping(false)}
                 onkey={key}
               />
             </Scroll>

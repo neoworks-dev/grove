@@ -42,6 +42,22 @@
     field.focus();
   });
 
+  // The service asks for the keyboard back when the person returns to an input they left.
+  $effect(() => {
+    if (ask.focusRequest() === 0) {
+      return;
+    }
+    focusField();
+  });
+
+  /** Gives the input the keyboard, as a click anywhere on its card does. */
+  function focusField(): void {
+    if (field === undefined || field === null) {
+      return;
+    }
+    field.focus();
+  }
+
   /** Enter sends, Shift-Enter and Alt-Enter break the line, Esc cancels. */
   function key(event: KeyEvent): void {
     if (event.key === "Enter" && !event.shift && !event.alt) {
@@ -76,7 +92,9 @@
         borderColor: colors.accent,
         radius: radius.md,
         overflow: "hidden",
+        cursor: "text",
       }}
+      onpress={focusField}
     >
       <View style={{ direction: "row", align: "center", gap: 6, height: HEADER_HEIGHT }}>
         <Text style={{ fontSize: fontSize.xxs, color: colors.muted, flex: 1, truncate: true }}>
@@ -93,6 +111,8 @@
           placeholder="Ask or tell the agent something about these lines"
           style={{ color: colors.text, fontSize: fontSize.sm, lineHeight: EDITOR_LINE_HEIGHT }}
           oninput={(text) => ask.setText(text)}
+          onfocus={() => ask.setTyping(true)}
+          onblur={() => ask.setTyping(false)}
           onkey={key}
         />
       </Scroll>

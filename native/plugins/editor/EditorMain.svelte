@@ -179,6 +179,7 @@
         sideLabels={service.sideLabelsOf(leafId, active.id, active.kind)}
         minimap={MINIMAP_WIDTH}
         sequencePending={service.sequencePending()}
+        passTab={service.passesTab(leafId)}
         leaderKey={service.leaderKeyBound()}
         {theme}
         keymap={service.keymap()}

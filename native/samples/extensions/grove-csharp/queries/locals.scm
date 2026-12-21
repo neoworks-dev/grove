@@ -138,8 +138,17 @@
 ;; References
 ;; ----------
 
-; Every identifier. The grammar's own query narrows this to expression and
-; type positions with supertype patterns (`lvalue_expression/identifier`), which
-; crash the WebAssembly query engine, so a member name (`a.b`) also resolves to
-; a local of the same name.
-(identifier) @local.reference
+; Identifiers in expression position. Member names (`a.b`), named arguments
+; (`f(x: 1)`) and declarations are not matched. Property names in a property
+; pattern (`{ X: 1 }`) and on the left of an object initializer
+; (`new P { X = 1 }`) are parsed as expressions, so they are matched and would
+; resolve to a local of the same name.
+(lvalue_expression/identifier) @local.reference
+
+; Identifiers in type position, so uses of a type parameter resolve to its
+; definition. A type name with no matching type parameter in scope is left
+; alone. `where T :` targets are bare identifiers in the constraints clause.
+(type/identifier) @local.reference
+
+(type_parameter_constraints_clause
+  (identifier) @local.reference)

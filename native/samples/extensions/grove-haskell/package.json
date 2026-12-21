@@ -19,6 +19,7 @@
         "language": "haskell",
         "wasm": "grammars/haskell.wasm",
         "highlights": "queries/highlights.scm",
+        "locals": "queries/locals.scm",
         "extensions": [
           "hs"
         ]

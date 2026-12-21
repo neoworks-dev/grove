@@ -1,7 +1,7 @@
 {
   "name": "grove-kotlin",
   "version": "0.1.0",
-  "description": "Kotlin for Grove: syntax highlighting from fwcd's tree-sitter grammar.",
+  "description": "Kotlin for Grove: syntax highlighting from fwcd's tree-sitter grammar, and JetBrains' kotlin-lsp.",
   "keywords": [
     "grove-extension"
   ],
@@ -23,6 +23,28 @@
           "kt",
           "kts"
         ]
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "kotlin-lsp",
+        "name": "kotlin-lsp",
+        "command": "intellij-server",
+        "args": ["--stdio"],
+        "languageId": "kotlin",
+        "extensions": ["kt", "kts"],
+        "rootMarkers": ["settings.gradle.kts", "settings.gradle", "pom.xml", ".git"],
+        "install": {
+          "kind": "url",
+          "version": "271.3588.0",
+          "urls": {
+            "linux-x64": "https://download.jetbrains.com/language-server/kotlin-server/{version}/kotlin-server-{version}.tar.gz",
+            "linux-arm64": "https://download.jetbrains.com/language-server/kotlin-server/{version}/kotlin-server-{version}-aarch64.tar.gz",
+            "windows-x64": "https://download.jetbrains.com/language-server/kotlin-server/{version}/kotlin-server-{version}.win.zip",
+            "windows-arm64": "https://download.jetbrains.com/language-server/kotlin-server/{version}/kotlin-server-{version}-aarch64.win.zip"
+          },
+          "binaries": ["intellij-server"]
+        }
       }
     ]
   }

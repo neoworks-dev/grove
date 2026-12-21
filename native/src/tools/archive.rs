@@ -8,8 +8,9 @@ use flate2::read::GzDecoder;
 
 use super::recipe::Archive;
 
-/// The most an archive may unpack to, so a hostile one cannot fill the disk.
-const MAX_UNPACKED_BYTES: u64 = 1024 * 1024 * 1024;
+/// The most an archive may unpack to, so a hostile one cannot fill the disk. Large enough for
+/// kotlin-lsp, which brings its own Java and unpacks to about 1.2 GB.
+const MAX_UNPACKED_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
 /// Unpacks `file` into `destination` as `kind` says. A gzipped single file becomes
 /// `destination/<single_name>`; the others are unpacked as they are laid out.

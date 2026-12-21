@@ -464,9 +464,9 @@ export class PullReviewService extends Service {
       throw new Error(`${worktree.name} has changes that are not committed, so it was not brought up to date with the pull request.`);
     }
     const checkout = ["pr", "checkout", String(number)];
-    let answer = await this.deps.runGh({ args: checkout, cwd: worktree.path });
+    let answer = await this.checkOutPull(worktree.path, checkout);
     if (answer.error !== null) {
-      answer = await this.deps.runGh({ args: [...checkout, "--force"], cwd: worktree.path });
+      answer = await this.checkOutPull(worktree.path, [...checkout, "--force"]);
     }
     if (answer.error !== null) {
       throw new Error(`Could not bring ${worktree.name} up to date with pull request #${number}: ${answer.error.message}`);
@@ -590,7 +590,7 @@ export class PullReviewService extends Service {
 
   /** Runs `gh pr checkout` in a new worktree; when it fails the worktree is removed again and the failure is thrown. */
   private async checkOutInto(worktree: Worktree, number: number): Promise<void> {
-    const answer = await this.deps.runGh({ args: ["pr", "checkout", String(number)], cwd: worktree.path });
+    const answer = await this.checkOutPull(worktree.path, ["pr", "checkout", String(number)]);
     if (answer.error === null) {
       return;
     }
@@ -600,6 +600,20 @@ export class PullReviewService extends Service {
       this.ctx.logger.warn(`pull review: could not remove ${worktree.name} again: ${describeError(error)}`);
     }
     throw new Error(`Could not check out pull request #${number}: ${answer.error.message}`);
+  }
+
+  /**
+   * Runs a `gh pr checkout` in a review worktree. When the pull request's branch is already
+   * checked out in another worktree, git refuses to check it out a second time, so the review
+   * worktree takes the pull request's commit without its branch instead.
+   */
+  private async checkOutPull(cwd: string, args: string[]): Promise<Awaited<ReturnType<GhRunner>>> {
+    const answer = await this.deps.runGh({ args, cwd });
+    if (answer.error === null || !branchUsedElsewhere(answer.error.message)) {
+      return answer;
+    }
+    const detached = args.filter((arg) => arg !== "--force");
+    return this.deps.runGh({ args: [...detached, "--detach"], cwd });
   }
 
   /** Shows a worktree, finds its pull request, and brings its changes to the front. */
@@ -799,6 +813,11 @@ export class PullReviewService extends Service {
 /** The name of the worktree a pull request is reviewed in. */
 export function reviewWorktreeName(number: number): string {
   return `pr-${number}`;
+}
+
+/** Whether git refused a checkout because the branch is checked out in another worktree; older git words it differently. */
+export function branchUsedElsewhere(message: string): boolean {
+  return message.includes("already used by worktree") || message.includes("is already checked out at");
 }
 
 /** The paths of a review's files that are marked as viewed. */

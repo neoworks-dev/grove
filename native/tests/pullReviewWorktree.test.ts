@@ -21,6 +21,8 @@ interface Boot {
   checkoutFails?: string;
   /** Whether the review's worktree has uncommitted changes when it is closed. */
   dirtyAfterCheckout?: boolean;
+  /** Whether the pull request's branch is checked out in another worktree, so only a detached checkout works. */
+  branchElsewhere?: boolean;
 }
 
 /** The review service over a repository whose sidecar creates and removes worktrees from a table, and a gh that checks a branch out into the worktree it is run in. */
@@ -74,6 +76,10 @@ async function bootWorktreeReview(options: Boot = {}) {
     if (request.args[1] === "checkout") {
       if (options.checkoutFails !== undefined) {
         return { stdout: "", error: { kind: "failed", message: options.checkoutFails, code: 1 } };
+      }
+      if (options.branchElsewhere === true && !request.args.includes("--detach")) {
+        const message = "fatal: 'feature/format' is already used by worktree at '/work/repo'\nfailed to run git: exit status 128";
+        return { stdout: "", error: { kind: "failed", message, code: 1 } };
       }
       if (diverged && !request.args.includes("--force")) {
         return { stdout: "", error: { kind: "failed", message: "fatal: Not possible to fast-forward, aborting.", code: 1 } };
@@ -150,6 +156,17 @@ describe("reviewing a pull request in a worktree of its own", () => {
     const mainWorktree = workspace.worktrees().find((worktree) => worktree.isMain);
     expect(mainWorktree).toMatchObject({ branch: "main", dirty: false });
     expect(ghCalls.every((call) => call.args[1] !== "checkout" || call.cwd !== "/work/repo")).toBe(true);
+  });
+
+  test("a pull request whose branch is checked out in another worktree is reviewed at its commit without the branch", async () => {
+    const { service, workspace, ghCalls } = await bootWorktreeReview({ branchElsewhere: true });
+    expect(await service.reviewPullRequest(12)).toBe("pr-12");
+    const checkouts = ghCalls.filter((call) => call.args[1] === "checkout").map((call) => call.args);
+    expect(checkouts).toEqual([
+      ["pr", "checkout", "12"],
+      ["pr", "checkout", "12", "--detach"],
+    ]);
+    expect(workspace.selectedWorktree()?.name).toBe("pr-12");
   });
 
   test("a pull request that is refused is told with gh's words, and the worktree it made is removed again", async () => {

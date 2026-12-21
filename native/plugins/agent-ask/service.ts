@@ -1,12 +1,11 @@
-// The `agentAsk` service: a question to the agent about the selected lines of a file, typed in an
-// input drawn under them and sent at once with the lines quoted. It is the file tab's counterpart of
-// the review comments, which a diff tab keeps until they are sent together. The service owns the
-// question and the blank block the input sits in; `AskLayer.svelte` draws the input.
+// The `agentAsk` service: a question to the agent about the selected lines of a file or its diff,
+// typed in an input drawn under them and sent at once with the lines quoted, where review comments
+// wait to be sent together. The service owns the question and the blank block the input sits in; `AskLayer.svelte` draws the input.
 // State is plain fields with a change signal, never `$state`.
 
 import { Service, type Context } from "@neoworks/extension-system";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
-import { viewIdOf, type Decoration, type EditorService } from "../editor/service";
+import { viewIdOf, type Decoration, type EditorService, type TabKind } from "../editor/service";
 import { DRAFT_ROWS, quoteRows, selectionRows, type RowRange } from "../review-comments/model";
 import type { ReviewPanes, ReviewSender, ReviewWorktrees } from "../review-comments/service";
 import { askMessage } from "./model";
@@ -28,6 +27,8 @@ export interface AskNotices {
 /** The question being typed. */
 interface Question {
   leafId: string;
+  /** Whether the pane shows the file or its diff, whose view the input's block goes on. */
+  kind: TabKind;
   documentId: number;
   worktreePath: string;
   path: string;
@@ -51,10 +52,10 @@ export class AgentAskService extends Service {
     super(ctx, "agentAsk");
   }
 
-  /** Whether the focused pane shows a file, so a question can be asked about its lines. Reactive. */
+  /** Whether the focused pane shows a file, as itself or as its diff, so a question can be asked about its lines. Reactive. */
   canAsk(): boolean {
     const active = this.editor.activeTabIn(this.panes.focusedLeafId);
-    if (active === null || active.kind !== "file") {
+    if (active === null) {
       return false;
     }
     return active.path !== "";
@@ -80,7 +81,7 @@ export class AgentAskService extends Service {
   async begin(): Promise<void> {
     const leafId = this.panes.focusedLeafId;
     const active = this.editor.activeTabIn(leafId);
-    if (active === null || active.kind !== "file" || active.path === "") {
+    if (active === null || active.path === "") {
       return;
     }
     const worktreePath = this.worktreeOf(active.path);
@@ -96,6 +97,7 @@ export class AgentAskService extends Service {
     const lines = (await this.editor.textOf(active.id)).split("\n");
     this.question = {
       leafId,
+      kind: active.kind,
       documentId: active.id,
       worktreePath,
       path: active.path.slice(worktreePath.length + 1),
@@ -162,7 +164,7 @@ export class AgentAskService extends Service {
     }
     this.question = null;
     this.changes.notify();
-    await this.editor.setDecorationsOf(question.documentId, sourceOf(question.leafId), []).catch(() => {});
+    await this.editor.setDecorationsOf(question.documentId, sourceOf(question), []).catch(() => {});
   }
 
   /** The rows the pane's selection covers, or the cursor's row when it has none. */
@@ -188,7 +190,7 @@ export class AgentAskService extends Service {
       tone: "filler",
       key: ASK_BLOCK_KEY,
     };
-    await this.editor.setDecorationsOf(question.documentId, sourceOf(question.leafId), [block]).catch((error) => {
+    await this.editor.setDecorationsOf(question.documentId, sourceOf(question), [block]).catch((error) => {
       this.ctx.logger.warn(`ask: could not draw the input: ${describeError(error)}`);
     });
   }
@@ -206,9 +208,9 @@ export class AgentAskService extends Service {
   }
 }
 
-/** The decoration source of the input's block in a pane's file view. */
-function sourceOf(leafId: string): string {
-  return `view:${viewIdOf(leafId, "file")}:ask`;
+/** The decoration source of the input's block in the view the question was asked in. */
+function sourceOf(question: Question): string {
+  return `view:${viewIdOf(question.leafId, question.kind)}:ask`;
 }
 
 /** An error as the sentence to show for it. */

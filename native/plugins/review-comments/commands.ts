@@ -30,8 +30,8 @@ export function registerReviewCommands(ctx: Context, service: ReviewCommentsServ
   });
   ctx.keymap.bind([
     { id: "review.addComment", keys: "ctrl+alt+c", command: "review.addComment", group: "Git", description: "Comment on this line" },
-    // Under `space a`, the agent's keys in the user's nvim, as LazyVim's `space g c` and `space g s` are commits and status.
-    { id: "review.addComment.leader", keys: "leader a a", command: "review.addComment", description: "Comment on this line" },
+    // Under `space a`, the agent's keys, beside `space a a`, which asks the agent at once.
+    { id: "review.addComment.leader", keys: "leader a c", command: "review.addComment", description: "Comment for review" },
     { id: "review.send", keys: "leader a S", command: "review.send", description: "Send comments to the agent" },
   ]);
   // The input types into its own field, so the bindings stand down while it is open.

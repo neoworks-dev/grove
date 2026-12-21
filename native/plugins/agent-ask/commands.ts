@@ -16,7 +16,6 @@ export function registerAskCommands(ctx: Context, service: AgentAskService): voi
     run: () => service.begin(),
   });
   ctx.keymap.bind([
-    // The same keys as a review comment in a diff tab; each command runs only on its own kind of tab.
     { id: "agents.askAboutSelection.leader", keys: "leader a a", command: "agents.askAboutSelection", description: "Ask the agent", when: () => service.canAsk() },
   ]);
   // The input types into its own field, so the bindings stand down while it is open.

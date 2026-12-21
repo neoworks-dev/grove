@@ -9,7 +9,8 @@ import { AgentAskService } from "../plugins/agent-ask/service";
 import { EditorService, type EditorViewMethods } from "../plugins/editor/service";
 import { LayoutService } from "../plugins/layout/service";
 import type { ReviewSender } from "../plugins/review-comments/service";
-import { FakeDocuments } from "./support/fakeDiffHost";
+import { DiffService } from "../plugins/diff/service";
+import { FakeDiffHost, FakeDocuments } from "./support/fakeDiffHost";
 import { settle } from "./support/fakeSidecar";
 
 const ROOT = "/repo";
@@ -107,6 +108,42 @@ describe("asking the agent about the selected lines of a file", () => {
     await setup.ask.submit();
     expect(setup.ask.isAsking()).toBe(true);
     expect(setup.told).toHaveLength(1);
+  });
+
+  test("in a diff tab the input goes on the diff's view, on any line", async () => {
+    const root = new RootContext();
+    const documents = new FakeDocuments();
+    documents.files.set(FILE, TEXT);
+    const host = new FakeDiffHost();
+    host.head.set(FILE, "alpha\nold\ngamma\ndelta\n");
+    host.index.set(FILE, "alpha\nold\ngamma\ndelta\n");
+    host.found = [{ oldStart: 1, oldLen: 1, newStart: 1, newLen: 1 }];
+    host.isOpen = (id) => documents.summaries.has(id);
+    const sender = new RecordingSender();
+    let ask = null as unknown as AgentAskService;
+    let diff = null as unknown as DiffService;
+    let layout = null as unknown as LayoutService;
+    let editor = null as unknown as EditorService;
+    await root.plugin({
+      name: "ask-diff-test",
+      apply(ctx: Context) {
+        layout = new LayoutService(ctx, "editor", null);
+        editor = new EditorService(ctx, documents, layout);
+        diff = new DiffService(ctx, editor, layout, host, { onFilesChanged: () => () => {} });
+        ask = new AgentAskService(ctx, editor, layout, { paths: () => [ROOT] }, sender, { tell: () => {} });
+      },
+    });
+    await diff.showInEditor(FILE);
+    const documentId = editor.active()?.id as number;
+    // Row 3 is a line the diff did not change.
+    documents.emit({ type: "selections", id: documentId, row: 3, column: 0, count: 1, selected: false });
+    expect(ask.canAsk()).toBe(true);
+    await ask.begin();
+    const source = `${documentId}/view:${layout.focusedLeafId}~diff:ask`;
+    expect(documents.decorations.get(source)).toMatchObject([{ kind: "block", start: { row: 3 }, key: "ask" }]);
+    ask.setText("What is this?");
+    await ask.submit();
+    expect(sender.sent[0].text).toBe("src/a.rs:4\n```\ndelta\n```\nWhat is this?");
   });
 
   test("space a a opens the input on a file tab", async () => {

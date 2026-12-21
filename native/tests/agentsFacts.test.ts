@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionEvent, SessionEventRecord } from "@suite/protocol/types";
-import { fileEntries, glyphOfMark, relativize, type Touched } from "../plugins/agents/files";
+import { absoluteTouchPath } from "../plugins/agents/files";
 import { applyPlan, glyphOf, ownFirst, progress } from "../plugins/agents/plan";
 import { SessionFacts } from "../plugins/agents/sessionFacts";
 import { APPROVALS, nextApprovals } from "../plugins/agents/status";
@@ -121,38 +121,11 @@ describe("the agents list", () => {
   });
 });
 
-describe("the files panel", () => {
-  const touch = (path: string, tags: string[]): Touched => ({ path, tags });
-
-  test("only the files an agent touched are listed, marked by git and tagged by who touched them", () => {
-    const entries = fileEntries(
-      "/repo",
-      [
-        { path: "src/a.ts", changeType: "modified", staged: false },
-        { path: "src/a.ts", changeType: "modified", staged: true },
-        { path: "new.txt", changeType: "untracked", staged: false },
-        { path: "b.ts", oldPath: "old.ts", changeType: "renamed", staged: true },
-      ],
-      [touch("/repo/src/a.ts", ["agent", "claude"]), touch("/repo/b.ts", ["agent"]), touch("/repo/committed.md", ["agent"])],
-    );
-    expect(entries.map((entry) => [entry.rel, entry.mark, entry.tags])).toEqual([
-      ["src/a.ts", "modified", ["agent", "claude"]],
-      ["b.ts", "renamed", ["agent"]],
-      ["committed.md", "clean", ["agent"]],
-    ]);
-    expect(entries[1].orig).toBe("old.ts");
-    expect(entries[2].file).toBeUndefined();
-    expect(entries.map((entry) => glyphOfMark(entry.mark))).toEqual(["M", "R", "·"]);
-  });
-
-  test("outside a repository only the touched files are listed", () => {
-    expect(fileEntries("/repo", undefined, [touch("/repo/a.ts", ["agent"])]).map((entry) => entry.rel)).toEqual(["a.ts"]);
-  });
-
-  test("paths are shown relative to the worktree", () => {
-    expect(relativize("/repo/", "/repo/src/a.ts")).toBe("src/a.ts");
-    expect(relativize("/repo", "/elsewhere/a.ts")).toBe("/elsewhere/a.ts");
-    expect(relativize("/repo", "./a.ts")).toBe("a.ts");
+describe("the files a session touched", () => {
+  test("a relative path is taken from the session's directory", () => {
+    expect(absoluteTouchPath("/repo/", "src/a.ts")).toBe("/repo/src/a.ts");
+    expect(absoluteTouchPath("/repo", "./a.ts")).toBe("/repo/a.ts");
+    expect(absoluteTouchPath("/repo", "/elsewhere/a.ts")).toBe("/elsewhere/a.ts");
   });
 
   test("the diffs of tool calls name the files, and guests tag their own calls", () => {

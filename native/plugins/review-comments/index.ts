@@ -1,6 +1,6 @@
 // The review-comments plugin: comments on changed lines of the diff drawn over a file, added from
 // the gutter's "+", a key or the editor's context menu, kept per worktree across restarts and sent
-// to the agent as one message from the strip over the diff or the agent's Files panel.
+// to the agent as one message from the strip over the diff.
 
 import type { Context } from "@neoworks/extension-system";
 import CommentLayer from "./CommentLayer.svelte";
@@ -25,7 +25,6 @@ export const reviewComments = {
     );
     ctx.slots.register("editor.overlay", { id: "review.comments", component: CommentLayer, props: { review: service, editor: ctx.editor } });
     ctx.slots.register("diff.inline.actions", { id: "review.bar", order: 10, component: ReviewBar, props: { review: service } });
-    ctx.slots.register("agents.files.review", { id: "review.bar", order: 10, component: ReviewBar, props: { review: service } });
     registerReviewCommands(ctx, service);
     // The GitHub pane submits these comments as the line comments of a pull request review.
     ctx.effect(

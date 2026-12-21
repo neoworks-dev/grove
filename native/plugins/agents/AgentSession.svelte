@@ -1,6 +1,6 @@
 <!--
   A session's chat in a pane: the session tabs along the top, the conversation over its composer
-  and the agents list, with the plan and changed files in a column at the right when the pane is
+  and the agents list, with the plan and todos in a column at the right when the pane is
   wide enough. The edits button shows the column in a narrow pane, where it takes the place of the
   conversation, and hides it in a wide one. Pressing an agent in the list shows that agent's own
   chat in place of the conversation.
@@ -11,7 +11,6 @@
   import type { Layout } from "@neoworks/svelte-gpui/ui";
   import type { FileIconSource } from "../explorer/fileIcons";
   import { paneZoom } from "../layout/paneZoom";
-  import type { WorkspaceService } from "../workspace/service";
   import AgentChatView from "./AgentChatView.svelte";
   import AgentsList from "./AgentsList.svelte";
   import BackgroundCommands from "./BackgroundCommands.svelte";
@@ -21,15 +20,12 @@
   import Composer from "./Composer.svelte";
   import SecretPrompt from "./SecretPrompt.svelte";
   import SessionTabs from "./SessionTabs.svelte";
-  import { FilesModel, type ChangesSource } from "./filesModel";
   import { modelLabel, type AgentRow } from "./subagents";
   import SidePanel from "./SidePanel.svelte";
   import type { AgentsService } from "./service";
 
   interface Props {
     agents: AgentsService;
-    workspace: WorkspaceService;
-    changes: ChangesSource;
     icons: FileIconSource;
     chat: ChatSession;
     /** The pane this is drawn in. */
@@ -40,21 +36,10 @@
     onoverview: () => void;
   }
 
-  let { agents, workspace, changes, icons, chat, leafId, focused, onoverview }: Props = $props();
+  let { agents, icons, chat, leafId, focused, onoverview }: Props = $props();
 
-  /** The pane is only worth a column for the plan and files from this width on. */
+  /** The pane is only worth a column for the plan and todos from this width on. */
   const MIN_WIDTH_FOR_SIDE_PANEL = 760;
-  /** How soon after a change git is asked again, so a burst of edits is one ask. */
-  const REFRESH_DELAY_MS = 200;
-  /** How often git is asked anyway, since the user edits files too. */
-  const REFRESH_INTERVAL_MS = 10_000;
-
-  const files = new FilesModel(
-    untrack(() => changes),
-    () => workspace.worktrees(),
-    untrack(() => chat),
-    () => agents.sessionInfo(untrack(() => chat).sessionId)?.cwd,
-  );
 
   let width = $state(0);
   const zoom = paneZoom();
@@ -68,11 +53,10 @@
 
   const running = $derived(chat.running());
   const plans = $derived(chat.plans());
-  const entries = $derived(files.entries());
   const wide = $derived(width >= MIN_WIDTH_FOR_SIDE_PANEL);
   const secretRequest = $derived(agents.secretRequestFor(chat.sessionId));
   const todos = $derived(chat.todos());
-  const hasPanelContent = $derived(plans.length > 0 || entries.length > 0 || todos.length > 0);
+  const hasPanelContent = $derived(plans.length > 0 || todos.length > 0);
   const sidePanelShown = $derived.by(() => {
     if (!hasPanelContent) {
       return false;
@@ -85,24 +69,10 @@
   /** A narrow pane gives the whole pane to the column, since beside the chat it would leave the chat no room. */
   const panelReplacesChat = $derived(sidePanelShown && !wide);
   const tabs = $derived(agents.siblingSessions(chat.sessionId));
-  const branch = $derived(files.worktree()?.branch ?? null);
 
   // The output files of background commands are read while the pane shows the session.
   $effect(() => {
     chat.followBackground(createBackgroundIo());
-  });
-
-  // Git is asked when the files the agents touched change or a turn ends, and now and then.
-  $effect(() => {
-    void chat.touches();
-    void running;
-    void files.worktree()?.id;
-    const timer = setTimeout(() => void files.refresh(), REFRESH_DELAY_MS);
-    return () => clearTimeout(timer);
-  });
-  $effect(() => {
-    const timer = setInterval(() => void files.refresh(), REFRESH_INTERVAL_MS);
-    return () => clearInterval(timer);
   });
 
   // The chat of the agent that was pressed follows its view until the user goes back.
@@ -162,7 +132,7 @@
     onselect={(sessionId) => agents.showSession(leafId, sessionId)}
     onclose={(sessionId) => agents.closeTab(leafId, sessionId)}
     onnew={() => void agents.newSession()}
-    edits={entries.length + todos.length}
+    edits={todos.length}
     panelShown={sidePanelShown}
     onpanel={togglePanel}
     {onoverview}
@@ -190,7 +160,7 @@
       </View>
     {/if}
     {#if sidePanelShown}
-      <SidePanel {chat} {files} {branch} {icons} fill={panelReplacesChat} />
+      <SidePanel {chat} fill={panelReplacesChat} />
     {/if}
   </View>
 </View>

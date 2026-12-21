@@ -1,6 +1,7 @@
 <!--
   The explorer: the shown worktree's files as a tree. A folder is listed when it is first
-  expanded, files git has changed are coloured and lettered, and the tree follows the watcher.
+  expanded, files git has changed are coloured and lettered, files another plugin marks (the
+  agent session's) and the folders above them get a dot, and the tree follows the watcher.
   A press opens a file or opens and closes a folder, a right press opens the menu, and with
   the tree focused F2 renames, Delete deletes, and `a` and `A` make a file and a folder. Names
   and confirmations are asked for in a bar over the tree.
@@ -98,6 +99,15 @@
 
   const directoryChanges = $derived(explorer.directoryChanges());
   const iconSet = $derived(explorer.iconSet());
+  const marks = $derived(explorer.marks());
+
+  /** Whether another plugin marks an entry, or for a folder something below it, such as the agent session's files. */
+  function isMarked(node: FileNode): boolean {
+    if (node.isDir) {
+      return marks.folders.has(node.relPath);
+    }
+    return marks.files.has(node.relPath);
+  }
 
   /** The height of a row of the tree. A row's content is given it, since the tree's column around it has no height of its own to fill. */
   const ROW_HEIGHT = 24;
@@ -398,6 +408,9 @@
           >
             <FileIconView icon={iconOf(node, info.expanded)} size={14} fallbackColor={nameColor(node)} />
             <Text style={{ flex: 1, minWidth: 0, truncate: true, color: nameColor(node) }}>{node.name}</Text>
+            {#if isMarked(node)}
+              <View style={{ shrink: 0, width: 6, height: 6, radius: 3, background: colors.accent }} />
+            {/if}
             {#if change !== undefined && !node.isDir}
               <Text style={{ shrink: 0, fontFamily: "mono", fontSize: fontSize.xxs, color: changeColor(change) }}>{CHANGE_LETTERS[change]}</Text>
             {/if}

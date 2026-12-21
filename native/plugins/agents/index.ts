@@ -6,7 +6,6 @@
 import type { Context } from "@neoworks/extension-system";
 import robot from "@phosphor-icons/core/regular/robot.svg";
 import AgentPane from "./AgentPane.svelte";
-import { sidecarChanges } from "./changesSource";
 import { chatView } from "./chat/viewState";
 import { groveComponents } from "./groveComponents";
 import { groveTools } from "./groveTools";
@@ -32,11 +31,11 @@ export const agents = {
         header: false,
         agents: service,
         layout: ctx.layout,
-        workspace: ctx.workspace,
-        changes: sidecarChanges(ctx.sidecar),
         icons: ctx.explorer,
       },
     });
+    // The explorer marks the files the session last shown in a focused agent pane has touched.
+    ctx.effect(() => ctx.explorer.addMarks({ paths: () => service.touchedPaths() }), "agents.explorerMarks");
     ctx.sidebar.registerView({
       id: "agents",
       title: "Agents",
@@ -45,8 +44,6 @@ export const agents = {
       component: SessionsView,
       props: { agents: service, workspace: ctx.workspace },
     });
-    // Under the list of files; a plugin adds what belongs to the session's changes, such as sending a review.
-    ctx.slots.declare("agents.files.review", "list");
     registerCommands(ctx, service);
     openChatOnStart(ctx, service);
   },

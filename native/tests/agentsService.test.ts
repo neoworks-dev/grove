@@ -800,6 +800,29 @@ describe("the openers over the editor and diff services", () => {
   });
 });
 
+describe("the files the explorer marks", () => {
+  test("are those the session last shown with the focus touched, relative paths taken from its directory", async () => {
+    const { host, agents } = await setUp();
+    await agents.ensureStarted();
+    host.client.sessions.set([sessionInfo({ id: "a", cwd: "/repo", lastActivity: 1 }), sessionInfo({ id: "b", cwd: "/repo", lastActivity: 2 })]);
+    agents.follow("a");
+    await settle();
+    host.client.events[0].emit({
+      type: "tool_call_update",
+      toolCallId: "t",
+      content: [
+        { type: "diff", path: "/repo/src/a.ts", oldText: "a", newText: "b" },
+        { type: "diff", path: "docs/b.md", oldText: "a", newText: "b" },
+      ],
+    });
+    expect(agents.touchedPaths()).toEqual([]);
+    void agents.showing("a");
+    expect(agents.touchedPaths()).toEqual(["/repo/src/a.ts", "/repo/docs/b.md"]);
+    void agents.showing("b");
+    expect(agents.touchedPaths()).toEqual([]);
+  });
+});
+
 describe("sending a review", () => {
   test("goes to the session whose agent touched the files, even when another is focused or newer", async () => {
     const { host, agents, layout } = await setUp();

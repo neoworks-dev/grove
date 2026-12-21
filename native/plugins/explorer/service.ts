@@ -2,13 +2,14 @@
 // directories lazily through the sidecar's `files:listDir`, marks files git has changed from
 // `git:changedFiles`, and follows the watcher's `event:fs-change` so a file made outside the
 // app shows up. It also carries out the edits the context menu offers: create, rename and
-// delete, each as a pending action the view asks the name or the confirmation for.
+// delete, each as a pending action the view asks the name or the confirmation for. Other plugins
+// can mark files in the tree (`addMarks`), as the agents plugin does with a session's files.
 
 import { Service, type Context } from "@neoworks/extension-system";
 import type { DiffChangeType, DiffFile, FileNode } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import { activeIconSet, setActiveIconSet, type IconSet } from "./fileIcons";
-import { ExplorerModel, joinPath, parentOf, type FileSystemChange } from "./model";
+import { ancestorsOf, ExplorerModel, joinPath, parentOf, type FileSystemChange } from "./model";
 
 declare module "@neoworks/extension-system" {
   interface Context {
@@ -30,6 +31,18 @@ export interface PendingAction {
   target: string;
   /** The text a name field starts with. */
   initialName: string;
+}
+
+/** Files another plugin marks in the tree, such as those the shown agent session touched. */
+export interface ExplorerMarkSource {
+  /** The marked files as absolute paths. Reactive. */
+  paths(): readonly string[];
+}
+
+/** What the tree marks: files and the folders above them, relative to the shown worktree. */
+export interface ExplorerMarks {
+  files: ReadonlySet<string>;
+  folders: ReadonlySet<string>;
 }
 
 export interface ExplorerOptions {
@@ -54,6 +67,7 @@ export class ExplorerService extends Service {
   private staleDirectories = new Set<string>();
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private changes: ChangeSignal = createChangeSignal();
+  private markSources = new Set<ExplorerMarkSource>();
 
   constructor(ctx: Context, options: ExplorerOptions) {
     super(ctx, "explorer");
@@ -146,6 +160,41 @@ export class ExplorerService extends Service {
   directoryChanges(): Map<string, DiffChangeType> {
     this.changes.track();
     return this.model.directoryChanges();
+  }
+
+  /** Has the tree mark the files a source names, until the returned call is made. */
+  addMarks(source: ExplorerMarkSource): () => void {
+    this.markSources.add(source);
+    this.changes.notify();
+    return () => {
+      this.markSources.delete(source);
+      this.changes.notify();
+    };
+  }
+
+  /** The marked files inside the shown worktree, and every folder above one. Reactive. */
+  marks(): ExplorerMarks {
+    this.changes.track();
+    const files = new Set<string>();
+    const folders = new Set<string>();
+    const worktree = this.ctx.workspace.selectedWorktree();
+    if (worktree === null) {
+      return { files, folders };
+    }
+    const prefix = `${worktree.path.replace(/\/+$/, "")}/`;
+    for (const source of this.markSources) {
+      for (const path of source.paths()) {
+        if (!path.startsWith(prefix)) {
+          continue;
+        }
+        const relPath = path.slice(prefix.length);
+        files.add(relPath);
+        for (const ancestor of ancestorsOf(relPath)) {
+          folders.add(ancestor);
+        }
+      }
+    }
+    return { files, folders };
   }
 
   /** The edit waiting for a name or a confirmation, or null. Reactive. */

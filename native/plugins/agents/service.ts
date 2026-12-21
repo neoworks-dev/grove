@@ -15,6 +15,7 @@ import type { Worktree } from "../../../src/shared/types";
 import { ChatSession } from "./chatSession";
 import { NamedRegistry, type AppComponent, type AppTool } from "./contributions";
 import { showEditQuestion, type EditDiffOpener, type ShownEdit } from "./editDiffs";
+import { absoluteTouchPath } from "./files";
 import type { EditQuestion } from "./editQuestions";
 import { groupSessions, sessionTitle, siblingsOf, type SessionGroup } from "./sessions";
 import type { ConnectionState, DaemonAddress, SuiteClient, SuiteHost } from "./suiteClient";
@@ -277,6 +278,8 @@ export class AgentsService extends Service {
   private registered = false;
   /** The session the agent was last told to be in, or last found in, for this window. */
   private shownSession: string | null = null;
+  /** The session an agent pane last showed with the focus; the explorer marks its files. */
+  private lastFocusedSession: string | null = null;
   /** The session this window asked the agent to move to, until the daemon says it is there. */
   private movingTo: string | null = null;
 
@@ -692,6 +695,28 @@ export class AgentsService extends Service {
   }
 
   /** The conversation of a session, or undefined while no pane follows it or the daemon is not connected. Reactive. */
+  /**
+   * The files the session an agent pane last showed with the focus has touched, as absolute
+   * paths; none while no pane follows that session. Reactive.
+   */
+  touchedPaths(): string[] {
+    this.changes.track();
+    const sessionId = this.lastFocusedSession;
+    if (sessionId === null) {
+      return [];
+    }
+    const chat = this.chat(sessionId);
+    if (chat === undefined) {
+      return [];
+    }
+    let directory = "";
+    const info = this.sessionInfo(sessionId);
+    if (info !== undefined) {
+      directory = info.cwd;
+    }
+    return chat.touches().touched.map((entry) => absoluteTouchPath(directory, entry.path));
+  }
+
   chat(sessionId: string): ChatSession | undefined {
     this.changes.track();
     const entry = this.followed.get(sessionId);
@@ -1117,6 +1142,10 @@ export class AgentsService extends Service {
    * the agent in this window on that session, and when the daemon is not connected.
    */
   async showing(sessionId: string): Promise<void> {
+    if (this.lastFocusedSession !== sessionId) {
+      this.lastFocusedSession = sessionId;
+      this.changes.notify();
+    }
     await this.ensureStarted();
     const client = this.client;
     if (client === null || !this.registered) {

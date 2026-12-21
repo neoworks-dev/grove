@@ -112,6 +112,17 @@ describe("ExplorerService listing", () => {
     expect(service.childrenOf(service.roots()[0])?.map((node) => node.name)).toEqual(["lib", "index.ts"]);
   });
 
+  test("files another plugin marks are marked with the folders above them, until it stops", async () => {
+    const { service } = await bootExplorer();
+    await service.show("/work/repo");
+    const stop = service.addMarks({ paths: () => ["/work/repo/src/lib/a.ts", "/elsewhere/b.ts"] });
+    const marks = service.marks();
+    expect([...marks.files]).toEqual(["src/lib/a.ts"]);
+    expect([...marks.folders]).toEqual(["src", "src/lib"]);
+    stop();
+    expect(service.marks().files.size).toBe(0);
+  });
+
   test("the folders above a change show it", async () => {
     const { service } = await bootExplorer();
     await service.show("/work/repo");

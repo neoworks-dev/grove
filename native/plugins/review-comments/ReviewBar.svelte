@@ -1,8 +1,7 @@
 <!--
   What the review comments of a worktree come to, and the button that sends them to the agent: the
   number of comments and "Send to agent", or after a send, an offer to take it back. Drawn in the
-  strip over a diff in an editor and in the agent's Files panel; it draws nothing while there is
-  nothing to say.
+  strip over a diff in an editor; it draws nothing while there is nothing to say.
 -->
 <script lang="ts">
   import { Button, Icon, Text, View } from "@neoworks/svelte-gpui/ui";

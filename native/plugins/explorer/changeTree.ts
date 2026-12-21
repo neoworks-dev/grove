@@ -1,5 +1,5 @@
 // Changed files as a folder tree: the shape the explorer shows, built from a flat list of paths.
-// Used by the Git changes view and the agent's files panel. A folder takes the strongest change
+// Used by the Git changes view and the GitHub pane's pull request files. A folder takes the strongest change
 // below it, and a chain of folders with nothing else in them is one row (`src/main/ipc`), as VS
 // Code compacts them. No host and no Svelte, so it runs under `bun test`.
 

@@ -32,7 +32,7 @@ export const explorer = {
       icon: folder,
       order: 1,
       component: ExplorerView,
-      props: { explorer: service, workspace: ctx.workspace, sidecar: ctx.sidecar },
+      props: { explorer: service, workspace: ctx.workspace, sidecar: ctx.sidecar, activeFile: () => activeFileRelativePath(ctx) },
     });
     ctx.commands.register({
       id: "explorer.show",

@@ -29,9 +29,11 @@
     explorer: ExplorerService;
     workspace: WorkspaceService;
     sidecar: SidecarService;
+    /** The editor's file inside the shown worktree, which the tree follows, or null. Reactive. */
+    activeFile: () => string | null;
   }
 
-  let { explorer, workspace, sidecar }: Props = $props();
+  let { explorer, workspace, sidecar, activeFile }: Props = $props();
 
   const kernel = useKernel();
 
@@ -95,6 +97,19 @@
       return;
     }
     untrack(() => void revealPath(target));
+  });
+
+  /** The editor's file the tree last went to, so other editor changes, such as a cursor move, leave the tree as it is. */
+  let followed: string | null = null;
+
+  // The tree follows the editor: switching to a file opens the folders down to it and selects it.
+  $effect(() => {
+    const path = activeFile();
+    if (path === null || path === followed || !running) {
+      return;
+    }
+    followed = path;
+    untrack(() => void revealPath(path));
   });
 
   const directoryChanges = $derived(explorer.directoryChanges());

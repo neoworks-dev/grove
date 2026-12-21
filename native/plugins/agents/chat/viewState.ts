@@ -1,5 +1,5 @@
-// What the chat shows beyond the items themselves: whether tool results and thoughts are
-// shown in full, and which results the user opened by pressing their header. Kept here and
+// What the chat shows beyond the items themselves: whether tool results are shown in full,
+// and which results the user opened by pressing their header. Kept here and
 // not in a row, since the list builds rows only near the window and a row's own state is lost
 // when it scrolls away. Shared by every chat pane.
 
@@ -7,7 +7,6 @@ import { createChangeSignal, type ChangeSignal } from "../../../kernel/reactive"
 
 export class ChatViewState {
   private expandedResults = false;
-  private thoughtsShown = false;
   private openedRefs: ReadonlySet<string> = new Set();
   private hoveredRef: string | undefined;
   private changes: ChangeSignal = createChangeSignal();
@@ -20,21 +19,9 @@ export class ChatViewState {
     return this.expandedResults;
   }
 
-  /** Whether the agent's thoughts are shown in full, rather than as a row with their first line. Reactive. */
-  get showThoughts(): boolean {
-    this.changes.track();
-    return this.thoughtsShown;
-  }
-
   /** Shows or hides tool results in full. */
   toggleExpanded(): void {
     this.expandedResults = !this.expandedResults;
-    this.changes.notify();
-  }
-
-  /** Shows or hides the agent's thoughts. */
-  toggleThoughts(): void {
-    this.thoughtsShown = !this.thoughtsShown;
     this.changes.notify();
   }
 

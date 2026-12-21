@@ -2,8 +2,8 @@
   // One row of work: an icon, a muted label, and at its end what it has to say (an exit code, a
   // status), its time while the pointer is over it, and a chevron if it has more to show. Pressed,
   // it opens its detail under it (Detail.svelte). A question to answer is always open, and a stub
-  // while the composer answers it. Ported from neo-gui (neoworks-harness apps/gui,
-  // transcript/Entry.svelte).
+  // while the composer answers it. A thought is no row: its text is drawn like the reply's.
+  // Ported from neo-gui (neoworks-harness apps/gui, transcript/Entry.svelte).
   import { Icon, Text, View } from "@neoworks/svelte-gpui/ui";
   import caretDown from "@phosphor-icons/core/regular/caret-down.svg";
   import caretRight from "@phosphor-icons/core/regular/caret-right.svg";
@@ -15,7 +15,7 @@
   import Detail from "./Detail.svelte";
   import { clockTime } from "./format";
   import { iconOf } from "./icons";
-  import { GUTTER } from "./layout";
+  import { GUTTER, proseColor } from "./layout";
   import Spinner from "./Spinner.svelte";
   import { chatView } from "./viewState";
   import type { WorkEntry } from "./work";
@@ -80,9 +80,9 @@
   }
 </script>
 
-{#if entry.kind === "thought" && chatView.showThoughts}
-  <!-- A thought, shown: the text itself, in the flow of the turn. -->
-  <View style={{ paddingLeft: GUTTER + 6, paddingY: 2, color: p.muted }}>
+{#if entry.kind === "thought"}
+  <!-- A thought: the text itself, in the flow of the turn, drawn as the reply's prose is. -->
+  <View style={{ paddingX: 4, paddingY: grouped ? 2 : 6, color: proseColor(p), fontSize: p.text.body }}>
     <Component component={entry.item.component} ref={entry.item.ref} />
   </View>
 {:else}

@@ -1,7 +1,7 @@
 <script lang="ts">
   // The session's chat: its items as rows (rows.ts: a finished turn's work folded under "Worked
   // for", tool calls grouped, a reply split by block), each drawn by the renderer for its kind,
-  // following the end as the agent writes. A thought is a row of its first line until thoughts are switched on.
+  // following the end as the agent writes. A thought is drawn as text in the flow of the turn.
   import { untrack } from "svelte";
   import { window } from "@neoworks/svelte-gpui";
   import { Button, Icon, Image, List, Text, View } from "@neoworks/svelte-gpui/ui";
@@ -74,7 +74,7 @@
     return !chatView.isOpened(`${session.sessionId}/${foldKey}`);
   }
 
-  // Thoughts stay in: a work row each, with a line of what it is about, shown in full while thoughts are on.
+  // Thoughts stay in, each drawn in full as text.
   const items = $derived(session.items().filter((item) => !isAppNotice(item)));
   const rows = $derived(
     splitMessages(

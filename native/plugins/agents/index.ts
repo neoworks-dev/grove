@@ -83,12 +83,6 @@ function registerCommands(ctx: Context, service: AgentsService): void {
     run: () => chatView.toggleExpanded(),
   });
   ctx.commands.register({
-    id: "agents.toggleThoughts",
-    title: "Agents: toggle the agent's thoughts",
-    group: "Agents",
-    run: () => chatView.toggleThoughts(),
-  });
-  ctx.commands.register({
     id: "agents.cycleApprovals",
     title: "Agents: next approvals mode (ask, review, edits, auto)",
     group: "Agents",
@@ -133,13 +127,6 @@ function registerCommands(ctx: Context, service: AgentsService): void {
       keys: "ctrl+o",
       command: "agents.toggleResults",
       description: "Full tool results",
-      when: () => service.focusedAgentPane() !== null,
-    },
-    {
-      id: "agents.toggleThoughts",
-      keys: "ctrl+t",
-      command: "agents.toggleThoughts",
-      description: "The agent's thoughts",
       when: () => service.focusedAgentPane() !== null,
     },
   ]);

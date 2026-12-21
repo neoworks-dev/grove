@@ -1,4 +1,7 @@
-<!-- The focused pane's file and its unsaved-changes marker, as a status bar entry. -->
+<!--
+  The focused file's unsaved-changes marker and the editor's message, as a status bar entry. The
+  file's path is the breadcrumbs' entry beside it.
+-->
 <script lang="ts">
   import { Text } from "@neoworks/svelte-gpui/ui";
   import type { EditorService } from "./service";
@@ -8,14 +11,11 @@
   const buffer = $derived(service.active());
   const message = $derived(service.message());
 
-  /** The file's path with a dot after it while there are unsaved changes, and any message after that. */
+  /** A dot while the file has unsaved changes, and any message after that. */
   const description = $derived.by(() => {
     let text = "";
-    if (buffer) {
-      text = buffer.path;
-      if (buffer.dirty) {
-        text += " ●";
-      }
+    if (buffer && buffer.dirty) {
+      text = "●";
     }
     if (message && text !== "") {
       return `${text} · ${message}`;

@@ -90,6 +90,21 @@ describe("parseRecipe", () => {
     expect(pip).toMatchObject({ version: "0.5.0" });
   });
 
+  test("a plain-address recipe keeps its version and addresses, and refuses one that is not https", () => {
+    const problems: string[] = [];
+    const url = parseRecipe(
+      { kind: "url", version: "2.1", urls: { "linux-x64": "https://example.com/s-{version}.tar.gz" }, binaries: ["s.sh"] },
+      "r",
+      problems,
+    );
+    expect(problems).toEqual([]);
+    expect(url).toEqual({ kind: "url", version: "2.1", urls: { "linux-x64": "https://example.com/s-{version}.tar.gz" }, archive: "auto", binaries: ["s.sh"] });
+
+    const insecure = parseRecipe({ kind: "url", urls: { "linux-x64": "http://example.com/s" }, binaries: ["s"] }, "r", problems);
+    expect(insecure).toBeNull();
+    expect(problems).toEqual(["r: the address for linux-x64 must start with https://"]);
+  });
+
   test("the archive is read from the asset's name unless the recipe says", () => {
     const problems: string[] = [];
     const unspecified = parseRecipe({ kind: "github-release", repo: "a/b", assets: { "linux-x64": "b.zip" }, binaries: ["b"] }, "r", problems);

@@ -133,6 +133,9 @@ impl<'a> Installer<'a> {
             Recipe::GithubRelease { assets, .. } if !assets.contains_key(&self.platform) => {
                 Some(format!("{} publishes nothing for {}", tool.name, self.platform))
             }
+            Recipe::Url { urls, .. } if !urls.contains_key(&self.platform) => {
+                Some(format!("{} publishes nothing for {}", tool.name, self.platform))
+            }
             Recipe::Npm { .. } if self.find_program("npm").is_none() && self.find_program("bun").is_none() => {
                 Some("installing needs npm or bun, and neither is installed".to_string())
             }
@@ -148,6 +151,9 @@ impl<'a> Installer<'a> {
         match &tool.install {
             Recipe::GithubRelease { repo, tag, assets, archive, binaries } => {
                 self.install_release(repo, tag.as_deref(), assets, *archive, binaries, package)
+            }
+            Recipe::Url { version, urls, archive, binaries } => {
+                self.install_url(version.as_deref(), urls, *archive, binaries, package)
             }
             Recipe::Npm { package: name, version, .. } => self.install_npm(name, version.as_deref(), package),
             Recipe::Pip { package: name, version, .. } => self.install_pip(name, version.as_deref(), package),
@@ -178,6 +184,28 @@ impl<'a> Installer<'a> {
         (self.progress)(&format!("Unpacking {asset}"));
         let first = binaries.first().ok_or("the recipe names no executable")?;
         let result = archive::unpack(&download, archive.resolve(&asset), package, first);
+        let _ = std::fs::remove_file(&download);
+        result
+    }
+
+    /// Downloads the file at this platform's address and unpacks it.
+    fn install_url(
+        &self,
+        version: Option<&str>,
+        urls: &std::collections::BTreeMap<String, String>,
+        archive: Archive,
+        binaries: &[String],
+        package: &Path,
+    ) -> Result<(), String> {
+        let template = urls.get(&self.platform).ok_or_else(|| format!("nothing is published for {}", self.platform))?;
+        let url = template.replace("{version}", version.unwrap_or(""));
+        let name = file_name_of(&url);
+        let download = package.join(format!(".download-{name}"));
+        (self.progress)(&format!("Downloading {name}"));
+        self.network.download(&url, &download)?;
+        (self.progress)(&format!("Unpacking {name}"));
+        let first = binaries.first().ok_or("the recipe names no executable")?;
+        let result = archive::unpack(&download, archive.resolve(&name), package, first);
         let _ = std::fs::remove_file(&download);
         result
     }
@@ -356,6 +384,16 @@ fn asset_url(release: &Value, name: &str) -> Option<String> {
     asset.get("browser_download_url").and_then(Value::as_str).map(str::to_string)
 }
 
+/// The last part of an address's path, which names the file downloaded from it.
+fn file_name_of(url: &str) -> String {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let name = path.rsplit('/').next().unwrap_or(path);
+    if name.is_empty() {
+        return "download".to_string();
+    }
+    name.to_string()
+}
+
 /// A package name with a version after it, when there is one.
 fn versioned(name: &str, version: Option<&str>, separator: &str) -> String {
     match version {
@@ -372,7 +410,7 @@ pub fn directory_name(id: &str) -> String {
 /// Where a tool's executable is once the recipe has run.
 fn locate_executable(recipe: &Recipe, package: &Path, binary: &str) -> Option<PathBuf> {
     let known = match recipe {
-        Recipe::GithubRelease { .. } => return find_file(package, binary),
+        Recipe::GithubRelease { .. } | Recipe::Url { .. } => return find_file(package, binary),
         Recipe::Npm { .. } => package.join("node_modules/.bin").join(binary),
         Recipe::Pip { .. } => package.join("venv/bin").join(binary),
         Recipe::Cargo { .. } => package.join("bin").join(binary),

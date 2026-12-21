@@ -110,6 +110,7 @@ tools directory and puts the directory first on the language server lookup path.
 | `kind` | Fields |
 |---|---|
 | `github-release` | `repo`, `tag` (the latest when left out), `assets` (an asset name for each of `linux-x64`, `linux-arm64`, `macos-x64`, `macos-arm64`, `windows-x64`, `windows-arm64`), `archive` (`auto`, which reads the asset name and is the default, `none`, `gz`, `tar.gz` or `zip`), `binaries` |
+| `url` | `version`, `urls` (an `https://` address for each platform, as for `assets`; `{version}` in one stands for `version`), `archive` (read from the address's file name by default), `binaries`. For tools published outside GitHub releases |
 | `npm` | `package`, `version`, `binaries` |
 | `pip` | `package`, `version`, `binaries` |
 | `cargo` | `crate`, `version`, `binaries` |

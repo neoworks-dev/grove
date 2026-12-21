@@ -28,6 +28,17 @@ export interface GithubReleaseRecipe {
   binaries: string[];
 }
 
+/** A file or archive at a plain address, for tools published outside GitHub releases. `{version}` in an address stands for `version`. */
+export interface UrlRecipe {
+  kind: "url";
+  version?: string;
+  /** The address to download for each platform; a platform with no entry cannot install the tool. */
+  urls: Partial<Record<PlatformKey, string>>;
+  /** How the download holds the tool; read from the address's file name when left out. */
+  archive: ArchiveKind;
+  binaries: string[];
+}
+
 /** A package installed with npm (or bun) into a private prefix. */
 export interface NpmRecipe {
   kind: "npm";
@@ -62,7 +73,7 @@ export interface GoRecipe {
   binaries: string[];
 }
 
-export type InstallRecipe = GithubReleaseRecipe | NpmRecipe | PipRecipe | CargoRecipe | GoRecipe;
+export type InstallRecipe = GithubReleaseRecipe | UrlRecipe | NpmRecipe | PipRecipe | CargoRecipe | GoRecipe;
 
 const ARCHIVE_KINDS: ArchiveKind[] = ["auto", "none", "gz", "tar.gz", "zip"];
 
@@ -75,6 +86,9 @@ export function parseRecipe(value: unknown, where: string, problems: string[]): 
   const kind = readString(value, "kind", where, problems);
   if (kind === "github-release") {
     return parseGithubRelease(value, where, problems);
+  }
+  if (kind === "url") {
+    return parseUrl(value, where, problems);
   }
   if (kind === "npm") {
     return parsePackageRecipe(value, "npm", "package", where, problems);
@@ -101,7 +115,7 @@ function parseGithubRelease(
   problems: string[],
 ): GithubReleaseRecipe | null {
   const repo = readString(value, "repo", where, problems);
-  const assets = parseAssets(value.assets, where, problems);
+  const assets = parsePlatformMap(value.assets, "assets", "a file name", where, problems);
   const binaries = readBinaries(value, where, problems);
   const archive = parseArchive(value.archive, where, problems);
   if (repo === undefined || assets === null || archive === null || binaries.length === 0) {
@@ -115,6 +129,28 @@ function parseGithubRelease(
   return recipe;
 }
 
+/** A plain-address recipe: the address per platform, the version they name and how to unpack the download. */
+function parseUrl(value: Record<string, unknown>, where: string, problems: string[]): UrlRecipe | null {
+  const urls = parsePlatformMap(value.urls, "urls", "an https address", where, problems);
+  const binaries = readBinaries(value, where, problems);
+  const archive = parseArchive(value.archive, where, problems);
+  if (urls === null || archive === null || binaries.length === 0) {
+    return null;
+  }
+  for (const [platform, url] of Object.entries(urls)) {
+    if (!url.startsWith("https://")) {
+      problems.push(`${where}: the address for ${platform} must start with https://`);
+      return null;
+    }
+  }
+  const recipe: UrlRecipe = { kind: "url", urls, archive, binaries };
+  const version = readOptionalString(value, "version", where, problems);
+  if (version !== undefined) {
+    recipe.version = version;
+  }
+  return recipe;
+}
+
 /** The executables a recipe provides; a recipe with none has nothing to put on the lookup path. */
 function readBinaries(value: Record<string, unknown>, where: string, problems: string[]): string[] {
   const binaries = readStringList(value, "binaries", where, problems);
@@ -124,29 +160,38 @@ function readBinaries(value: Record<string, unknown>, where: string, problems: s
   return binaries;
 }
 
-/** The asset names by platform, or null when none is usable. */
-function parseAssets(value: unknown, where: string, problems: string[]): Partial<Record<PlatformKey, string>> | null {
+/**
+ * A field that maps platforms to text, such as release asset names or download addresses; null
+ * when none is usable. `field` is its name and `what` what each value is, for the problems.
+ */
+function parsePlatformMap(
+  value: unknown,
+  field: string,
+  what: string,
+  where: string,
+  problems: string[],
+): Partial<Record<PlatformKey, string>> | null {
   if (!isPlainObject(value)) {
-    problems.push(`${where}: "assets" must map platforms to asset names`);
+    problems.push(`${where}: "${field}" must be an object with an entry for each platform`);
     return null;
   }
-  const assets: Partial<Record<PlatformKey, string>> = {};
-  for (const [platform, asset] of Object.entries(value)) {
+  const mapped: Partial<Record<PlatformKey, string>> = {};
+  for (const [platform, entry] of Object.entries(value)) {
     if (!PLATFORMS.includes(platform as PlatformKey)) {
       problems.push(`${where}: "${platform}" is not a platform (${PLATFORMS.join(", ")})`);
       continue;
     }
-    if (typeof asset !== "string" || asset === "") {
-      problems.push(`${where}: the asset for ${platform} must be a file name`);
+    if (typeof entry !== "string" || entry === "") {
+      problems.push(`${where}: the ${field} entry for ${platform} must be ${what}`);
       continue;
     }
-    assets[platform as PlatformKey] = asset;
+    mapped[platform as PlatformKey] = entry;
   }
-  if (Object.keys(assets).length === 0) {
-    problems.push(`${where}: "assets" names no platform`);
+  if (Object.keys(mapped).length === 0) {
+    problems.push(`${where}: "${field}" names no platform`);
     return null;
   }
-  return assets;
+  return mapped;
 }
 
 /** The archive kind, `auto` when left out, or null for one Grove cannot unpack. */

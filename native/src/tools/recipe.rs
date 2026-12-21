@@ -57,6 +57,17 @@ pub enum Recipe {
         archive: Archive,
         binaries: Vec<String>,
     },
+    /// A file or archive at a plain address, for tools published outside GitHub releases;
+    /// `{version}` in an address is the recipe's `version`.
+    Url {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
+        /// The address to download for each platform, as `<os>-<arch>`.
+        urls: BTreeMap<String, String>,
+        #[serde(default)]
+        archive: Archive,
+        binaries: Vec<String>,
+    },
     /// A package installed with npm, or bun when there is no npm, into a prefix of its own.
     Npm {
         package: String,
@@ -93,6 +104,7 @@ impl Recipe {
     pub fn binaries(&self) -> &[String] {
         match self {
             Recipe::GithubRelease { binaries, .. }
+            | Recipe::Url { binaries, .. }
             | Recipe::Npm { binaries, .. }
             | Recipe::Pip { binaries, .. }
             | Recipe::Cargo { binaries, .. }

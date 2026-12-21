@@ -134,6 +134,34 @@ fn a_gzipped_release_binary_is_downloaded_unpacked_and_linked_first_on_the_path(
 }
 
 #[test]
+fn a_tarball_at_a_plain_address_is_downloaded_with_its_version_and_its_launcher_linked() {
+    let root = scratch("url");
+    let network = FakeNetwork::with("unused", &[("server-2.1.tar.gz?download=1", tarball(&[("server-2.1/bin/server.sh", "#!/bin/sh\necho server\n")]))]);
+    let tool = Tool {
+        id: "server".to_string(),
+        name: "Server".to_string(),
+        description: String::new(),
+        install: Recipe::Url {
+            version: Some("2.1".to_string()),
+            urls: [(recipe::current_platform(), "https://downloads.test/server-{version}.tar.gz?download=1".to_string())].into(),
+            archive: Archive::Auto,
+            binaries: vec!["server.sh".to_string()],
+        },
+        source: String::new(),
+    };
+    let progress = |_: &str| {};
+    let installer = installer(&root, &network, vec![], &progress);
+
+    assert_eq!(installer.unsupported(&tool), None);
+    assert_eq!(installer.install(&tool).unwrap(), ["server.sh"]);
+    assert_eq!(network.asked.lock().unwrap().as_slice(), ["https://downloads.test/server-2.1.tar.gz?download=1"]);
+    assert_eq!(std::fs::read_to_string(root.join("bin/server.sh")).unwrap(), "#!/bin/sh\necho server\n");
+
+    let elsewhere = Tool { install: Recipe::Url { version: None, urls: BTreeMap::new(), archive: Archive::Auto, binaries: vec!["x".into()] }, ..tool };
+    assert!(installer.unsupported(&elsewhere).is_some());
+}
+
+#[test]
 fn the_version_in_an_asset_name_is_the_tag_without_its_v() {
     let root = scratch("version");
     let network = FakeNetwork::with("v0.2.48", &[("sqls-0.2.48.tar.gz", tarball(&[("sqls/bin/sqls", "run")]))]);

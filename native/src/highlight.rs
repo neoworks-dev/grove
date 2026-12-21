@@ -68,6 +68,15 @@ mod tests {
         ("zig", "main.zig", "pub fn main() void {}\n", "pub"),
         ("kotlin", "Main.kt", "fun main() {\n    val name = \"Grove\"\n}\n", "fun"),
         ("gyro", "main.gyro", "fn main() {\n    let name = 1\n}\n", "fn"),
+        ("csharp", "Program.cs", "using System;\nclass Program { }\n", "using"),
+        ("java", "Main.java", "import java.util.List;\nclass Main { }\n", "import"),
+        ("php", "index.php", "<?php\nfunction main() { }\n", "function"),
+        ("ruby", "main.rb", "def main\n  puts 1\nend\n", "def"),
+        ("swift", "main.swift", "func main() {\n    let name = 1\n}\n", "func"),
+        ("dart", "main.dart", "void main() {\n  var name = 1;\n}\n", "void"),
+        ("elixir", "main.ex", "defmodule Main do\nend\n", "defmodule"),
+        ("haskell", "Main.hs", "module Main where\nmain = pure ()\n", "module"),
+        ("scala", "Main.scala", "object Main {\n  val name = 1\n}\n", "object"),
     ];
 
     /// The grammar spec a sample extension's manifest entry describes, with its files read from the extension's directory.

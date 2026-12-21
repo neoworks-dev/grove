@@ -63,7 +63,7 @@ mod tests {
     }
 
     /// What each sample extension's language is checked with: the language, a file name, a snippet,
-    /// and a word on the snippet's first line that the grammar must colour as a keyword.
+    /// and a word of the snippet that the grammar must colour as a keyword.
     const SAMPLE_SNIPPETS: &[(&str, &str, &str, &str)] = &[
         ("zig", "main.zig", "pub fn main() void {}\n", "pub"),
         ("kotlin", "Main.kt", "fun main() {\n    val name = \"Grove\"\n}\n", "fun"),
@@ -125,9 +125,10 @@ mod tests {
             };
             let answer = highlight(snippet, file_name);
             assert_eq!(answer["language"], json!(language), "{file_name} was not read as {language}");
-            let start = snippet.lines().next().unwrap().find(keyword).unwrap();
+            let (line, text) = snippet.lines().enumerate().find(|(_, text)| text.contains(keyword)).unwrap();
+            let start = text.find(keyword).unwrap();
             let end = start + keyword.len();
-            let runs = answer["lines"][0].as_array().unwrap();
+            let runs = answer["lines"][line].as_array().unwrap();
             assert!(
                 runs.iter().any(|run| run[0] == json!(start) && run[1] == json!(end) && run[2] == json!("keyword")),
                 "{language}: no keyword run over {keyword:?} in {runs:?}"

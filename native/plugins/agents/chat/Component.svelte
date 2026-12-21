@@ -139,7 +139,7 @@
     <Text>{component.label}</Text>
     {#if component.current}<Text style={{ color: p.success }}>✓</Text>{/if}
   </Button>
-{:else if component.type === "openui"}
+{:else if component.type === "neoui"}
   <OpenUi ui={component.ui} {ref} inset={ITEM_INSET} />
 {:else if component.type === "link"}
   <Text>

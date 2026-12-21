@@ -91,7 +91,7 @@ function flatten(blocks: readonly Block[], context: Context, out: MarkdownRow[])
       case "rule":
         out.push({ ...base, kind: "rule" });
         break;
-      case "openui":
+      case "neoui":
         out.push({ ...base, kind: "openui", ui: block.ui });
         break;
       case "quote":

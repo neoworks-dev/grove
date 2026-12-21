@@ -120,7 +120,7 @@ export function flip(
   return items.filter(on).map((item) => item.name);
 }
 
-/** `openui.input` arguments. */
+/** `neoui.input` arguments. */
 export interface InputArgs {
   doc: string;
   key: string;
@@ -149,13 +149,13 @@ export class Outbox {
     const id = idOf(ref, args.doc, args.key);
     this.drop(id);
     if (delay <= 0) {
-      send(ref, "openui.input", args);
+      send(ref, "neoui.input", args);
       return;
     }
     const entry: Pending = { ref, args, send, timer: undefined };
     entry.timer = setTimeout(() => {
       this.pending.delete(id);
-      send(ref, "openui.input", args);
+      send(ref, "neoui.input", args);
     }, delay);
     this.pending.set(id, entry);
   }
@@ -166,14 +166,14 @@ export class Outbox {
       if (entry.ref !== ref || entry.args.doc !== doc) continue;
       if (key !== undefined && entry.args.key !== key) continue;
       this.drop(id);
-      entry.send(ref, "openui.input", entry.args);
+      entry.send(ref, "neoui.input", entry.args);
     }
   }
 
   /** Presses a button: what waits goes first. */
   press(ref: string, doc: string, key: string, send: Send): void {
     this.flush(ref, doc);
-    send(ref, "openui.press", { doc, key });
+    send(ref, "neoui.press", { doc, key });
   }
 
   /** Whether anything waits. */

@@ -134,7 +134,7 @@ test("typing is sent after a pause and the latest text replaces an earlier one",
   expect(box.waiting).toBe(true);
   await Bun.sleep(60);
   expect(sent).toEqual([
-    { ref: "m-1", action: "openui.input", args: { doc: "0", key: "name", value: "ab" } },
+    { ref: "m-1", action: "neoui.input", args: { doc: "0", key: "name", value: "ab" } },
   ]);
   expect(box.waiting).toBe(false);
 });
@@ -155,8 +155,8 @@ test("a press sends what waits for its doc first, and nothing of another doc", (
   box.queue("m-2", { doc: "0", key: "name", value: "y" }, 1000, send);
   box.press("m-1", "0", "go", send);
   expect(sent.map((s) => [s.ref, s.action, s.args])).toEqual([
-    ["m-1", "openui.input", { doc: "0", key: "name", value: "ada" }],
-    ["m-1", "openui.press", { doc: "0", key: "go" }],
+    ["m-1", "neoui.input", { doc: "0", key: "name", value: "ada" }],
+    ["m-1", "neoui.press", { doc: "0", key: "go" }],
   ]);
   // The others still wait; flushing one field leaves the rest.
   expect(box.waiting).toBe(true);

@@ -20,7 +20,7 @@ export function hasButtons(component: Component): boolean {
 /** Whether the component is, or contains, a neoui doc: such an item is drawn open, as the result is the point of the call. */
 export function hasDoc(component: Component): boolean {
   switch (component.type) {
-    case "openui":
+    case "neoui":
       return true;
     case "card":
     case "row":

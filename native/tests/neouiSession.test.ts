@@ -57,7 +57,7 @@ test("a chosen value shows at once and is sent at once to the doc of its item", 
   session.input(field("dry"), true);
   expect(held["dry"]?.value).toBe(true);
   expect(sent).toEqual([
-    { ref: "m-1", action: "openui.input", args: { doc: "0", key: "dry", value: true } },
+    { ref: "m-1", action: "neoui.input", args: { doc: "0", key: "dry", value: true } },
   ]);
 });
 
@@ -97,8 +97,8 @@ test("a press sends the typed text first and then the press, and a disabled butt
   session.input(field("who"), "ada", { soon: true, hold: false });
   session.press(button("go"));
   expect(sent.map((s) => [s.action, s.args])).toEqual([
-    ["openui.input", { doc: "0", key: "who", value: "ada" }],
-    ["openui.press", { doc: "0", key: "go" }],
+    ["neoui.input", { doc: "0", key: "who", value: "ada" }],
+    ["neoui.press", { doc: "0", key: "go" }],
   ]);
   session.press(button("off", { disabled: true }));
   expect(sent).toHaveLength(2);

@@ -151,9 +151,14 @@ export interface Failure {
 /** How checking out the shown pull request stands: not asked, under way, done, or refused with a sentence. */
 export interface CheckoutState {
   status: "idle" | "running" | "done" | "error";
+  /** Which button started it, so that one shows it is working: checking out, opening the review, or opening what is new. */
+  action: CheckoutAction | null;
   /** What to tell the person once it is done or refused. */
   message: string;
 }
+
+/** The pull request actions that share one `CheckoutState`. */
+export type CheckoutAction = "checkout" | "review" | "since";
 
 /** Everything a pane's view draws. */
 export interface GithubView {
@@ -257,7 +262,7 @@ interface PaneRecord {
 
 /** A pull request that has not been checked out. */
 function idleCheckout(): CheckoutState {
-  return { status: "idle", message: "" };
+  return { status: "idle", action: null, message: "" };
 }
 
 /** A list that has not been read. */
@@ -827,14 +832,14 @@ export class GithubService extends Service {
     if (checkout === undefined || detail === null || detail.kind !== "pull" || record.checkout.status === "running") {
       return;
     }
-    record.checkout = { status: "running", message: `Checking out #${detail.number}…` };
+    record.checkout = { status: "running", action: "checkout", message: `Checking out #${detail.number}…` };
     this.changes.notify();
     try {
       await this.requireFolderRepository(detail.repo);
       const branch = await checkout.checkoutPullRequest(detail.number);
-      record.checkout = { status: "done", message: `Checked out ${branch}` };
+      record.checkout = { status: "done", action: null, message: `Checked out ${branch}` };
     } catch (error) {
-      record.checkout = { status: "error", message: describe(error) };
+      record.checkout = { status: "error", action: null, message: describe(error) };
     }
     this.changes.notify();
   }
@@ -857,14 +862,14 @@ export class GithubService extends Service {
     if (review === undefined || detail === null || detail.kind !== "pull" || record.checkout.status === "running") {
       return;
     }
-    record.checkout = { status: "running", message: `Opening #${detail.number} for review…` };
+    record.checkout = { status: "running", action: "review", message: `Opening #${detail.number} for review…` };
     this.changes.notify();
     try {
       await this.requireFolderRepository(detail.repo);
       const name = await review.reviewPullRequest(detail.number);
-      record.checkout = { status: "done", message: `Reviewing #${detail.number} in ${name}` };
+      record.checkout = { status: "done", action: null, message: `Reviewing #${detail.number} in ${name}` };
     } catch (error) {
-      record.checkout = { status: "error", message: describe(error) };
+      record.checkout = { status: "error", action: null, message: describe(error) };
     }
     this.changes.notify();
   }
@@ -1103,15 +1108,15 @@ export class GithubService extends Service {
     if (review === undefined || detail === null || detail.kind !== "pull" || record.checkout.status === "running") {
       return;
     }
-    record.checkout = { status: "running", message: `Opening what is new in #${detail.number}…` };
+    record.checkout = { status: "running", action: "since", message: `Opening what is new in #${detail.number}…` };
     this.changes.notify();
     try {
       await this.requireFolderRepository(detail.repo);
       const name = await review.reviewSinceLastReview(detail.number);
-      record.checkout = { status: "done", message: `Showing what changed in #${detail.number} since your last review, in ${name}` };
+      record.checkout = { status: "done", action: null, message: `Showing what changed in #${detail.number} since your last review, in ${name}` };
       record.since = null;
     } catch (error) {
-      record.checkout = { status: "error", message: describe(error) };
+      record.checkout = { status: "error", action: null, message: describe(error) };
     }
     this.changes.notify();
   }

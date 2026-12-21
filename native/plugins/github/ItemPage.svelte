@@ -6,6 +6,7 @@
 <script lang="ts">
   import { Button, Icon, Input, Scroll, Text, View } from "@neoworks/svelte-gpui/ui";
   import arrowSquareOut from "@phosphor-icons/core/regular/arrow-square-out.svg";
+  import Spinner from "../agents/chat/Spinner.svelte";
   import eye from "@phosphor-icons/core/regular/eye.svg";
   import gitBranch from "@phosphor-icons/core/regular/git-branch.svg";
   import type { FileIconSource } from "../explorer/fileIcons";
@@ -159,28 +160,40 @@
                 background: colors.primary,
                 color: colors.primaryFg,
               }}
+              disabled={checkingOut}
               onpress={() => {
                 if (!checkingOut) {
                   oncheckout();
                 }
               }}
             >
-              <Icon svg={gitBranch} size={12} />
-              <Text>Check out</Text>
+              {#if checkout.action === "checkout"}
+                <Spinner />
+                <Text>Checking out…</Text>
+              {:else}
+                <Icon svg={gitBranch} size={12} />
+                <Text>Check out</Text>
+              {/if}
             </Button>
           {/if}
           {#if checkout.reviewAvailable}
             <Button
               style={{ height: 22, paddingX: 8, gap: 4, align: "center", radius: radius.sm, fontSize: fontSize.xs, background: colors.raised, color: colors.text }}
               hover={{ background: colors.hover }}
+              disabled={checkingOut}
               onpress={() => {
                 if (!checkingOut) {
                   onreview();
                 }
               }}
             >
-              <Icon svg={eye} size={12} />
-              <Text>Review</Text>
+              {#if checkout.action === "review"}
+                <Spinner />
+                <Text>Opening review…</Text>
+              {:else}
+                <Icon svg={eye} size={12} />
+                <Text>Review</Text>
+              {/if}
             </Button>
           {/if}
         </View>
@@ -194,14 +207,20 @@
               <Button
                 style={{ height: 22, paddingX: 8, gap: 4, align: "center", radius: radius.sm, fontSize: fontSize.xs, background: colors.raised, color: colors.text }}
                 hover={{ background: colors.hover }}
+                disabled={checkingOut}
                 onpress={() => {
                   if (!checkingOut) {
                     onsince();
                   }
                 }}
               >
-                <Icon svg={eye} size={12} />
-                <Text>Since last review</Text>
+                {#if checkout.action === "since"}
+                  <Spinner />
+                  <Text>Opening…</Text>
+                {:else}
+                  <Icon svg={eye} size={12} />
+                  <Text>Since last review</Text>
+                {/if}
               </Button>
             </View>
           </View>

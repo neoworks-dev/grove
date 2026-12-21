@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
 import { Context as RootContext } from "@neoworks/extension-system";
 import type { FileChange, LspHost, LspOptions, ToolProgress } from "../plugins/lsp/host";
-import { entryFor, statusEntries, type ServerSummary } from "../plugins/lsp/servers";
+import { combinedTone, entryFor, serversLabel, statusEntries, type ServerSummary } from "../plugins/lsp/servers";
 import { LspService } from "../plugins/lsp/service";
 import { settle } from "./support/fakeSidecar";
 
@@ -262,5 +262,18 @@ describe("installing a server that is not installed", () => {
     await settle();
     await service.install(4);
     expect(host.installed).toEqual([]);
+  });
+});
+
+describe("several servers in the status bar", () => {
+  test("are counted, and their dot is the one that asks most for attention", () => {
+    const entries = statusEntries([
+      server({ id: 1, state: "ready" }),
+      server({ id: 2, name: "typescript", state: "starting" }),
+    ]);
+    expect(serversLabel(entries.length)).toBe("2 language servers");
+    expect(combinedTone(entries)).toBe("busy");
+    expect(combinedTone([...entries, entryFor(server({ id: 3, state: "failed" }))])).toBe("bad");
+    expect(combinedTone(statusEntries([server({ id: 1 }), server({ id: 2 })]))).toBe("good");
   });
 });

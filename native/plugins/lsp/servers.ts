@@ -90,6 +90,28 @@ function missingEntry(server: ServerSummary, installs: ReadonlyMap<string, ToolI
   return { id: server.id, text: `${server.name} not installed, press to install`, tone: "quiet", restartable: true, action: "install", detail: server.message };
 }
 
+/** How much each tone asks for attention, so several servers show the one that asks most. */
+const TONE_WEIGHT: Record<StatusTone, number> = { quiet: 0, good: 1, busy: 2, bad: 3 };
+
+/** The tone of several servers together: the one that asks most for attention. */
+export function combinedTone(entries: readonly StatusEntry[]): StatusTone {
+  let tone: StatusTone = "quiet";
+  for (const entry of entries) {
+    if (TONE_WEIGHT[entry.tone] > TONE_WEIGHT[tone]) {
+      tone = entry.tone;
+    }
+  }
+  return tone;
+}
+
+/** What the status bar says for several servers, such as "3 language servers". */
+export function serversLabel(count: number): string {
+  if (count === 1) {
+    return "1 language server";
+  }
+  return `${count} language servers`;
+}
+
 /** A step of an install cut to what fits in the status bar. */
 function shorten(message: string): string {
   const limit = 36;

@@ -8,9 +8,9 @@
   import plus from "@phosphor-icons/core/regular/plus.svg";
   import { colors, fontSize, radius } from "../theme/tokens";
   import type { WorkspaceService } from "../workspace/service";
-  import Spinner from "./chat/Spinner.svelte";
   import SessionDetails from "./SessionDetails.svelte";
-  import { age, previewOf, sessionTitle, type SessionGroup, type SessionRowData } from "./sessions";
+  import SessionRow from "./SessionRow.svelte";
+  import { listEntries, type SessionEntry } from "./sessions";
   import type { AgentsService } from "./service";
 
   interface Props {
@@ -20,16 +20,10 @@
 
   let { agents, workspace }: Props = $props();
 
-  /** One line of the list: a worktree's heading, a session, or the note under an empty heading. */
-  type Entry =
-    | { kind: "group"; key: string; group: SessionGroup }
-    | { kind: "session"; key: string; row: SessionRowData }
-    | { kind: "empty"; key: string };
-
   const connection = $derived(agents.state());
   const repo = $derived(workspace.repo());
   const groups = $derived(agents.groups());
-  const entries = $derived(entriesOf(groups));
+  const entries = $derived(listEntries(groups));
   const sessionCount = $derived(groups.reduce((count, group) => count + group.rows.length, 0));
 
   /** The time the ages are counted to; moves on while the view is drawn. */
@@ -41,21 +35,6 @@
     const timer = setInterval(() => (now = Date.now()), 30_000);
     return () => clearInterval(timer);
   });
-
-  /** The groups as the lines the list draws. */
-  function entriesOf(shown: SessionGroup[]): Entry[] {
-    const lines: Entry[] = [];
-    for (const group of shown) {
-      lines.push({ kind: "group", key: `group ${group.key}`, group });
-      if (group.rows.length === 0) {
-        lines.push({ kind: "empty", key: `empty ${group.key}` });
-      }
-      for (const row of group.rows) {
-        lines.push({ kind: "session", key: row.info.id, row });
-      }
-    }
-    return lines;
-  }
 </script>
 
 <View style={{ flex: 1, minHeight: 0 }}>
@@ -92,8 +71,8 @@
       </Button>
     </View>
 
-    <List items={entries} key={(entry: Entry) => entry.key} style={{ flex: 1, minHeight: 0 }}>
-      {#snippet row(entry: Entry)}
+    <List items={entries} key={(entry: SessionEntry) => entry.key} style={{ flex: 1, minHeight: 0 }}>
+      {#snippet row(entry: SessionEntry)}
         {#if entry.kind === "group"}
           <View style={{ direction: "row", align: "center", gap: 6, paddingX: 12, paddingTop: 10, paddingBottom: 4 }}>
             <Text style={{ flex: 1, minWidth: 0, truncate: true, fontFamily: "mono", fontSize: fontSize.xxs, color: entry.group.selected ? colors.text : colors.dim }}>
@@ -103,36 +82,12 @@
         {:else if entry.kind === "empty"}
           <Text style={{ paddingX: 12, paddingY: 4, fontSize: fontSize.xxs, color: colors.faint }}>No sessions here yet.</Text>
         {:else}
-          {@const info = entry.row.info}
-          {@const shown = agents.isShown(info.id)}
-          <View
-            style={{
-              direction: "row",
-              gap: 8,
-              paddingLeft: entry.row.child ? 24 : 12,
-              paddingRight: 12,
-              paddingY: 6,
-              background: shown ? colors.elevated : "transparent",
-              cursor: "pointer",
-            }}
-            hover={{ background: colors.hover }}
-            onpress={() => agents.openSession(info.id)}
-          >
-            <View style={{ width: 12, shrink: 0, color: colors.accent }}>
-              {#if info.state === "running"}<Spinner />{/if}
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-              <View style={{ direction: "row", gap: 6 }}>
-                <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.sm, color: shown ? colors.text : colors.muted }}>
-                  {entry.row.child ? "↳ " : ""}{sessionTitle(info)}
-                </Text>
-                <Text style={{ shrink: 0, fontSize: fontSize.xxs, color: colors.dim }}>{age(info.lastActivity, now)}</Text>
-              </View>
-              {#if previewOf(info) !== ""}
-                <Text style={{ truncate: true, minWidth: 0, fontSize: fontSize.xxs, color: colors.dim }}>{previewOf(info)}</Text>
-              {/if}
-            </View>
-          </View>
+          <SessionRow
+            row={entry.row}
+            shown={agents.isShown(entry.row.info.id)}
+            {now}
+            onpress={() => agents.openSession(entry.row.info.id)}
+          />
         {/if}
       {/snippet}
     </List>

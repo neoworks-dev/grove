@@ -3,7 +3,8 @@
   counted in a button on that edge, which brings the nearest one into view. Tab positions come
   from their measured widths, so they stay right while the row scrolls. Given `onclose`, each tab
   has a close button, which a middle click on the tab presses too, and a tab with unsaved
-  changes shows a dot in its place until the pointer is over it.
+  changes shows a dot in its place until the pointer is over it. `leading` and `trailing` draw the
+  pane's own controls before and after the row.
 -->
 <script module lang="ts">
   import type { FileIcon } from "../explorer/fileIcons";
@@ -34,11 +35,13 @@
     onselect: (id: string) => void;
     /** Gives every tab a close button, and a middle click closes it too. */
     onclose?: (id: string) => void;
+    /** Drawn before the tabs, outside the scrolling row: the pane's controls. */
+    leading?: Snippet;
     /** Drawn after the tabs, outside the scrolling row: the pane's controls. */
     trailing?: Snippet;
   }
 
-  let { tabs, activeId, onselect, onclose, trailing }: Props = $props();
+  let { tabs, activeId, onselect, onclose, leading, trailing }: Props = $props();
 
   const TAB_GAP = 4;
   /** How far an edge counter reaches into the row, so a revealed tab clears it. */
@@ -136,6 +139,7 @@
     borderColor: colors.line,
   }}
 >
+  {@render leading?.()}
   <View style={{ flex: 1, minWidth: 0, height: "100%", justify: "center" }}>
     <Scroll bind:this={scroller} horizontal style={{ height: "100%" }} onscroll={trackScroll} onlayout={(layout) => (viewWidth = layout.width)}>
       <View style={{ direction: "row", align: "center", gap: TAB_GAP, height: "100%", shrink: 0, width: contentWidth }}>

@@ -36,9 +36,11 @@
     running: boolean;
     /** The pane this is drawn in has the focus. */
     focused: boolean;
+    /** Left was pressed in an empty field: the user wants the overview of every session. */
+    onoverview: () => void;
   }
 
-  let { session, running, focused }: Props = $props();
+  let { session, running, focused, onoverview }: Props = $props();
 
   const p = palette;
 
@@ -206,6 +208,12 @@
     if (event.key === "Tab" && model.menuVisible()) {
       event.preventDefault();
       model.complete();
+      return;
+    }
+    // Only a field with nothing in it, so Left still moves the cursor through anything typed.
+    if (event.key === "ArrowLeft" && plain && !event.shift && model.text === "" && attachments.length === 0) {
+      event.preventDefault();
+      onoverview();
       return;
     }
     if ((event.key === "ArrowUp" || event.key === "ArrowDown") && (plain || event.alt)) {

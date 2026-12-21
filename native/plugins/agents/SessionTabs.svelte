@@ -1,6 +1,7 @@
 <!--
-  The strip along the top of an agent pane: one tab for each session of the pane's worktree, a
-  button for a new one, and the button that shows the plan and the changed files. A session that
+  The strip along the top of an agent pane: a button at the left for the overview of every session,
+  one tab for each session of the pane's worktree, a button for a new one, and the button that shows
+  the plan and the changed files. A session that
   is running shows a spinner, so one working in a tab you are not looking at is seen. Ported from
   Grove's original agent pane.
 -->
@@ -9,6 +10,7 @@
   import type { SessionInfo } from "@suite/protocol/types";
   import sidebar from "@phosphor-icons/core/regular/sidebar-simple.svg";
   import plus from "@phosphor-icons/core/regular/plus.svg";
+  import listBullets from "@phosphor-icons/core/regular/list-bullets.svg";
   import spinnerIcon from "@phosphor-icons/core/regular/circle-notch.svg";
   import TabStrip, { type TabEntry } from "../panel/TabStrip.svelte";
   import { palette } from "./palette";
@@ -30,9 +32,11 @@
     panelShown: boolean;
     /** The edits button was pressed. */
     onpanel: () => void;
+    /** The button at the left, for the overview of every session, was pressed. */
+    onoverview: () => void;
   }
 
-  let { sessions, current, onselect, onclose, onnew, edits, panelShown, onpanel }: Props = $props();
+  let { sessions, current, onselect, onclose, onnew, edits, panelShown, onpanel, onoverview }: Props = $props();
 
   const p = palette;
   /** A tab shows this much of a long title; the rest is in the Agents view. */
@@ -57,6 +61,15 @@
 </script>
 
 <TabStrip tabs={entries} activeId={current} {onselect} {onclose}>
+  {#snippet leading()}
+    <Button
+      onpress={onoverview}
+      style={{ size: 24, align: "center", justify: "center", radius: 4, shrink: 0, color: p.muted }}
+      hover={{ background: p.band, color: p.fg }}
+    >
+      <Icon svg={listBullets} size={14} />
+    </Button>
+  {/snippet}
   {#snippet trailing()}
     <Button
       onpress={onnew}

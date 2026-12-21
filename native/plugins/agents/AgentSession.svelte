@@ -36,9 +36,11 @@
     leafId: string;
     /** The pane this is drawn in has the focus. */
     focused: boolean;
+    /** The pane is asked to show the overview of every session, from the tabs or the composer. */
+    onoverview: () => void;
   }
 
-  let { agents, workspace, changes, icons, chat, leafId, focused }: Props = $props();
+  let { agents, workspace, changes, icons, chat, leafId, focused, onoverview }: Props = $props();
 
   /** The pane is only worth a column for the plan and files from this width on. */
   const MIN_WIDTH_FOR_SIDE_PANEL = 760;
@@ -163,6 +165,7 @@
     edits={entries.length + todos.length}
     panelShown={sidePanelShown}
     onpanel={togglePanel}
+    {onoverview}
   />
   <View style={{ flex: 1, minHeight: 0, direction: "row" }} onlayout={measured}>
     {#if !panelReplacesChat}
@@ -180,7 +183,7 @@
           {#if secretRequest !== undefined}
             <SecretPrompt request={secretRequest} onanswer={(value) => agents.answerSecret(secretRequest.id, value)} />
           {/if}
-          <Composer bind:this={composer} session={chat} {running} focused={focused && secretRequest === undefined} />
+          <Composer bind:this={composer} session={chat} {running} focused={focused && secretRequest === undefined} {onoverview} />
           <BackgroundCommands {chat} />
         {/if}
         <AgentsList bind:this={agentsList} {chat} sessions={agents.sessions()} onopen={openAgent} onleave={() => composer?.focus()} />

@@ -1,0 +1,54 @@
+{
+  "name": "grove-gyro",
+  "version": "0.1.0",
+  "description": "Gyro for Grove: syntax highlighting from tree-sitter-gyro, and the language server built into the gyro compiler.",
+  "keywords": [
+    "grove-extension"
+  ],
+  "license": "MIT",
+  "files": [
+    "grammars",
+    "queries",
+    "LICENSE",
+    "package.json"
+  ],
+  "grove": {
+    "title": "Gyro",
+    "grammars": [
+      {
+        "language": "gyro",
+        "wasm": "grammars/gyro.wasm",
+        "highlights": "queries/highlights.scm",
+        "locals": "queries/locals.scm",
+        "extensions": [
+          "gyro"
+        ]
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "gyro",
+        "name": "Gyro",
+        "command": "gyro",
+        "args": [
+          "lsp"
+        ],
+        "languageId": "gyro",
+        "extensions": [
+          "gyro"
+        ],
+        "rootMarkers": [
+          "gyro.toml",
+          ".git"
+        ],
+        "install": {
+          "kind": "go",
+          "package": "github.com/gyro-lang/gyro",
+          "binaries": [
+            "gyro"
+          ]
+        }
+      }
+    ]
+  }
+}

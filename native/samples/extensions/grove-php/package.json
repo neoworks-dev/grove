@@ -1,0 +1,55 @@
+{
+  "name": "grove-php",
+  "version": "0.1.0",
+  "description": "PHP for Grove: syntax highlighting from tree-sitter-php, and the Intelephense language server.",
+  "keywords": [
+    "grove-extension"
+  ],
+  "license": "MIT",
+  "files": [
+    "grammars",
+    "queries",
+    "LICENSE",
+    "package.json"
+  ],
+  "grove": {
+    "title": "PHP",
+    "grammars": [
+      {
+        "language": "php",
+        "wasm": "grammars/php.wasm",
+        "highlights": "queries/highlights.scm",
+        "extensions": [
+          "php",
+          "phtml"
+        ]
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "intelephense",
+        "name": "Intelephense",
+        "command": "intelephense",
+        "args": [
+          "--stdio"
+        ],
+        "languageId": "php",
+        "extensions": [
+          "php",
+          "phtml"
+        ],
+        "rootMarkers": [
+          "composer.json",
+          ".git"
+        ],
+        "install": {
+          "kind": "npm",
+          "package": "intelephense",
+          "binaries": [
+            "intelephense"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "name": "grove-elixir",
+  "version": "0.1.0",
+  "description": "Elixir for Grove: syntax highlighting from tree-sitter-elixir, and the Expert language server.",
+  "keywords": [
+    "grove-extension"
+  ],
+  "license": "Apache-2.0",
+  "files": [
+    "grammars",
+    "queries",
+    "LICENSE",
+    "NOTICE",
+    "package.json"
+  ],
+  "grove": {
+    "title": "Elixir",
+    "grammars": [
+      {
+        "language": "elixir",
+        "wasm": "grammars/elixir.wasm",
+        "highlights": "queries/highlights.scm",
+        "extensions": [
+          "ex",
+          "exs"
+        ]
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "expert",
+        "name": "Expert",
+        "command": "expert",
+        "args": [
+          "--stdio"
+        ],
+        "languageId": "elixir",
+        "extensions": [
+          "ex",
+          "exs"
+        ],
+        "rootMarkers": [
+          "mix.exs",
+          ".git"
+        ],
+        "install": {
+          "kind": "github-release",
+          "repo": "elixir-lang/expert",
+          "assets": {
+            "linux-x64": "expert_linux_amd64",
+            "linux-arm64": "expert_linux_arm64",
+            "macos-x64": "expert_darwin_amd64",
+            "macos-arm64": "expert_darwin_arm64"
+          },
+          "archive": "none",
+          "binaries": [
+            "expert"
+          ]
+        }
+      }
+    ]
+  }
+}

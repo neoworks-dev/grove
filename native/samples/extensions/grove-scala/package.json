@@ -1,0 +1,50 @@
+{
+  "name": "grove-scala",
+  "version": "0.1.0",
+  "description": "Scala for Grove: syntax highlighting from tree-sitter-scala, and the Metals language server.",
+  "keywords": [
+    "grove-extension"
+  ],
+  "license": "MIT",
+  "files": [
+    "grammars",
+    "queries",
+    "LICENSE",
+    "package.json"
+  ],
+  "grove": {
+    "title": "Scala",
+    "grammars": [
+      {
+        "language": "scala",
+        "wasm": "grammars/scala.wasm",
+        "highlights": "queries/highlights.scm",
+        "locals": "queries/locals.scm",
+        "extensions": [
+          "scala",
+          "sc",
+          "sbt"
+        ]
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "metals",
+        "name": "Metals",
+        "command": "metals",
+        "languageId": "scala",
+        "extensions": [
+          "scala",
+          "sc",
+          "sbt"
+        ],
+        "rootMarkers": [
+          "build.sbt",
+          "build.sc",
+          "pom.xml",
+          ".git"
+        ]
+      }
+    ]
+  }
+}

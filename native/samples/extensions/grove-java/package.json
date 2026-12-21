@@ -1,0 +1,60 @@
+{
+  "name": "grove-java",
+  "version": "0.1.0",
+  "description": "Java for Grove: syntax highlighting from tree-sitter-java, and the Eclipse JDT language server.",
+  "keywords": [
+    "grove-extension"
+  ],
+  "license": "MIT",
+  "files": [
+    "grammars",
+    "queries",
+    "LICENSE",
+    "package.json"
+  ],
+  "grove": {
+    "title": "Java",
+    "grammars": [
+      {
+        "language": "java",
+        "wasm": "grammars/java.wasm",
+        "highlights": "queries/highlights.scm",
+        "extensions": [
+          "java"
+        ]
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "jdtls",
+        "name": "Eclipse JDT",
+        "command": "jdtls",
+        "languageId": "java",
+        "extensions": [
+          "java"
+        ],
+        "rootMarkers": [
+          "pom.xml",
+          "build.gradle",
+          "build.gradle.kts",
+          "settings.gradle",
+          "settings.gradle.kts",
+          ".git"
+        ],
+        "install": {
+          "kind": "url",
+          "urls": {
+            "linux-x64": "https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz",
+            "linux-arm64": "https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz",
+            "macos-x64": "https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz",
+            "macos-arm64": "https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz"
+          },
+          "archive": "tar.gz",
+          "binaries": [
+            "jdtls"
+          ]
+        }
+      }
+    ]
+  }
+}

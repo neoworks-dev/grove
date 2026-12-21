@@ -1,0 +1,64 @@
+{
+  "name": "grove-csharp",
+  "version": "0.1.0",
+  "description": "C# for Grove: syntax highlighting from tree-sitter-c-sharp, and the OmniSharp language server.",
+  "keywords": [
+    "grove-extension"
+  ],
+  "license": "MIT",
+  "files": [
+    "grammars",
+    "queries",
+    "LICENSE",
+    "package.json"
+  ],
+  "grove": {
+    "title": "C#",
+    "grammars": [
+      {
+        "language": "csharp",
+        "symbol": "c_sharp",
+        "wasm": "grammars/csharp.wasm",
+        "highlights": "queries/highlights.scm",
+        "locals": "queries/locals.scm",
+        "extensions": [
+          "cs",
+          "csx"
+        ]
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "omnisharp",
+        "name": "OmniSharp",
+        "command": "OmniSharp",
+        "args": [
+          "-lsp"
+        ],
+        "languageId": "csharp",
+        "extensions": [
+          "cs",
+          "csx"
+        ],
+        "rootMarkers": [
+          "global.json",
+          ".git"
+        ],
+        "install": {
+          "kind": "github-release",
+          "repo": "OmniSharp/omnisharp-roslyn",
+          "assets": {
+            "linux-x64": "omnisharp-linux-x64.tar.gz",
+            "linux-arm64": "omnisharp-linux-arm64.tar.gz",
+            "macos-x64": "omnisharp-osx-x64.tar.gz",
+            "macos-arm64": "omnisharp-osx-arm64.tar.gz"
+          },
+          "archive": "tar.gz",
+          "binaries": [
+            "OmniSharp"
+          ]
+        }
+      }
+    ]
+  }
+}

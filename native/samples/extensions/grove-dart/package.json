@@ -1,0 +1,47 @@
+{
+  "name": "grove-dart",
+  "version": "0.1.0",
+  "description": "Dart for Grove: syntax highlighting from tree-sitter-dart, and the language server of the Dart SDK.",
+  "keywords": [
+    "grove-extension"
+  ],
+  "license": "MIT",
+  "files": [
+    "grammars",
+    "queries",
+    "LICENSE",
+    "package.json"
+  ],
+  "grove": {
+    "title": "Dart",
+    "grammars": [
+      {
+        "language": "dart",
+        "wasm": "grammars/dart.wasm",
+        "highlights": "queries/highlights.scm",
+        "extensions": [
+          "dart"
+        ]
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "dart",
+        "name": "Dart",
+        "command": "dart",
+        "args": [
+          "language-server",
+          "--protocol=lsp"
+        ],
+        "languageId": "dart",
+        "extensions": [
+          "dart"
+        ],
+        "rootMarkers": [
+          "pubspec.yaml",
+          ".git"
+        ]
+      }
+    ]
+  }
+}

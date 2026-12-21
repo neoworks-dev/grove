@@ -62,25 +62,77 @@ mod tests {
         assert_eq!(unknown["language"], Value::Null);
     }
 
-    /// The `grove-kotlin` sample extension's grammar loads and its queries compile, so Kotlin
-    /// files get colours once the extension is installed.
-    #[test]
-    fn the_kotlin_extension_grammar_highlights_kotlin() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/extensions/grove-kotlin");
-        let spec = editor_core::syntax::GrammarSpec {
-            language: "kotlin".into(),
-            symbol: "kotlin".into(),
-            wasm: std::fs::read(root.join("grammars/kotlin.wasm")).unwrap(),
-            highlights: std::fs::read_to_string(root.join("queries/highlights.scm")).unwrap(),
-            extensions: vec!["kt".into(), "kts".into()],
-            ..Default::default()
+    /// What each sample extension's language is checked with: the language, a file name, a snippet,
+    /// and a word of the snippet that the grammar must colour as a keyword.
+    const SAMPLE_SNIPPETS: &[(&str, &str, &str, &str)] = &[
+        ("zig", "main.zig", "pub fn main() void {}\n", "pub"),
+        ("kotlin", "Main.kt", "fun main() {\n    val name = \"Grove\"\n}\n", "fun"),
+        ("gyro", "main.gyro", "fn main() {\n    let name = 1\n}\n", "fn"),
+        ("csharp", "Program.cs", "using System;\nclass Program { }\n", "using"),
+        ("java", "Main.java", "import java.util.List;\nclass Main { }\n", "import"),
+        ("php", "index.php", "<?php\nfunction main() { }\n", "function"),
+        ("ruby", "main.rb", "def main\n  puts 1\nend\n", "def"),
+        ("swift", "main.swift", "func main() {\n    let name = 1\n}\n", "func"),
+        ("dart", "main.dart", "void main() {\n  var name = 1;\n}\n", "void"),
+        ("elixir", "main.ex", "defmodule Main do\nend\n", "defmodule"),
+        ("haskell", "Main.hs", "module Main where\nmain = pure ()\n", "module"),
+        ("scala", "Main.scala", "object Main {\n  val name = 1\n}\n", "object"),
+    ];
+
+    /// The grammar spec a sample extension's manifest entry describes, with its files read from the extension's directory.
+    fn sample_grammar(root: &Path, grammar: &Value) -> editor_core::syntax::GrammarSpec {
+        let text = |key: &str| grammar.get(key).and_then(Value::as_str).map(str::to_string);
+        let list = |key: &str| -> Vec<String> {
+            let items = grammar.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+            items.iter().filter_map(Value::as_str).map(str::to_string).collect()
         };
-        let rejected = editor_core::syntax::set_grammars(vec![spec]);
+        let language = text("language").unwrap();
+        let read_text = |key: &str| text(key).map(|path| std::fs::read_to_string(root.join(path)).unwrap());
+        editor_core::syntax::GrammarSpec {
+            symbol: text("symbol").unwrap_or_else(|| language.clone()),
+            wasm: std::fs::read(root.join(text("wasm").unwrap())).unwrap(),
+            highlights: read_text("highlights").unwrap(),
+            injections: read_text("injections"),
+            locals: read_text("locals"),
+            extensions: list("extensions"),
+            file_names: list("fileNames"),
+            language,
+        }
+    }
+
+    /// Every grammar of every sample extension loads with its queries, none is rejected (for
+    /// claiming a language Grove has built in, say), and each colours a snippet with a keyword.
+    #[test]
+    fn the_sample_extension_grammars_highlight_their_languages() {
+        let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/extensions");
+        let mut specs = Vec::new();
+        for entry in std::fs::read_dir(&samples).unwrap() {
+            let root = entry.unwrap().path();
+            let Ok(manifest) = std::fs::read_to_string(root.join("package.json")) else {
+                continue;
+            };
+            let manifest: Value = serde_json::from_str(&manifest).unwrap();
+            let grammars = manifest["grove"]["grammars"].as_array().cloned().unwrap_or_default();
+            specs.extend(grammars.iter().map(|grammar| sample_grammar(&root, grammar)));
+        }
+        let languages: Vec<String> = specs.iter().map(|spec| spec.language.clone()).collect();
+        let rejected = editor_core::syntax::set_grammars(specs);
         assert!(rejected.is_empty(), "{rejected:?}");
 
-        let answer = highlight("fun main() {\n    val name = \"Grove\"\n}\n", "Main.kt");
-        assert_eq!(answer["language"], json!("kotlin"));
-        let first_line = answer["lines"][0].as_array().unwrap();
-        assert!(first_line.iter().any(|run| run[0] == json!(0) && run[1] == json!(3) && run[2] == json!("keyword")), "{first_line:?}");
+        for language in &languages {
+            let Some((_, file_name, snippet, keyword)) = SAMPLE_SNIPPETS.iter().find(|sample| sample.0 == language) else {
+                panic!("{language} has no entry in SAMPLE_SNIPPETS");
+            };
+            let answer = highlight(snippet, file_name);
+            assert_eq!(answer["language"], json!(language), "{file_name} was not read as {language}");
+            let (line, text) = snippet.lines().enumerate().find(|(_, text)| text.contains(keyword)).unwrap();
+            let start = text.find(keyword).unwrap();
+            let end = start + keyword.len();
+            let runs = answer["lines"][line].as_array().unwrap();
+            assert!(
+                runs.iter().any(|run| run[0] == json!(start) && run[1] == json!(end) && run[2] == json!("keyword")),
+                "{language}: no keyword run over {keyword:?} in {runs:?}"
+            );
+        }
     }
 }

@@ -93,7 +93,7 @@
     <Text style={{ color: p.muted, truncate: true }}>{component.path}</Text>
   </View>
 {:else if component.type === "code"}
-  <CodeBlock code={component.code} {limit} />
+  <CodeBlock code={component.code} language={component.language} {limit} />
 {:else if component.type === "diff"}
   <DiffView diff={component} {limit} />
 {:else if component.type === "table"}

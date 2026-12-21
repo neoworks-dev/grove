@@ -26,6 +26,47 @@ export interface Run {
   italic?: boolean;
 }
 
+/** The file extensions of the fence languages that are not an extension themselves, such as `typescript`. */
+const FENCE_EXTENSIONS: Record<string, string> = {
+  typescript: "ts",
+  javascript: "js",
+  python: "py",
+  rust: "rs",
+  golang: "go",
+  ruby: "rb",
+  shell: "sh",
+  bash: "sh",
+  zsh: "sh",
+  console: "sh",
+  markdown: "md",
+  csharp: "cs",
+  "c#": "cs",
+  "c++": "cpp",
+  kotlin: "kt",
+  haskell: "hs",
+  elixir: "ex",
+  yml: "yaml",
+};
+
+/**
+ * The file name the host tells a fence's language by (`typescript` is `code.ts`), or null when the
+ * fence names no language. A language that is its own extension, such as `rs`, is taken as it is.
+ */
+export function pathOfFence(language: string | undefined): string | null {
+  if (language === undefined) {
+    return null;
+  }
+  const name = language.trim().toLowerCase();
+  if (name === "") {
+    return null;
+  }
+  const extension = FENCE_EXTENSIONS[name];
+  if (extension !== undefined) {
+    return `code.${extension}`;
+  }
+  return `code.${name}`;
+}
+
 /** The style the table gives a highlight name, else its dotted prefix's (`keyword.return` takes `keyword`). */
 export function styleOf(name: string, syntax: Record<string, SyntaxStyle>): SyntaxStyle | undefined {
   let candidate = name;

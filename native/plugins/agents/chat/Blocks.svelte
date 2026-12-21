@@ -60,7 +60,7 @@
       {:else if row.kind === "openui"}
         <View style={{ flex: 1, minWidth: 0 }}><OpenUi ui={row.ui} {ref} inset={ITEM_INSET + indentWidth(row)} /></View>
       {:else if row.kind === "code"}
-        <View style={{ flex: 1, minWidth: 0 }}><CodeBlock code={row.code} /></View>
+        <View style={{ flex: 1, minWidth: 0 }}><CodeBlock code={row.code} language={row.language} /></View>
       {:else}
         <View style={{ flex: 1, height: 1, background: p.border, marginY: p.space.s, alignSelf: "center" }} />
       {/if}

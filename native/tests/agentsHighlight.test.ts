@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Highlighter, runsOf, styleOf, type HostHighlight } from "../plugins/agents/highlight";
+import { Highlighter, pathOfFence, runsOf, styleOf, type HostHighlight } from "../plugins/agents/highlight";
 import { highlightDiffLines } from "../plugins/agents/chat/highlightedLines";
 import { DARK_SYNTAX } from "../plugins/theme/editorTheme";
 
@@ -54,5 +54,14 @@ describe("syntax colours for the chat's code", () => {
     expect(runs?.get(lines[1])?.[0]).toEqual({ text: "let", color: DARK_SYNTAX.keyword as string });
     expect(runs?.has(lines[0])).toBe(false);
     expect(await highlightDiffLines(highlighter, lines, undefined, DARK_SYNTAX)).toBeUndefined();
+  });
+
+  test("a fence's language names the file the host highlights it as", () => {
+    expect(pathOfFence("typescript")).toBe("code.ts");
+    expect(pathOfFence("Rust")).toBe("code.rs");
+    expect(pathOfFence("bash")).toBe("code.sh");
+    expect(pathOfFence("go")).toBe("code.go");
+    expect(pathOfFence(undefined)).toBeNull();
+    expect(pathOfFence(" ")).toBeNull();
   });
 });

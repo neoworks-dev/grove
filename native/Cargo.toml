@@ -7,10 +7,10 @@ description = "Grove on svelte-gpui: the native app, with the editor from svelte
 [dependencies]
 # Pinned to the same commit as the runtime in package.json, so the protocol matches. The editor's
 # crates come from the same commit, so they build against the same host.
-svelte_gpui_host = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "cd7823a6b54c2cd02bbb922a6d66147e9a855fdd" }
-svelte-gpui-editor = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "cd7823a6b54c2cd02bbb922a6d66147e9a855fdd" }
-editor-core = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "cd7823a6b54c2cd02bbb922a6d66147e9a855fdd" }
-lsp-client = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "cd7823a6b54c2cd02bbb922a6d66147e9a855fdd" }
+svelte_gpui_host = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "976a791093114e72782af781b5d4562645591753" }
+svelte-gpui-editor = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "976a791093114e72782af781b5d4562645591753" }
+editor-core = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "976a791093114e72782af781b5d4562645591753" }
+lsp-client = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "976a791093114e72782af781b5d4562645591753" }
 serde_json = "1"
 alacritty_terminal = "0.26"
 parking_lot = "0.12"
@@ -27,6 +27,9 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 serde = { version = "1", features = ["derive"] }
 
 [patch.crates-io]
-xattr = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "cd7823a6b54c2cd02bbb922a6d66147e9a855fdd" }
+xattr = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "976a791093114e72782af781b5d4562645591753" }
 # GPUI with svelte-gpui's text cache fix, which keeps a pane resize from shaping all text again.
-gpui = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "cd7823a6b54c2cd02bbb922a6d66147e9a855fdd" }
+gpui = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "976a791093114e72782af781b5d4562645591753" }
+# tree-sitter 0.25.10 with the supertype tables of ABI 15 wasm grammars loaded, so an
+# extension's query with a supertype pattern no longer crashes the app (#557).
+tree-sitter = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "976a791093114e72782af781b5d4562645591753" }

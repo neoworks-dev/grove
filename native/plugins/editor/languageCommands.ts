@@ -27,7 +27,6 @@ export const LANGUAGE_COMMANDS: LanguageCommand[] = [
 
 /** The keys of those commands, by command id. */
 export const LANGUAGE_KEYS: { command: string; keys: string; description: string }[] = [
-  { command: "editor.showHover", keys: "ctrl+k ctrl+i", description: "Show hover" },
   { command: "editor.goToDefinition", keys: "f12", description: "Go to definition" },
   { command: "editor.findReferences", keys: "shift+f12", description: "Find all references" },
   { command: "editor.goToImplementation", keys: "ctrl+f12", description: "Go to implementations" },

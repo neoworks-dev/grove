@@ -20,6 +20,7 @@ import {
   type LayoutNode,
   type SplitDirection,
 } from "./layoutTree";
+import { neighbourOf, type PaneDirection } from "./paneNeighbour";
 import type { LayoutStore, SavedLayout } from "./store";
 import { nextZoom, ZOOM_FIELD, zoomOfState, type ZoomDirection } from "./zoom";
 
@@ -347,6 +348,15 @@ export class LayoutService extends Service implements LayoutHost {
     const panes = leaves(this.rootNode);
     const index = panes.findIndex((pane) => pane.id === this.focusedId);
     this.focus(panes[(index + 1) % panes.length].id);
+  }
+
+  /** Moves the focus to the pane on one side of the focused one; at the edge of the layout it stays. */
+  focusDirection(direction: PaneDirection): void {
+    const neighbour = neighbourOf(this.rootNode, this.focusedId, direction);
+    if (neighbour === null) {
+      return;
+    }
+    this.focus(neighbour);
   }
 
   /** Closes the focused pane. */

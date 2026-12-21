@@ -11,11 +11,17 @@ import { WINDOW_VIM_KEYS } from "../plugins/layout/windowKeys";
 import type { PickerSource } from "../plugins/picker/service";
 import { LEADER_GROUPS } from "../plugins/which-key/leaderGroups";
 
-/** A window key event as svelte-gpui delivers it. */
-function press(key: string): KeyEventInput {
+/** A window key event as svelte-gpui delivers it; `ctrl+h` is h with Ctrl held. */
+function press(token: string): KeyEventInput {
+  let key = token;
+  let ctrlKey = false;
+  if (token.startsWith("ctrl+")) {
+    key = token.slice("ctrl+".length);
+    ctrlKey = true;
+  }
   return {
     key,
-    ctrlKey: false,
+    ctrlKey,
     altKey: false,
     shiftKey: false,
     metaKey: false,

@@ -26,6 +26,7 @@ export const panel = {
       group: "View",
       run: () => service.toggle(),
     });
-    ctx.keymap.bind({ id: "panel.toggle", keys: "ctrl+j", command: "panel.toggle", description: "Toggle bottom panel" });
+    // Under LazyVim's `space u` toggles; Ctrl+J moves to the pane below.
+    ctx.keymap.bind({ id: "panel.toggle", keys: "leader u p", command: "panel.toggle", description: "Toggle bottom panel" });
   },
 };

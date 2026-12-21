@@ -264,7 +264,6 @@ function registerKeys(ctx: Context, service: EditorService): void {
   // The editor takes Ctrl-S itself, so these use keys it leaves alone and reach the keymap.
   ctx.keymap.bind([
     { id: "editor.save", keys: "ctrl+alt+s", command: "editor.save", description: "Save file" },
-    { id: "editor.save.chord", keys: "ctrl+k f2", command: "editor.save", description: "Save file" },
     { id: "file.open", keys: "ctrl+o", command: "file.open", description: "Open file" },
     ...LANGUAGE_KEYS.map((key) => ({ id: key.command, ...key })),
     { id: "file.closeTab", keys: "ctrl+w", command: "file.closeTab", description: "Close tab" },

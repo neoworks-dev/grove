@@ -7,6 +7,7 @@ import type { Context } from "@neoworks/extension-system";
 import EmptyPane from "./EmptyPane.svelte";
 import LayoutView from "./LayoutView.svelte";
 import { hostLayoutFiles } from "./hostFiles";
+import type { PaneDirection } from "./paneNeighbour";
 import { LayoutService } from "./service";
 import { LayoutStore } from "./store";
 import { WINDOW_VIM_KEYS } from "./windowKeys";
@@ -69,15 +70,26 @@ function registerCommands(ctx: Context, service: LayoutService): void {
   ctx.commands.register({ id: "window.splitDown", title: "Split down", group: "Window", run: () => service.splitFocused("column") });
   ctx.commands.register({ id: "window.close", title: "Close pane", group: "Window", when: hasSeveralPanes, run: () => service.closeFocused() });
   ctx.commands.register({ id: "window.focusNext", title: "Focus next pane", group: "Window", when: hasSeveralPanes, run: () => service.focusNext() });
-  ctx.keymap.bind([
-    { id: "window.splitRight", keys: "ctrl+k v", command: "window.splitRight", description: "Split right" },
-    { id: "window.splitDown", keys: "ctrl+k s", command: "window.splitDown", description: "Split down" },
-    { id: "window.close", keys: "ctrl+k w", command: "window.close", description: "Close pane" },
-    { id: "window.focusNext", keys: "ctrl+k n", command: "window.focusNext", description: "Focus next pane" },
-    ...WINDOW_VIM_KEYS,
-  ]);
+  for (const direction of PANE_DIRECTIONS) {
+    ctx.commands.register({
+      id: `window.focus.${direction.name}`,
+      title: `Focus the pane ${direction.title}`,
+      group: "Window",
+      when: hasSeveralPanes,
+      run: () => service.focusDirection(direction.name),
+    });
+  }
+  ctx.keymap.bind(WINDOW_VIM_KEYS);
   registerZoom(ctx, service);
 }
+
+/** The sides the focus moves to, with how the palette names each. */
+const PANE_DIRECTIONS: { name: PaneDirection; title: string }[] = [
+  { name: "left", title: "to the left" },
+  { name: "down", title: "below" },
+  { name: "up", title: "above" },
+  { name: "right", title: "to the right" },
+];
 
 /**
  * Registers zooming the focused pane, and its keys. Ctrl + is bound as the `+` key, which has a key

@@ -632,10 +632,13 @@ export class PullReviewService extends Service {
     if (picked !== undefined) {
       return { key: branchKey(picked), number: null, baseBranch: picked, fetch: false };
     }
-    const answer = await this.deps.runGh({
-      args: ["pr", "view", "--json", "number,baseRefName"],
-      cwd: worktree.path,
-    });
+    const args = ["pr", "view", "--json", "number,baseRefName"];
+    const reviewNumber = reviewNumberOf(worktree.name);
+    if (reviewNumber !== null) {
+      // A review worktree can be detached, where `gh pr view` finds no branch to look up.
+      args.splice(2, 0, String(reviewNumber));
+    }
+    const answer = await this.deps.runGh({ args, cwd: worktree.path });
     if (answer.error !== null) {
       return null;
     }
@@ -813,6 +816,15 @@ export class PullReviewService extends Service {
 /** The name of the worktree a pull request is reviewed in. */
 export function reviewWorktreeName(number: number): string {
   return `pr-${number}`;
+}
+
+/** The pull request number a review worktree is named for, or null for any other worktree. */
+function reviewNumberOf(worktreeName: string): number | null {
+  const match = /^pr-(\d+)$/.exec(worktreeName);
+  if (match === null) {
+    return null;
+  }
+  return Number(match[1]);
 }
 
 /** Whether git refused a checkout because the branch is checked out in another worktree; older git words it differently. */

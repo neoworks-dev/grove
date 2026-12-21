@@ -84,13 +84,21 @@ async function bootWorktreeReview(options: Boot = {}) {
       if (diverged && !request.args.includes("--force")) {
         return { stdout: "", error: { kind: "failed", message: "fatal: Not possible to fast-forward, aborting.", code: 1 } };
       }
+      const detached = request.args.includes("--detach");
       list = list.map((worktree) => {
         if (worktree.path !== request.cwd) {
           return worktree;
         }
+        if (detached) {
+          return { ...worktree, branch: "HEAD", isDetached: true, dirty: options.dirtyAfterCheckout === true };
+        }
         return { ...worktree, branch: "feature/format", isDetached: false, dirty: options.dirtyAfterCheckout === true };
       });
       return { stdout: "", error: null };
+    }
+    const inWorktree = list.find((worktree) => worktree.path === request.cwd);
+    if (request.args[1] === "view" && request.args[2] !== "12" && inWorktree !== undefined && inWorktree.isDetached) {
+      return { stdout: "", error: { kind: "failed", message: "could not determine current branch: not on any branch", code: 1 } };
     }
     if (request.cwd !== undefined && request.cwd.includes("/.worktrees/pr-12")) {
       return { stdout: '{"number":12,"baseRefName":"main"}', error: null };
@@ -167,6 +175,7 @@ describe("reviewing a pull request in a worktree of its own", () => {
       ["pr", "checkout", "12", "--detach"],
     ]);
     expect(workspace.selectedWorktree()?.name).toBe("pr-12");
+    expect(service.active()?.number).toBe(12);
   });
 
   test("a pull request that is refused is told with gh's words, and the worktree it made is removed again", async () => {

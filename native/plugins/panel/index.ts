@@ -12,13 +12,13 @@ export interface PanelConfig {
 
 export const panel = {
   name: "panel",
-  inject: ["slots", "commands", "keymap"],
+  inject: ["slots", "commands", "keymap", "layout"],
   apply(ctx: Context, config: PanelConfig | undefined) {
     let openAtStart = true;
     if (config && config.open !== undefined) {
       openAtStart = config.open;
     }
-    const service = new PanelService(ctx, openAtStart);
+    const service = new PanelService(ctx, openAtStart, ctx.layout);
     ctx.slots.register("panel.host", { id: "panel", component: PanelHost, props: { panel: service } });
     ctx.commands.register({
       id: "panel.toggle",

@@ -45,6 +45,8 @@ export type PaneClosedListener = (leafId: string) => void;
 export class LayoutService extends Service implements LayoutHost {
   private rootNode: LayoutNode;
   private focusedId: string;
+  /** What the parts of the window outside the tree keep with the layout, by name. */
+  private extras: Record<string, unknown> = {};
   private collapsingId: string | null = null;
   private newPaneTypeId: string | null;
   private splitListeners: PaneSplitListener[] = [];
@@ -85,7 +87,7 @@ export class LayoutService extends Service implements LayoutHost {
       return this.restoring;
     }
     const previous = this.project;
-    const leaving: SavedLayout = { root: this.rootNode, focusedLeafId: this.focusedId };
+    const leaving: SavedLayout = { root: this.rootNode, focusedLeafId: this.focusedId, extras: this.extras };
     this.project = project;
     this.switching += 1;
     this.cancelPendingSave();
@@ -137,9 +139,7 @@ export class LayoutService extends Service implements LayoutHost {
   /** Shows a project's kept layout; without one, the layout shown when `adoptShown`, else a single default pane. */
   private putInPlace(saved: SavedLayout | null, adoptShown: boolean): void {
     if (saved !== null) {
-      this.rootNode = saved.root;
-      this.focusedId = saved.focusedLeafId;
-      this.restoredFromSave = true;
+      this.take(saved);
       return;
     }
     if (adoptShown) {
@@ -148,7 +148,19 @@ export class LayoutService extends Service implements LayoutHost {
     const first = createLeaf(this.defaultPaneTypeId);
     this.rootNode = first;
     this.focusedId = first.id;
+    this.extras = {};
     this.restoredFromSave = false;
+  }
+
+  /** Shows a kept layout as the one in place. */
+  private take(saved: SavedLayout): void {
+    this.rootNode = saved.root;
+    this.focusedId = saved.focusedLeafId;
+    this.extras = {};
+    if (saved.extras !== undefined) {
+      this.extras = saved.extras;
+    }
+    this.restoredFromSave = true;
   }
 
   /** Drops a save that is waiting to run. */
@@ -183,9 +195,7 @@ export class LayoutService extends Service implements LayoutHost {
     try {
       const saved = await store.load();
       if (saved !== null) {
-        this.rootNode = saved.root;
-        this.focusedId = saved.focusedLeafId;
-        this.restoredFromSave = true;
+        this.take(saved);
         this.changes.notify();
       }
     } catch (error) {
@@ -213,7 +223,7 @@ export class LayoutService extends Service implements LayoutHost {
     if (store === null || this.switching > 0) {
       return;
     }
-    store.save({ root: this.rootNode, focusedLeafId: this.focusedId }, this.project).catch((error) => {
+    store.save({ root: this.rootNode, focusedLeafId: this.focusedId, extras: this.extras }, this.project).catch((error) => {
       this.ctx.logger.warn(`layout: could not save the layout: ${String(error)}`);
     });
   }
@@ -282,6 +292,18 @@ export class LayoutService extends Service implements LayoutHost {
       return {};
     }
     return leaf.paneState;
+  }
+
+  /** What a part of the window outside the tree kept under a name with the layout shown, or undefined. Reactive. */
+  extra(name: string): unknown {
+    this.changes.track();
+    return this.extras[name];
+  }
+
+  /** Keeps a value under a name with the layout shown, for a part of the window outside the tree. */
+  setExtra(name: string, value: unknown): void {
+    this.extras = { ...this.extras, [name]: value };
+    this.changed();
   }
 
   /** Records what a pane shows, keeping the fields of `patch` over what it kept before. */

@@ -16,10 +16,14 @@ export interface LayoutFiles {
   writeText(path: string, text: string): Promise<void>;
 }
 
-/** A layout as it is kept: the tree and the pane that had the focus. */
+/**
+ * A layout as it is kept: the tree, the pane that had the focus, and what the parts of the window
+ * outside the tree keep by name, such as whether the bottom panel is open.
+ */
 export interface SavedLayout {
   root: LayoutNode;
   focusedLeafId: string;
+  extras?: Record<string, unknown>;
 }
 
 /** The version of the file's layout. */
@@ -59,12 +63,20 @@ export function parseLayout(raw: string): SavedLayout | null {
   if (typeof fields.focusedLeafId === "string" && findLeaf(root, fields.focusedLeafId) !== null) {
     focusedLeafId = fields.focusedLeafId;
   }
-  return { root, focusedLeafId };
+  let extras: Record<string, unknown> = {};
+  if (typeof fields.extras === "object" && fields.extras !== null && !Array.isArray(fields.extras)) {
+    extras = fields.extras as Record<string, unknown>;
+  }
+  return { root, focusedLeafId, extras };
 }
 
 /** The text of the file for a layout. */
 export function writeLayout(layout: SavedLayout): string {
-  return JSON.stringify({ version: FILE_VERSION, root: layout.root, focusedLeafId: layout.focusedLeafId }, null, 2);
+  let extras: Record<string, unknown> = {};
+  if (layout.extras !== undefined) {
+    extras = layout.extras;
+  }
+  return JSON.stringify({ version: FILE_VERSION, root: layout.root, focusedLeafId: layout.focusedLeafId, extras }, null, 2);
 }
 
 export class LayoutStore {

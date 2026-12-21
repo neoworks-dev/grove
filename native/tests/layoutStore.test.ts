@@ -3,6 +3,7 @@ import { Context as RootContext, type Context } from "@neoworks/extension-system
 import { leaves } from "../plugins/layout/layoutTree";
 import { LayoutService } from "../plugins/layout/service";
 import { LayoutStore, layoutPath, parseLayout, type LayoutFiles } from "../plugins/layout/store";
+import { PanelService } from "../plugins/panel/service";
 
 /** A data directory in memory. */
 function memoryFiles(): LayoutFiles & { written: Map<string, string> } {
@@ -36,6 +37,20 @@ async function makeLayout(): Promise<LayoutService> {
     },
   });
   return layout;
+}
+
+/** A bottom panel that starts open and keeps its state with a layout, as the plugin makes it. */
+async function makePanel(layout: LayoutService): Promise<PanelService> {
+  const root = new RootContext();
+  let panel!: PanelService;
+  await root.plugin({
+    name: "panel-test",
+    apply: (ctx: Context) => {
+      panel = new PanelService(ctx, true, layout);
+    },
+  });
+  await layout.ready();
+  return panel;
 }
 
 describe("the layout between runs", () => {
@@ -100,6 +115,27 @@ describe("the layout between runs", () => {
     expect(layout.paneState(chatLeaf)).toEqual({ sessionId: "grove-chat" });
     expect(layout.wasRestored()).toBe(true);
     expect(shown).toEqual([false, false, true]);
+  });
+
+  test("a bottom panel closed stays closed in the next run, and each project keeps its own", async () => {
+    const files = memoryFiles();
+    const first = await makeLayout();
+    await first.restoreFrom(new LayoutStore(files));
+    await first.showProject("/work/grove");
+    const firstPanel = await makePanel(first);
+    expect(firstPanel.isOpen()).toBe(true);
+    firstPanel.close();
+    await Bun.sleep(600);
+
+    const second = await makeLayout();
+    await second.restoreFrom(new LayoutStore(files));
+    const secondPanel = await makePanel(second);
+    await second.showProject("/work/grove");
+    expect(secondPanel.isOpen()).toBe(false);
+    await second.showProject("/work/other");
+    expect(secondPanel.isOpen()).toBe(true);
+    await second.showProject("/work/grove");
+    expect(secondPanel.isOpen()).toBe(false);
   });
 
   test("a change to the old layout while the new one loads is not kept in either", async () => {

@@ -27,6 +27,7 @@ import { panel } from "./panel";
 import { promptBlame } from "./prompt-blame";
 import { pullReview } from "./pull-review";
 import { reviewComments } from "./review-comments";
+import { agentAsk } from "./agent-ask";
 import { reviewThreads } from "./review-threads";
 import { picker } from "./picker";
 import { placeholderPanel } from "./placeholders";
@@ -72,6 +73,7 @@ export const corePlugins: PluginCatalog = {
   diff,
   "git-gutter": gitGutter,
   "review-comments": reviewComments,
+  "agent-ask": agentAsk,
   "review-threads": reviewThreads,
   "prompt-blame": promptBlame,
   lsp,

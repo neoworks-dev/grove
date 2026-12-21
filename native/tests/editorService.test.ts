@@ -404,6 +404,10 @@ describe("vim keys", () => {
     mode("INSERT");
     expect(setup.editor.acceptsLeaderKey()).toBe(false);
     mode("VISUAL");
+    expect(setup.editor.acceptsLeaderKey()).toBe(true);
+    mode("V-LINE");
+    expect(setup.editor.acceptsLeaderKey()).toBe(true);
+    mode("VISUAL", "i");
     expect(setup.editor.acceptsLeaderKey()).toBe(false);
     mode("NORMAL", "2d");
     expect(setup.editor.acceptsLeaderKey()).toBe(false);

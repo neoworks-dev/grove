@@ -249,6 +249,9 @@ function decorationsOfLines(line: number, endLine: number): Decoration[] {
 /** What a pane hides when nothing asked it to; one array, so a view does not see a new value each time. */
 const NO_SOURCES: string[] = [];
 
+/** The vim modes in which a bare space starts a leader sequence, as in LazyVim: normal and every visual mode. */
+const LEADER_MODES = ["NORMAL", "VISUAL", "V-LINE", "V-BLOCK"];
+
 export class EditorService extends Service {
   private documentsById = new Map<number, BufferInfo>();
   private paneTabs = new Map<string, PaneTabs>();
@@ -573,8 +576,8 @@ export class EditorService extends Service {
 
   /**
    * Whether a bare space may start a leader sequence now: the focused pane is an editor on vim's keys,
-   * in normal mode with nothing half typed, or an editor pane with no file open, which has nothing
-   * to type into. In any other state the editor takes the space. Reactive.
+   * in normal or visual mode with nothing half typed, or an editor pane with no file open, which has
+   * nothing to type into. In any other state the editor takes the space. Reactive.
    */
   acceptsLeaderKey(): boolean {
     if (this.keymap() !== "vim" || this.prompt() !== null) {
@@ -584,7 +587,10 @@ export class EditorService extends Service {
       return this.focusedEditorPaneIsEmpty();
     }
     const status = this.vimStatus();
-    return status.mode === "NORMAL" && status.pending === "" && status.commandLine === null;
+    if (!LEADER_MODES.includes(status.mode)) {
+      return false;
+    }
+    return status.pending === "" && status.commandLine === null;
   }
 
   /** Whether the focused pane is an editor pane with no file open in it. Reactive. */

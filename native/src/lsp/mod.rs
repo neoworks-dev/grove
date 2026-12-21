@@ -4,7 +4,7 @@
 //! definition) without a hop through the UI.
 //!
 //! Servers start when a file of a language that has one is opened (see
-//! `lsp_client::registry`), and stop when the app exits. A server that dies is shown in the
+//! `lsp_client::registry`), and stop when the last file they serve is closed or the app exits. A server that dies is shown in the
 //! status bar and can be started again.
 //!
 //! Events, on the app's `listen` channel:
@@ -334,6 +334,22 @@ impl LspStore {
         }
         self.start_client(server, spec, &root);
         drop(documents);
+        self.emit_status();
+    }
+
+    /// Stops a server no open document needs, and drops it from the list. The process is shut
+    /// down on a thread of its own, since a server may take a while to answer.
+    fn stop_server(&self, server: u64) {
+        let client = {
+            let mut state = self.state();
+            let Some(at) = state.servers.iter().position(|entry| entry.id == server) else {
+                return;
+            };
+            state.servers.remove(at).client
+        };
+        if let Some(client) = client {
+            std::thread::spawn(move || client.shutdown(SHUTDOWN_TIMEOUT));
+        }
         self.emit_status();
     }
 
@@ -710,13 +726,21 @@ impl DocumentObserver for LspStore {
         client.notify_document("textDocument/didSave", sync::did_save_params(&uri, included));
     }
 
-    /// Tells the server the document is closed, and forgets it.
+    /// Tells the server the document is closed, and forgets it. A server left with no open
+    /// document is stopped.
     fn closed(&self, id: DocumentId) {
         let client = self.client_for(id);
-        self.state().tracked.remove(&id);
+        let idle = {
+            let mut state = self.state();
+            let removed = state.tracked.remove(&id);
+            removed.map(|tracked| tracked.server).filter(|server| !state.tracked.values().any(|other| other.server == *server))
+        };
         self.inner.lint_runs.forget(id);
         if let Some((client, uri)) = client {
             client.notify_document("textDocument/didClose", sync::did_close_params(&uri));
+        }
+        if let Some(server) = idle {
+            self.stop_server(server);
         }
     }
 }
@@ -840,6 +864,23 @@ mod tests {
         documents.apply(id, &Command::Undo).unwrap();
         store.restart(server);
         wait_until("the restarted server to be ready", || state_of(&store) == "ready");
+        store.shutdown();
+    }
+
+    #[test]
+    fn closing_the_last_file_a_server_serves_stops_it() {
+        let Some(fixture) = fixture("idle", "fine\n") else {
+            return;
+        };
+        std::fs::write(fixture.directory.join("src/lib.rs"), "fine\n").unwrap();
+        let (documents, store) = store_for(&fixture);
+        let first = documents.open(&fixture.directory.join("src/main.rs").display().to_string()).unwrap().id;
+        let second = documents.open(&fixture.directory.join("src/lib.rs").display().to_string()).unwrap().id;
+        wait_until("the server to be ready", || state_of(&store) == "ready");
+        documents.close(first);
+        assert_eq!(store.summaries().as_array().unwrap().len(), 1, "one file is still open");
+        documents.close(second);
+        assert_eq!(store.summaries(), json!([]));
         store.shutdown();
     }
 

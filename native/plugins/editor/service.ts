@@ -259,6 +259,8 @@ export class EditorService extends Service {
   private cursorsById = new Map<number, CursorInfo>();
   /** The decoration sources a pane's tab leaves out, by `leafId:tabKey`. */
   private hiddenSources = new Map<string, string[]>();
+  /** The editor pane that last took the focus, whose file `lastFocusedPath` names. */
+  private lastFocusedLeafId: string | null = null;
   /** Who wants a pane's plain Tab left to the app, from `passTabWhen`. */
   private tabTakers: ((leafId: string) => boolean)[] = [];
   /** The document a pane's tab draws read-only beside its own, by `leafId:tabKey`: the old side of a side-by-side diff. */
@@ -621,7 +623,23 @@ export class EditorService extends Service {
 
   /** Gives a pane the focus, as pressing in its editor does. */
   focusPane(leafId: string): void {
+    this.lastFocusedLeafId = leafId;
     this.panes.focus(leafId);
+  }
+
+  /**
+   * The path of the file the editor pane that last had the focus shows, which stays the editor's
+   * file while another pane, such as the agent's, has the focus. Null when that pane shows none.
+   */
+  lastFocusedPath(): string | null {
+    if (this.lastFocusedLeafId === null) {
+      return null;
+    }
+    const active = this.activeIn(this.lastFocusedLeafId);
+    if (active === null || active.path === "") {
+      return null;
+    }
+    return active.path;
   }
 
   /** Whether a pane has the focus. Reactive. */

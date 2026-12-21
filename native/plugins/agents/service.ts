@@ -89,6 +89,8 @@ export interface AgentWorkspace {
   selectedWorktree(): Worktree | null;
   /** Calls the listener when another worktree is selected; returns the call that stops it. */
   onSelectionChange(listener: () => void): () => void;
+  /** The absolute path of the file the editor shows, or null when it shows none. */
+  editedFile(): string | null;
 }
 
 /** How the chat shows a file or a change in the rest of the app. */
@@ -873,13 +875,36 @@ export class AgentsService extends Service {
     }
   }
 
-  /** Where a new session works: the shown worktree, else the daemon's own default. */
+  /**
+   * Where a new session works: the worktree of the file the editor shows, else the selected
+   * worktree, else the daemon's own default.
+   */
   private newSessionDirectory(): string | undefined {
+    const edited = this.editedWorktree();
+    if (edited !== null) {
+      return edited;
+    }
     const selected = this.workspace.selectedWorktree();
     if (selected === null) {
       return undefined;
     }
     return selected.path;
+  }
+
+  /** The open worktree that holds the editor's file, the one with the longest root when several do; else null. */
+  private editedWorktree(): string | null {
+    const path = this.workspace.editedFile();
+    if (path === null) {
+      return null;
+    }
+    let found: string | null = null;
+    for (const worktree of this.workspace.worktrees()) {
+      const holds = path.startsWith(`${worktree.path}/`);
+      if (holds && (found === null || worktree.path.length > found.length)) {
+        found = worktree.path;
+      }
+    }
+    return found;
   }
 
   /** Makes a split of an agent pane show the same session as the pane it came from. */

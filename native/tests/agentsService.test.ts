@@ -652,6 +652,14 @@ describe("new sessions", () => {
     expect(agents.sessionOfPane(leaves(layout.root)[1].id)).toBe("s_new1");
   });
 
+  test("start in the worktree of the file the editor shows, over the selected one", async () => {
+    const { host, agents, workspace } = await setUp();
+    workspace.selectedId = "main";
+    workspace.edited = "/repo/.worktrees/feature/src/a.rs";
+    await agents.newSession();
+    expect(host.client.created).toEqual([{ cwd: "/repo/.worktrees/feature" }]);
+  });
+
   test("start the daemon first when it is not running", async () => {
     const { host, agents } = await setUp();
     host.running = false;

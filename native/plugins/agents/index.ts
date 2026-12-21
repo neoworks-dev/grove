@@ -9,7 +9,7 @@ import AgentPane from "./AgentPane.svelte";
 import { chatView } from "./chat/viewState";
 import { groveComponents } from "./groveComponents";
 import { groveTools } from "./groveTools";
-import { AGENT_PANE_TYPE, AgentsService, serviceOpeners } from "./service";
+import { AGENT_PANE_TYPE, AgentsService, serviceOpeners, type AgentWorkspace } from "./service";
 import SessionsView from "./SessionsView.svelte";
 import { createSuiteHost } from "./suiteHost";
 
@@ -18,7 +18,13 @@ export const agents = {
   inject: ["slots", "sidebar", "workspace", "commands", "keymap", "layout", "sidecar", "editor", "diff", "explorer", "github", "ripgrep", "checkout"],
   apply(ctx: Context) {
     const openers = serviceOpeners(ctx.editor, ctx.diff, ctx.github, ctx.ripgrep, ctx.checkout);
-    const service = new AgentsService(ctx, createSuiteHost(), ctx.layout, ctx.workspace, undefined, openers);
+    const workspace: AgentWorkspace = {
+      worktrees: () => ctx.workspace.worktrees(),
+      selectedWorktree: () => ctx.workspace.selectedWorktree(),
+      onSelectionChange: (listener) => ctx.workspace.onSelectionChange(listener),
+      editedFile: () => ctx.editor.lastFocusedPath(),
+    };
+    const service = new AgentsService(ctx, createSuiteHost(), ctx.layout, workspace, undefined, openers);
     ctx.effect(() => service.registerTools(groveTools(service)), "agents.tools");
     ctx.effect(() => service.registerComponents(groveComponents), "agents.components");
     ctx.slots.register("main", {

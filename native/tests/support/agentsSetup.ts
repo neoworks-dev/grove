@@ -40,6 +40,13 @@ export class FakeWorkspace implements AgentWorkspace {
   selectedWorktree(): Worktree | null {
     return this.list.find((candidate) => candidate.id === this.selectedId) ?? null;
   }
+
+  /** The file the editor shows, which a test sets; none at first. */
+  edited: string | null = null;
+
+  editedFile(): string | null {
+    return this.edited;
+  }
 }
 
 export interface AgentsSetup {

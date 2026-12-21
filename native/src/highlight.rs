@@ -61,4 +61,26 @@ mod tests {
         let unknown = highlight("whatever\n", "x.nonsense");
         assert_eq!(unknown["language"], Value::Null);
     }
+
+    /// The `grove-kotlin` sample extension's grammar loads and its queries compile, so Kotlin
+    /// files get colours once the extension is installed.
+    #[test]
+    fn the_kotlin_extension_grammar_highlights_kotlin() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/extensions/grove-kotlin");
+        let spec = editor_core::syntax::GrammarSpec {
+            language: "kotlin".into(),
+            symbol: "kotlin".into(),
+            wasm: std::fs::read(root.join("grammars/kotlin.wasm")).unwrap(),
+            highlights: std::fs::read_to_string(root.join("queries/highlights.scm")).unwrap(),
+            extensions: vec!["kt".into(), "kts".into()],
+            ..Default::default()
+        };
+        let rejected = editor_core::syntax::set_grammars(vec![spec]);
+        assert!(rejected.is_empty(), "{rejected:?}");
+
+        let answer = highlight("fun main() {\n    val name = \"Grove\"\n}\n", "Main.kt");
+        assert_eq!(answer["language"], json!("kotlin"));
+        let first_line = answer["lines"][0].as_array().unwrap();
+        assert!(first_line.iter().any(|run| run[0] == json!(0) && run[1] == json!(3) && run[2] == json!("keyword")), "{first_line:?}");
+    }
 }

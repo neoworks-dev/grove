@@ -1,0 +1,29 @@
+{
+  "name": "grove-kotlin",
+  "version": "0.1.0",
+  "description": "Kotlin for Grove: syntax highlighting from fwcd's tree-sitter grammar.",
+  "keywords": [
+    "grove-extension"
+  ],
+  "license": "MIT",
+  "files": [
+    "grammars",
+    "queries",
+    "LICENSE",
+    "package.json"
+  ],
+  "grove": {
+    "title": "Kotlin",
+    "grammars": [
+      {
+        "language": "kotlin",
+        "wasm": "grammars/kotlin.wasm",
+        "highlights": "queries/highlights.scm",
+        "extensions": [
+          "kt",
+          "kts"
+        ]
+      }
+    ]
+  }
+}

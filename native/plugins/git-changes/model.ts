@@ -2,7 +2,7 @@
 // staged, and what is not (changed tracked files and untracked ones). No host and no state, so
 // it runs under `bun test`.
 
-import type { DiffChangeType, DiffFile, ReviewFile } from "../../../src/shared/types";
+import type { DiffChangeType, DiffFile, ReviewFile } from "../../shared/types";
 import type { DiffBase } from "../diff/model";
 import { buildChangeTree, type ChangeTreeNode } from "../explorer/changeTree";
 import { CHANGE_LETTERS } from "../explorer/model";

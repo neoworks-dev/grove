@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
-import type { RepoInfo, Worktree } from "../../src/shared/types";
+import type { RepoInfo, Worktree } from "../shared/types";
 import { DEFAULT_WORKTREES_CONFIG, parseWorktreesConfig } from "../plugins/worktrees/config";
 import { WorktreesService } from "../plugins/worktrees/service";
 import { bootWorkspace, FakeDataFiles, settle } from "./support/fakeSidecar";

@@ -3,7 +3,7 @@
 // with a fake.
 
 import { invoke } from "@neoworks/svelte-gpui";
-import type { DiffFile } from "../../../src/shared/types";
+import type { DiffFile } from "../../shared/types";
 
 /** Git on a worktree, named by the path of its root. File paths are relative to it. */
 export interface ChangesHost {

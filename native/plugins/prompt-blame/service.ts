@@ -7,7 +7,7 @@
 // git-gutter's text is what the line shows.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { Worktree } from "../../../src/shared/types";
+import type { Worktree } from "../../shared/types";
 import type { DocumentEvent, EditorService } from "../editor/service";
 import { END_OF_LINE } from "../git-gutter/changes";
 import type { PromptBlameHost } from "./blameHost";

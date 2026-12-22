@@ -1,7 +1,7 @@
 // A stand-in for the native host's worktree commands, over a list the test owns, so the services
 // that make and remove worktrees run under `bun test`.
 
-import type { Worktree } from "../../../src/shared/types";
+import type { Worktree } from "../../shared/types";
 import type { NewWorktree, WorktreeComparison, WorktreesHost } from "../../plugins/worktrees/worktreesHost";
 
 export class FakeWorktreesHost implements WorktreesHost {

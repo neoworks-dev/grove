@@ -2,7 +2,7 @@
 // belongs to, and the words that say what a review compares with. No host and no state, so it
 // runs under `bun test`.
 
-import type { ReviewFile } from "../../../src/shared/types";
+import type { ReviewFile } from "../../shared/types";
 import { buildChangeTree, type ChangeTreeNode } from "../explorer/changeTree";
 
 /** What a review of a worktree compares the working tree with. */

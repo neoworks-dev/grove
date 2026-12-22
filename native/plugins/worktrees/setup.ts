@@ -2,7 +2,7 @@
 // checked in, so its commands are whatever the repository's author wrote: none runs before the user
 // has seen them and said yes. The yes holds until the commands change.
 
-import type { Worktree } from "../../../src/shared/types";
+import type { Worktree } from "../../shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { SetupCommands, WorktreesConfig } from "./config";
 import type { SetupStore } from "./setupStore";

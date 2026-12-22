@@ -2,7 +2,7 @@
 // service so the service runs under `bun test` with a fake.
 
 import { invoke } from "@neoworks/svelte-gpui";
-import type { Worktree } from "../../../src/shared/types";
+import type { Worktree } from "../../shared/types";
 import type { CommandResult, SetupHost } from "./setup";
 
 /** A worktree to make. */

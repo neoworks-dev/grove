@@ -14,7 +14,7 @@
   import type { WorkspaceService } from "../workspace/service";
   import type { WorktreesService } from "./service";
   import SetupNotice from "./SetupNotice.svelte";
-  import type { Worktree } from "../../../src/shared/types";
+  import type { Worktree } from "../../shared/types";
 
   interface Props {
     worktrees: WorktreesService;

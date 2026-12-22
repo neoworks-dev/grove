@@ -12,7 +12,7 @@
 // left as it is. The worktree is named `pr-<number>`, and closing the review removes it again.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { ReviewFile, Worktree } from "../../../src/shared/types";
+import type { ReviewFile, Worktree } from "../../shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { BranchChoice } from "../checkout/model";
 import type { GhRunner } from "../github/client";

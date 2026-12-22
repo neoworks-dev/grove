@@ -18,7 +18,7 @@
   import { holdModal } from "../frame/modal";
   import { colors, fontSize, radius } from "../theme/tokens";
   import type { WorkspaceService } from "../workspace/service";
-  import type { DiffChangeType, FileNode } from "../../../src/shared/types";
+  import type { DiffChangeType, FileNode } from "../../shared/types";
   import FileIconView from "./FileIconView.svelte";
   import { iconForFile, iconForFolder, type FileIcon } from "./fileIcons";
   import { changeColor } from "./changeColors";

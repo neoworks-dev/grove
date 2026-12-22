@@ -2,7 +2,7 @@
 // from the service so the service runs under `bun test` with a fake.
 
 import { invoke } from "@neoworks/svelte-gpui";
-import type { CommitsSince, ReviewBase, ReviewFile } from "../../../src/shared/types";
+import type { CommitsSince, ReviewBase, ReviewFile } from "../../shared/types";
 
 export interface ReviewHost {
   /** Where a worktree's branch left a base branch, whose remote copy `fetch` brings up to date first. Fails with a sentence when they share no history. */

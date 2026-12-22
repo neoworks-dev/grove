@@ -1,7 +1,7 @@
 // The colour a git change gives a file's name and its letter, as the explorer draws it and as
 // every other tree of changed files does.
 
-import type { DiffChangeType } from "../../../src/shared/types";
+import type { DiffChangeType } from "../../shared/types";
 import { colors } from "../theme/tokens";
 
 /** The colour of a git change in the active theme. Read at draw time, so it follows a theme switch. */

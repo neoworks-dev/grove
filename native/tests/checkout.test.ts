@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
-import type { RepoInfo, Worktree } from "../../src/shared/types";
+import type { RepoInfo, Worktree } from "../shared/types";
 import type { BranchesHost } from "../plugins/checkout/branchesHost";
 import { branchChoices, findBranch, type Branch, type Branches } from "../plugins/checkout/model";
 import { CheckoutError, CheckoutService } from "../plugins/checkout/service";

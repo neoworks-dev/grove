@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Context as RootContext, type Context } from "@neoworks/extension-system";
-import type { Worktree } from "../../src/shared/types";
+import type { Worktree } from "../shared/types";
 import { LayoutService } from "../plugins/layout/service";
 import {
   TerminalService,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
-import type { DiffFile, FileNode, RepoInfo, Worktree } from "../../src/shared/types";
+import type { DiffFile, FileNode, RepoInfo, Worktree } from "../shared/types";
 import { activeIconSet } from "../plugins/explorer/fileIcons";
 import { ExplorerService } from "../plugins/explorer/service";
 import { bootWorkspace, settle, type WorkspaceHarness } from "./support/fakeSidecar";

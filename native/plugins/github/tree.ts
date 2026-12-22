@@ -1,7 +1,7 @@
 // A pull request's changed files as the tree the explorer draws, built with the same
 // `buildChangeTree` as the git changes view.
 
-import type { DiffChangeType } from "../../../src/shared/types";
+import type { DiffChangeType } from "../../shared/types";
 import { buildChangeTree, type ChangeTreeNode } from "../explorer/changeTree";
 import type { FileStatus, PullFile } from "./model";
 

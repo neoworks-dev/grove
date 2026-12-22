@@ -2,7 +2,7 @@
 // the sidecar run under `bun test` with routes answered from a table.
 
 import { Context } from "@neoworks/extension-system";
-import type { Worktree } from "../../../src/shared/types";
+import type { Worktree } from "../../shared/types";
 import type { SidecarExit, SidecarStatus } from "../../sidecar-client";
 import { SidecarService, type SidecarLink } from "../../plugins/sidecar/service";
 import { WorkspaceService } from "../../plugins/workspace/service";

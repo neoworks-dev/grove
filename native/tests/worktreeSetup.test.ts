@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Worktree } from "../../src/shared/types";
+import type { Worktree } from "../shared/types";
 import { parseWorktreesConfig } from "../plugins/worktrees/config";
 import { assignPortSlots } from "../plugins/worktrees/setup";
 import { sidecarStatePath } from "../plugins/workspace/store";

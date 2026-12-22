@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Context as RootContext, type Context } from "@neoworks/extension-system";
-import type { Worktree } from "../../src/shared/types";
+import type { Worktree } from "../shared/types";
 import { GithubClient, type GhAnswer, type GhRunner } from "../plugins/github/client";
 import { GITHUB_PANE_TYPE, GithubService, type GithubDiffs, type ReviewDraftComment, type ReviewDrafts } from "../plugins/github/service";
 import { LayoutService } from "../plugins/layout/service";

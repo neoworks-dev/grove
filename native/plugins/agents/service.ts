@@ -11,7 +11,7 @@ import { Service, type Context } from "@neoworks/extension-system";
 import type { AgentFocus, AppPresence, ConnectorInfo, SecretRequest, SessionInfo } from "@suite/protocol/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { SplitDirection } from "../layout/layoutTree";
-import type { Worktree } from "../../../src/shared/types";
+import type { Worktree } from "../../shared/types";
 import { ChatSession } from "./chatSession";
 import { NamedRegistry, type AppComponent, type AppTool } from "./contributions";
 import { showEditQuestion, type EditDiffOpener, type ShownEdit } from "./editDiffs";

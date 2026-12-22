@@ -3,7 +3,7 @@
 // what changes in the worktree the workspace has it follow.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { FileNode } from "../../../src/shared/types";
+import type { FileNode } from "../../shared/types";
 
 declare module "@neoworks/extension-system" {
   interface Context {

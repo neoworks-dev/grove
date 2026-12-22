@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
-import type { RepoInfo, ReviewFile, Worktree } from "../../src/shared/types";
+import type { RepoInfo, ReviewFile, Worktree } from "../shared/types";
 import type { GhRunner } from "../plugins/github/client";
 import { PullReviewService, reviewWorktreeName } from "../plugins/pull-review/service";
 import type { ReviewHost } from "../plugins/pull-review/reviewHost";

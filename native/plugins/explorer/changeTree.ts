@@ -3,7 +3,7 @@
 // below it, and a chain of folders with nothing else in them is one row (`src/main/ipc`), as VS
 // Code compacts them. No host and no Svelte, so it runs under `bun test`.
 
-import type { DiffChangeType } from "../../../src/shared/types";
+import type { DiffChangeType } from "../../shared/types";
 import { joinPath, strongerChange } from "./model";
 
 /** One row of a tree of changes: a folder with its children, or a file. */

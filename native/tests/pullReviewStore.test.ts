@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ReviewFile } from "../../src/shared/types";
+import type { ReviewFile } from "../shared/types";
 import { currentMarks, isViewedFile, nextUnviewedFile, remainingText, unviewedFiles } from "../plugins/pull-review/model";
 import { headId, parseStored, reviewId, ViewedStore, viewedPath, writeStored } from "../plugins/pull-review/store";
 import { MemoryReviewFiles } from "./support/memoryReviewFiles";

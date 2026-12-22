@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
-import type { CommitsSince, ReviewFile, RepoInfo, Worktree } from "../../src/shared/types";
+import type { CommitsSince, ReviewFile, RepoInfo, Worktree } from "../shared/types";
 import type { GhRunner } from "../plugins/github/client";
 import { baseCommitLabel, compareCommit, parseBranchPull, reviewTitle, sectionTitle, statusText, type ActiveReview } from "../plugins/pull-review/model";
 import { PullReviewService, type ReviewCheckout } from "../plugins/pull-review/service";

@@ -2,7 +2,7 @@
 // a repository at `/repo` and one more worktree under it.
 
 import { Context as RootContext, type Context } from "@neoworks/extension-system";
-import type { Worktree } from "../../../src/shared/types";
+import type { Worktree } from "../../shared/types";
 import { LayoutService } from "../../plugins/layout/service";
 import { AgentsService, type AgentsTiming, type AgentWorkspace, type Openers } from "../../plugins/agents/service";
 import { FakeHost } from "./fakeSuite";

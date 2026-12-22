@@ -7,7 +7,7 @@
 // repository's `grove.config.yaml`, which is read anew each time.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { RepoInfo, Worktree } from "../../../src/shared/types";
+import type { RepoInfo, Worktree } from "../../shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import { configPath, DEFAULT_WORKTREES_CONFIG, parseWorktreesConfig, type WorktreesConfig } from "./config";
 import type { WorktreeSetup } from "./setup";

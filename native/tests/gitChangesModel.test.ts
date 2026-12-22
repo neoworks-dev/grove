@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { DiffFile } from "../../src/shared/types";
+import type { DiffFile } from "../shared/types";
 import { commitHint, diffBaseOf, groupChanges, sectionsOf } from "../plugins/git-changes/model";
 
 const files: DiffFile[] = [

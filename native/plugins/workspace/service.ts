@@ -12,7 +12,7 @@
 // next start opens it again.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { RepoInfo, Worktree } from "../../../src/shared/types";
+import type { RepoInfo, Worktree } from "../../shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { OpenedRepository, RepositoryHost } from "./repositoryHost";
 import type { RepoPlace, WorkspaceStore } from "./store";

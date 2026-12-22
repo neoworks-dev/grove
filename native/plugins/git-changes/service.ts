@@ -5,7 +5,7 @@
 // the index. State is plain fields with a change signal, never `$state`.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { DiffFile, ReviewFile } from "../../../src/shared/types";
+import type { DiffFile, ReviewFile } from "../../shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { DiffHost } from "../diff/diffHost";
 import type { DiffBase } from "../diff/model";

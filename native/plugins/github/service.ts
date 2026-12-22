@@ -10,7 +10,7 @@
 // Other plugins show an item with `ctx.github.openItem({ repo, number, kind })`.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { RepoInfo, Worktree } from "../../../src/shared/types";
+import type { RepoInfo, Worktree } from "../../shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import { GithubClient, GithubError } from "./client";
 import {

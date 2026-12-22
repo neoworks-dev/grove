@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { RepoInfo, Worktree } from "../../src/shared/types";
+import type { RepoInfo, Worktree } from "../shared/types";
 import { sidecarStatePath, workspacePath } from "../plugins/workspace/store";
 import { bootWorkspace, settle, type Route } from "./support/fakeSidecar";
 

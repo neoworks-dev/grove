@@ -1,7 +1,7 @@
 // A stand-in for git on a worktree, so the Git changes service runs under `bun test`. It answers
 // the files a test gives it and records what it was asked to do.
 
-import type { DiffFile } from "../../../src/shared/types";
+import type { DiffFile } from "../../shared/types";
 import type { ChangesHost } from "../../plugins/git-changes/changesHost";
 
 export class FakeChangesHost implements ChangesHost {

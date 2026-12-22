@@ -3,7 +3,7 @@
 // sorting, for what a file system change invalidates and for which folders carry a change
 // marker run under `bun test`. Paths are relative to the worktree root, with "" as the root.
 
-import type { DiffChangeType, FileNode } from "../../../src/shared/types";
+import type { DiffChangeType, FileNode } from "../../shared/types";
 import type { FileSystemChange } from "../worktree-files/service";
 
 /** The directory a path is in, "" for a path at the root. */

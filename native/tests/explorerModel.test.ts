@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { FileNode } from "../../src/shared/types";
+import type { FileNode } from "../shared/types";
 import { ExplorerModel, ancestorsOf, joinPath, parentOf, sortNodes } from "../plugins/explorer/model";
 
 function node(relPath: string, isDir: boolean): FileNode {

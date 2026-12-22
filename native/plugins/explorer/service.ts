@@ -5,7 +5,7 @@
 // can mark files in the tree (`addMarks`), as the agents plugin does with a session's files.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { DiffChangeType, DiffFile, FileNode } from "../../../src/shared/types";
+import type { DiffChangeType, DiffFile, FileNode } from "../../shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import { activeIconSet, setActiveIconSet, type IconSet } from "./fileIcons";
 import type { FileSystemChange } from "../worktree-files/service";

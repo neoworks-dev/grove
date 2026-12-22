@@ -2,7 +2,7 @@
 // the service runs under `bun test` with a fake.
 
 import { invoke } from "@neoworks/svelte-gpui";
-import type { RepoInfo, Worktree } from "../../../src/shared/types";
+import type { RepoInfo, Worktree } from "../../shared/types";
 
 /** An opened repository, or a folder outside git with itself as its one worktree. */
 export interface OpenedRepository {

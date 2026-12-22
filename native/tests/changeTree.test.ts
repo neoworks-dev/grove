@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildChangeTree, folderKeysOf, type ChangeTreeNode } from "../plugins/explorer/changeTree";
 import { strongerChange } from "../plugins/explorer/model";
-import type { DiffChangeType } from "../../src/shared/types";
+import type { DiffChangeType } from "../shared/types";
 
 /** A file to put in a tree, with an item that is its own path. */
 function file(path: string, change?: DiffChangeType) {

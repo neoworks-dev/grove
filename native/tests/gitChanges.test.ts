@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
-import type { DiffFile, RepoInfo, Worktree } from "../../src/shared/types";
+import type { DiffFile, RepoInfo, Worktree } from "../shared/types";
 import type { DiffBase } from "../plugins/diff/model";
 import { sectionsOf, type ChangeEntry } from "../plugins/git-changes/model";
 import { GitChangesService, type ChangesDiffs, type ChangesEditor } from "../plugins/git-changes/service";

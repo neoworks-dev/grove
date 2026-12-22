@@ -1,6 +1,6 @@
 // The `gitChanges` service: the files changed in the shown worktree, staged and not, and what
 // the Git changes view does with them: stage, unstage, discard, commit, and open a file's diff.
-// The lists come from the sidecar's `git:changedFiles` and follow the watcher; edits made in the
+// The lists come from git through the native host and follow the watcher; edits made in the
 // index by hunk actions or commits are read again straight away, since the watcher does not see
 // the index. State is plain fields with a change signal, never `$state`.
 
@@ -9,6 +9,7 @@ import type { DiffFile, ReviewFile } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { DiffHost } from "../diff/diffHost";
 import type { DiffBase } from "../diff/model";
+import type { ChangesHost } from "./changesHost";
 import { diffBaseOf, groupChanges, reviewEntriesOf, type ChangeEntry, type ChangeGroups, type ReviewSection } from "./model";
 
 declare module "@neoworks/extension-system" {
@@ -67,6 +68,7 @@ export interface ReviewSource {
 export interface GitChangesDeps {
   diffs: ChangesDiffs;
   editor: ChangesEditor;
+  host: ChangesHost;
   diffHost: Pick<DiffHost, "discard">;
   /** Hears of changes to files on disk. Returns the function that stops. */
   onFilesChanged: (handler: () => void) => () => void;
@@ -202,7 +204,7 @@ export class GitChangesService extends Service {
   /** Reads the shown worktree's changed files. With no worktree shown, or a folder outside git, there are none. */
   async refresh(): Promise<void> {
     const worktree = this.ctx.workspace.selectedWorktree();
-    if (worktree === null || this.ctx.workspace.isPlainFolder() || !this.ctx.sidecar.isRunning()) {
+    if (worktree === null || this.ctx.workspace.isPlainFolder()) {
       this.groups = { staged: [], unstaged: [] };
       this.changes.notify();
       return;
@@ -211,7 +213,7 @@ export class GitChangesService extends Service {
     const request = this.requests;
     let files: DiffFile[];
     try {
-      files = await this.ctx.sidecar.workbench.git.changedFiles(worktree.id);
+      files = await this.deps.host.changedFiles(worktree.path);
     } catch (error) {
       this.noticeText = describeError(error);
       this.changes.notify();
@@ -226,12 +228,12 @@ export class GitChangesService extends Service {
 
   /** Stages files. */
   async stage(entries: ChangeEntry[]): Promise<void> {
-    await this.act((worktreeId) => this.ctx.sidecar.workbench.git.stage(worktreeId, pathsOf(entries)));
+    await this.act((worktreePath) => this.deps.host.stage(worktreePath, pathsOf(entries)));
   }
 
   /** Takes files out of the index, keeping their changes in the working tree. */
   async unstage(entries: ChangeEntry[]): Promise<void> {
-    await this.act((worktreeId) => this.ctx.sidecar.workbench.git.unstage(worktreeId, pathsOf(entries)));
+    await this.act((worktreePath) => this.deps.host.unstage(worktreePath, pathsOf(entries)));
   }
 
   /** Stages every changed file. */
@@ -284,7 +286,7 @@ export class GitChangesService extends Service {
       return false;
     }
     const message = this.commitMessage.trim();
-    const ok = await this.act((worktreeId) => this.ctx.sidecar.workbench.git.commit(worktreeId, message));
+    const ok = await this.act((worktreePath) => this.deps.host.commit(worktreePath, message));
     if (ok) {
       this.commitMessage = "";
       this.changes.notify();
@@ -315,7 +317,7 @@ export class GitChangesService extends Service {
   }
 
   /** Runs an action in the shown worktree, then reads the changes and the open diffs again. Resolves to whether it worked. */
-  private async act(action: (worktreeId: string) => Promise<unknown>): Promise<boolean> {
+  private async act(action: (worktreePath: string) => Promise<unknown>): Promise<boolean> {
     const worktree = this.ctx.workspace.selectedWorktree();
     if (worktree === null || this.busyNow) {
       return false;
@@ -325,7 +327,7 @@ export class GitChangesService extends Service {
     this.changes.notify();
     let ok = true;
     try {
-      await action(worktree.id);
+      await action(worktree.path);
     } catch (error) {
       this.noticeText = describeError(error);
       ok = false;

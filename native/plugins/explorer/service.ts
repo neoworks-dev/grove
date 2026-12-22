@@ -1,7 +1,7 @@
 // The `explorer` service: the file tree of the worktree the workspace shows. It lists
-// directories lazily through the `worktreeFiles` service, marks files git has changed from the
-// sidecar's `git:changedFiles`, and follows the watcher so a file made outside the app shows up. It also carries out the edits the context menu offers: create, rename and
-// delete, each as a pending action the view asks the name or the confirmation for. Other plugins
+// directories lazily through the `worktreeFiles` service, marks the files git has changed, and
+// follows the watcher so a file made outside the app shows up. It also carries out the edits the
+// context menu offers: create, rename and delete, each as a pending action the view asks the name or the confirmation for. Other plugins
 // can mark files in the tree (`addMarks`), as the agents plugin does with a session's files.
 
 import { Service, type Context } from "@neoworks/extension-system";
@@ -20,7 +20,7 @@ declare module "@neoworks/extension-system" {
 /** How long file system events are gathered before the tree reads again. */
 const REFRESH_DELAY_MS = 120;
 
-export type ExplorerStatus = "ready" | "loading" | "no-folder" | "sidecar-down" | "failed";
+export type ExplorerStatus = "ready" | "loading" | "no-folder" | "failed";
 
 /** An edit waiting for the user's name or confirmation. */
 export interface PendingAction {
@@ -48,6 +48,8 @@ export interface ExplorerMarks {
 export interface ExplorerOptions {
   /** Shows a file in the editor. */
   openInEditor(absolutePath: string): void;
+  /** The files git sees as changed in a worktree, by the path of its root. */
+  changedFiles(worktreePath: string): Promise<DiffFile[]>;
 }
 
 export class ExplorerService extends Service {
@@ -89,9 +91,6 @@ export class ExplorerService extends Service {
   /** What the view should draw. Reactive. */
   status(): ExplorerStatus {
     this.changes.track();
-    if (!this.ctx.sidecar.isRunning()) {
-      return "sidecar-down";
-    }
     if (this.ctx.workspace.selectedWorktree() === null) {
       return "no-folder";
     }
@@ -397,7 +396,8 @@ export class ExplorerService extends Service {
   /** Reads which files git sees as changed. Not being able to is not worth showing. */
   private async loadGitChanges(worktreeId: string): Promise<void> {
     try {
-      const changed: DiffFile[] = await this.ctx.sidecar.workbench.git.changedFiles(worktreeId);
+      // A worktree's id is the path of its root.
+      const changed = await this.options.changedFiles(worktreeId);
       if (worktreeId !== this.worktreeId) {
         return;
       }

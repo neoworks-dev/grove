@@ -15,7 +15,6 @@
   import folderPlus from "@phosphor-icons/core/regular/folder-plus.svg";
   import { tick, untrack } from "svelte";
   import { useKernel } from "../../kernel/kernel";
-  import type { SidecarService } from "../sidecar/service";
   import { holdModal } from "../frame/modal";
   import { colors, fontSize, radius } from "../theme/tokens";
   import type { WorkspaceService } from "../workspace/service";
@@ -29,18 +28,16 @@
   interface Props {
     explorer: ExplorerService;
     workspace: WorkspaceService;
-    sidecar: SidecarService;
     /** The editor's file inside the shown worktree, which the tree follows, or null. Reactive. */
     activeFile: () => string | null;
   }
 
-  let { explorer, workspace, sidecar, activeFile }: Props = $props();
+  let { explorer, workspace, activeFile }: Props = $props();
 
   const kernel = useKernel();
 
   const worktree = $derived(workspace.selectedWorktree());
   const worktreeId = $derived(worktree === null ? null : worktree.id);
-  const running = $derived(sidecar.isRunning());
   const status = $derived(explorer.status());
   const pending = $derived(explorer.pending());
   const notice = $derived(explorer.notice());
@@ -73,7 +70,7 @@
   $effect(() => {
     const showing = worktreeId;
     const key = `${showing}:${rootPath}`;
-    if (!running || showing === null) {
+    if (showing === null) {
       return;
     }
     shownKey = key;
@@ -108,7 +105,7 @@
   // A reveal asked for from elsewhere, such as a breadcrumb: the tree opens down to the path.
   $effect(() => {
     const target = explorer.pendingReveal();
-    if (target === null || !running) {
+    if (target === null || worktreeId === null) {
       return;
     }
     untrack(() => void revealPath(target));
@@ -120,7 +117,7 @@
   // The tree follows the editor: switching to a file opens the folders down to it and selects it.
   $effect(() => {
     const path = activeFile();
-    if (path === null || path === followed || !running) {
+    if (path === null || path === followed) {
       return;
     }
     followed = path;
@@ -315,12 +312,7 @@
 </script>
 
 <View style={{ flex: 1, minHeight: 0 }}>
-  {#if status === "sidecar-down"}
-    <View style={{ padding: 12, gap: 4 }}>
-      <Text style={{ fontSize: fontSize.xs, color: colors.muted }}>The sidecar is not running, so files can't be listed.</Text>
-      <Text style={{ fontSize: fontSize.xxs, color: colors.dim }}>{sidecar.status().message}</Text>
-    </View>
-  {:else if status === "no-folder"}
+  {#if status === "no-folder"}
     <View style={{ padding: 12, gap: 8, align: "start" }}>
       <Text style={{ fontSize: fontSize.xs, color: colors.dim }}>No folder open.</Text>
       <Button

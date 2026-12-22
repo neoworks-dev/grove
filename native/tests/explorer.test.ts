@@ -52,19 +52,19 @@ interface Explorer {
 
 /** The explorer over files in memory, with the workspace on the root worktree. */
 async function bootExplorer(): Promise<Explorer> {
-  const harness = await bootWorkspace({
-    "repo:open": () => ({ info, worktrees: [root] }),
-    "git:changedFiles": () => files.changed,
-  });
+  const harness = await bootWorkspace({ "repo:open": () => ({ info, worktrees: [root] }) });
   const files = new RepositoryFiles(harness.files);
   await harness.workspace.open("/work/repo");
   const opened: string[] = [];
   let service!: ExplorerService;
   await harness.root.plugin({
     name: "explorer",
-    inject: ["sidecar", "worktreeFiles", "workspace"],
+    inject: ["worktreeFiles", "workspace"],
     apply(ctx: Context) {
-      service = new ExplorerService(ctx, { openInEditor: (path) => void opened.push(path) });
+      service = new ExplorerService(ctx, {
+        openInEditor: (path) => void opened.push(path),
+        changedFiles: async () => files.changed,
+      });
     },
   });
   return { harness, service, files, opened };
@@ -145,11 +145,13 @@ describe("ExplorerService listing", () => {
     expect(service.roots().map((node) => node.name)).toContain("added.ts");
   });
 
-  test("a sidecar that is down is a status of its own", async () => {
-    const { service, harness } = await bootExplorer();
-    await service.show("/work/repo");
+  test("goes on listing files and changes without the sidecar", async () => {
+    const { service, harness, files } = await bootExplorer();
     harness.link.exit("gone");
-    expect(service.status()).toBe("sidecar-down");
+    files.changed = [{ path: "README.md", changeType: "modified", staged: true }];
+    await service.show("/work/repo");
+    expect(service.status()).toBe("ready");
+    expect(service.changeOf("README.md")).toBe("modified");
   });
 
   test("a root that cannot be listed is a failure with the host's message", async () => {

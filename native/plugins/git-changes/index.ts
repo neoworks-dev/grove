@@ -5,16 +5,18 @@
 import type { Context } from "@neoworks/extension-system";
 import gitBranch from "@phosphor-icons/core/regular/git-branch.svg";
 import { gpuiDiffHost } from "../diff/diffHost";
+import { gpuiChangesHost } from "./changesHost";
 import GitChangesView from "./GitChangesView.svelte";
 import { GitChangesService } from "./service";
 
 export const gitChanges = {
   name: "git-changes",
-  inject: ["sidebar", "sidecar", "worktreeFiles", "workspace", "diff", "editor", "commands", "keymap", "explorer"],
+  inject: ["sidebar", "worktreeFiles", "workspace", "diff", "editor", "commands", "keymap", "explorer"],
   apply(ctx: Context) {
     const service = new GitChangesService(ctx, {
       diffs: ctx.diff,
       editor: ctx.editor,
+      host: gpuiChangesHost(),
       diffHost: gpuiDiffHost(),
       onFilesChanged: (handler) => ctx.worktreeFiles.onChange(handler),
     });
@@ -24,7 +26,7 @@ export const gitChanges = {
       icon: gitBranch,
       order: 2,
       component: GitChangesView,
-      props: { changes: service, icons: ctx.explorer, workspace: ctx.workspace, sidecar: ctx.sidecar },
+      props: { changes: service, icons: ctx.explorer, workspace: ctx.workspace },
     });
     ctx.commands.register({
       id: "gitChanges.show",

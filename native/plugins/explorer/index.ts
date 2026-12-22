@@ -3,6 +3,7 @@
 import type { Context } from "@neoworks/extension-system";
 import folder from "@phosphor-icons/core/regular/folder.svg";
 import { defineSettings, setting } from "../../kernel/settings";
+import { gpuiChangesHost } from "../git-changes/changesHost";
 import ExplorerView from "./ExplorerView.svelte";
 import { DEFAULT_ICON_SET_ID, ICON_SETS } from "./fileIcons";
 import { openInEditor } from "./openInEditor";
@@ -21,9 +22,12 @@ export const explorerSettings = defineSettings({
 export const explorer = {
   name: "explorer",
   Config: explorerSettings,
-  inject: ["sidebar", "sidecar", "worktreeFiles", "workspace", "commands", "keymap", "settings"],
+  inject: ["sidebar", "worktreeFiles", "workspace", "commands", "keymap", "settings"],
   apply(ctx: Context, config: { iconSet: string }) {
-    const service = new ExplorerService(ctx, { openInEditor: (absolutePath) => openInEditor(ctx, absolutePath) });
+    const service = new ExplorerService(ctx, {
+      openInEditor: (absolutePath) => openInEditor(ctx, absolutePath),
+      changedFiles: gpuiChangesHost().changedFiles,
+    });
     service.setIconSet(config.iconSet);
     ctx.settings.onLive((change) => service.setIconSet(change.config.iconSet as string));
     ctx.sidebar.registerView({
@@ -32,7 +36,7 @@ export const explorer = {
       icon: folder,
       order: 1,
       component: ExplorerView,
-      props: { explorer: service, workspace: ctx.workspace, sidecar: ctx.sidecar, activeFile: () => activeFileRelativePath(ctx) },
+      props: { explorer: service, workspace: ctx.workspace, activeFile: () => activeFileRelativePath(ctx) },
     });
     ctx.commands.register({
       id: "explorer.show",

@@ -21,6 +21,7 @@
 
 mod background;
 mod browser;
+mod changes;
 mod clipboard;
 mod data;
 mod diff;
@@ -74,6 +75,7 @@ fn main() {
     let commands = lsp.register(commands);
     let commands = gh::register(commands);
     let commands = git::register(commands);
+    let commands = changes::register(commands);
     let commands = ripgrep::register(commands);
     let commands = watch::register(commands);
     let commands = background::register(commands);

@@ -17,7 +17,6 @@
   import ChangeTree from "../explorer/ChangeTree.svelte";
   import type { ChangeTreeNode } from "../explorer/changeTree";
   import type { FileIconSource } from "../explorer/fileIcons";
-  import type { SidecarService } from "../sidecar/service";
   import { colors, fontSize, radius } from "../theme/tokens";
   import type { WorkspaceService } from "../workspace/service";
   import { commitHint, REVIEW_SECTION, sectionsOf, STAGED_SECTION, type ChangeEntry } from "./model";
@@ -28,13 +27,10 @@
     /** Where the tree takes its file icons from. */
     icons: FileIconSource;
     workspace: WorkspaceService;
-    sidecar: SidecarService;
   }
 
-  let { changes, icons, workspace, sidecar }: Props = $props();
+  let { changes, icons, workspace }: Props = $props();
 
-
-  const running = $derived(sidecar.isRunning());
   const worktree = $derived(workspace.selectedWorktree());
   const groups = $derived(changes.files());
   const sections = $derived(sectionsOf(groups, changes.reviewSection()));
@@ -55,7 +51,7 @@
 
   // The files are read when the view appears with a worktree shown, and again when another is.
   $effect(() => {
-    if (running && worktree !== null) {
+    if (worktree !== null) {
       untrack(() => void changes.refresh());
     }
   });
@@ -99,11 +95,7 @@
 </script>
 
 <View style={{ flex: 1, minHeight: 0 }}>
-  {#if !running}
-    <View style={{ padding: 12 }}>
-      <Text style={{ fontSize: fontSize.xs, color: colors.muted }}>The sidecar is not running, so changes can't be read.</Text>
-    </View>
-  {:else if worktree === null}
+  {#if worktree === null}
     <View style={{ padding: 12 }}>
       <Text style={{ fontSize: fontSize.xs, color: colors.dim }}>Open a folder to see its changes.</Text>
     </View>

@@ -4,8 +4,9 @@ import type { DiffFile, RepoInfo, Worktree } from "../../src/shared/types";
 import type { DiffBase } from "../plugins/diff/model";
 import { sectionsOf, type ChangeEntry } from "../plugins/git-changes/model";
 import { GitChangesService, type ChangesDiffs, type ChangesEditor } from "../plugins/git-changes/service";
+import { FakeChangesHost } from "./support/fakeChangesHost";
 import { FakeDiffHost } from "./support/fakeDiffHost";
-import { bootWorkspace, settle, type Route } from "./support/fakeSidecar";
+import { bootWorkspace, settle } from "./support/fakeSidecar";
 
 const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "main" };
 const worktree: Worktree = {
@@ -30,23 +31,10 @@ interface Spies {
   openFiles: Map<string, number>;
 }
 
-/** A git changes service over a fake sidecar whose git answers from `state`. */
-async function setUp(state: { files: DiffFile[] }, overrides: Record<string, Route> = {}) {
-  const calls: { channel: string; args: unknown[] }[] = [];
-  const record = (channel: string, result: unknown = undefined): Route => {
-    return (...args) => {
-      calls.push({ channel, args });
-      return result;
-    };
-  };
-  const harness = await bootWorkspace({
-    "repo:open": () => ({ info, worktrees: [worktree] }),
-    "git:changedFiles": () => state.files,
-    "git:stage": record("git:stage"),
-    "git:unstage": record("git:unstage"),
-    "git:commit": record("git:commit", "[main abc] message"),
-    ...overrides,
-  });
+/** A git changes service over a worktree in which git reports `files` as changed. */
+async function setUp({ files }: { files: DiffFile[] }) {
+  const git = new FakeChangesHost(files);
+  const harness = await bootWorkspace({ "repo:open": () => ({ info, worktrees: [worktree] }) });
   await harness.workspace.open("/work/repo");
   const spies: Spies = {
     opened: [],
@@ -82,11 +70,12 @@ async function setUp(state: { files: DiffFile[] }, overrides: Record<string, Rou
   let service!: GitChangesService;
   await harness.root.plugin({
     name: "git-changes-test",
-    inject: ["sidecar", "workspace"],
+    inject: ["workspace"],
     apply: (ctx: Context) => {
       service = new GitChangesService(ctx, {
         diffs,
         editor,
+        host: git,
         diffHost,
         onFilesChanged: (handler) => {
           spies.filesChanged = handler;
@@ -96,7 +85,7 @@ async function setUp(state: { files: DiffFile[] }, overrides: Record<string, Rou
     },
   });
   await service.refresh();
-  return { ...harness, service, spies, calls, diffHost };
+  return { ...harness, service, spies, git, diffHost };
 }
 
 const changed: DiffFile[] = [
@@ -113,9 +102,8 @@ describe("reading the changes", () => {
   });
 
   test("reads again when files change on disk, after a short wait for the burst to end", async () => {
-    const state = { files: changed };
-    const { service, spies } = await setUp(state);
-    state.files = [{ path: "z.txt", changeType: "added", staged: false }];
+    const { service, spies, git } = await setUp({ files: changed });
+    git.files = [{ path: "z.txt", changeType: "added", staged: false }];
     spies.filesChanged();
     spies.filesChanged();
     expect(service.files().unstaged).toHaveLength(2);
@@ -124,40 +112,43 @@ describe("reading the changes", () => {
   });
 
   test("reads again when a hunk was staged from a diff, which the watcher does not see", async () => {
-    const state = { files: changed };
-    const { service, spies } = await setUp(state);
-    state.files = [];
+    const { service, spies, git } = await setUp({ files: changed });
+    git.files = [];
     spies.indexListener();
     await settle(20);
     expect(service.files().staged).toEqual([]);
+  });
+
+  test("goes on without the sidecar", async () => {
+    const { service, git, link } = await setUp({ files: changed });
+    link.exit("gone");
+    git.files = [changed[1]];
+    await service.refresh();
+    expect(service.files().unstaged.map((entry) => entry.path)).toEqual(["b.txt"]);
   });
 });
 
 describe("staging", () => {
   test("stages and unstages the files asked for, then reads the changes and the open diffs again", async () => {
-    const state = { files: changed };
-    const { service, calls, spies } = await setUp(state);
+    const { service, git, spies } = await setUp({ files: changed });
     await service.stage([service.files().unstaged[0]]);
-    expect(calls).toEqual([{ channel: "git:stage", args: ["/work/repo", ["b.txt"]] }]);
+    expect(git.calls).toEqual([{ command: "stage", worktreePath: "/work/repo", argument: ["b.txt"] }]);
     expect(spies.refreshedAll).toBe(1);
     await service.unstage(service.files().staged);
-    expect(calls[1]).toEqual({ channel: "git:unstage", args: ["/work/repo", ["a.txt"]] });
+    expect(git.calls[1]).toEqual({ command: "unstage", worktreePath: "/work/repo", argument: ["a.txt"] });
   });
 
   test("all of a list at once", async () => {
-    const { service, calls } = await setUp({ files: changed });
+    const { service, git } = await setUp({ files: changed });
     await service.stageAll();
-    expect(calls[0].args[1]).toEqual(["b.txt", "dir/c.txt"]);
+    expect(git.calls[0].argument).toEqual(["b.txt", "dir/c.txt"]);
     await service.unstageAll();
-    expect(calls[1].args[1]).toEqual(["a.txt"]);
+    expect(git.calls[1].argument).toEqual(["a.txt"]);
   });
 
   test("a failure is kept as the notice", async () => {
-    const { service } = await setUp({ files: changed }, {
-      "git:stage": () => {
-        throw new Error("index.lock exists");
-      },
-    });
+    const { service, git } = await setUp({ files: changed });
+    git.failWith = "index.lock exists";
     await service.stageAll();
     expect(service.notice()).toBe("index.lock exists");
     service.clearNotice();
@@ -176,10 +167,10 @@ describe("committing", () => {
   });
 
   test("commits with the message, clears it and reads the changes again", async () => {
-    const { service, calls } = await setUp({ files: changed });
+    const { service, git } = await setUp({ files: changed });
     service.setMessage("Add things\n");
     expect(await service.commit()).toBe(true);
-    expect(calls).toEqual([{ channel: "git:commit", args: ["/work/repo", "Add things"] }]);
+    expect(git.calls).toEqual([{ command: "commit", worktreePath: "/work/repo", argument: "Add things" }]);
     expect(service.message()).toBe("");
   });
 
@@ -187,12 +178,9 @@ describe("committing", () => {
     const none = await setUp({ files: [{ path: "b.txt", changeType: "modified", staged: false }] });
     none.service.setMessage("x");
     expect(await none.service.commit()).toBe(false);
-    expect(none.calls).toEqual([]);
-    const failing = await setUp({ files: changed }, {
-      "git:commit": () => {
-        throw new Error("nothing to commit");
-      },
-    });
+    expect(none.git.calls).toEqual([]);
+    const failing = await setUp({ files: changed });
+    failing.git.failWith = "nothing to commit";
     failing.service.setMessage("x");
     expect(await failing.service.commit()).toBe(false);
     expect(failing.service.message()).toBe("x");

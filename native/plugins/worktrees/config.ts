@@ -10,6 +10,22 @@ export interface WorktreesConfig {
   baseBranch: string;
   /** Whether a new worktree gets the env files git does not track. */
   copyEnvFiles: boolean;
+  setup: SetupCommands;
+  ports: PortsConfig;
+}
+
+/** Lines of shell that prepare a new worktree. The repository's author wrote them, so the user is asked before any runs. */
+export interface SetupCommands {
+  /** Run for the repository's first new worktree only. */
+  once: string[];
+  /** Run for every new worktree, after those. */
+  perWorktree: string[];
+}
+
+/** The ports each worktree has to itself: `count` of them, the first worktree's beginning at `start`. */
+export interface PortsConfig {
+  start: number;
+  count: number;
 }
 
 /** What holds without a file. */
@@ -17,7 +33,12 @@ export const DEFAULT_WORKTREES_CONFIG: WorktreesConfig = {
   directory: "../.worktrees",
   baseBranch: "main",
   copyEnvFiles: true,
+  setup: { once: [], perWorktree: [] },
+  ports: { start: 3100, count: 10 },
 };
+
+/** The highest port there is. */
+const HIGHEST_PORT = 65535;
 
 /** The file a repository's configuration is in. */
 export function configPath(repoPath: string): string {
@@ -26,11 +47,16 @@ export function configPath(repoPath: string): string {
 
 /** Reads the configuration from the file's text. Throws when the text is not YAML. */
 export function parseWorktreesConfig(text: string): WorktreesConfig {
-  const config = { ...DEFAULT_WORKTREES_CONFIG };
   // A file with nothing but comments has no document at all, which `load` would refuse.
   const root = fieldsOf(loadAll(text)[0]);
   const workbench = fieldsOf(root.workbench);
   const setup = fieldsOf(root.setup);
+  const ports = fieldsOf(root.ports);
+  const config: WorktreesConfig = {
+    ...DEFAULT_WORKTREES_CONFIG,
+    setup: { once: textsOf(setup.once), perWorktree: textsOf(setup.per_worktree) },
+    ports: { ...DEFAULT_WORKTREES_CONFIG.ports },
+  };
   if (typeof workbench.worktrees_dir === "string") {
     config.directory = workbench.worktrees_dir;
   }
@@ -39,6 +65,12 @@ export function parseWorktreesConfig(text: string): WorktreesConfig {
   }
   if (typeof setup.copy_env === "boolean") {
     config.copyEnvFiles = setup.copy_env;
+  }
+  if (isPortNumber(ports.start)) {
+    config.ports.start = ports.start;
+  }
+  if (isPortNumber(ports.count_per_worktree)) {
+    config.ports.count = ports.count_per_worktree;
   }
   return config;
 }
@@ -49,4 +81,17 @@ function fieldsOf(value: unknown): Record<string, unknown> {
     return {};
   }
   return value as Record<string, unknown>;
+}
+
+/** The texts in a list, leaving out what is not a text or is blank. */
+function textsOf(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+}
+
+/** Whether a value can be a port, or a number of ports. */
+function isPortNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= HIGHEST_PORT;
 }

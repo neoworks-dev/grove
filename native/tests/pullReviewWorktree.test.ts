@@ -6,6 +6,7 @@ import { PullReviewService, reviewWorktreeName } from "../plugins/pull-review/se
 import { ViewedStore } from "../plugins/pull-review/store";
 import { WorktreesService } from "../plugins/worktrees/service";
 import { bootWorkspace, FakeDataFiles, settle } from "./support/fakeSidecar";
+import { createFakeSetup } from "./support/fakeSetup";
 import { FakeWorktreesHost } from "./support/fakeWorktreesHost";
 import { MemoryReviewFiles } from "./support/memoryReviewFiles";
 
@@ -92,7 +93,7 @@ async function bootWorktreeReview(options: Boot = {}) {
     name: "pull-review-test",
     inject: ["sidecar", "worktreeFiles", "workspace", "palette"],
     apply: (ctx: Context) => {
-      worktrees = new WorktreesService(ctx, git, new FakeDataFiles());
+      worktrees = new WorktreesService(ctx, git, new FakeDataFiles(), createFakeSetup().setup);
       service = new PullReviewService(ctx, {
         runGh,
         checkout: { branches: async () => [], onChanged: () => () => {} },

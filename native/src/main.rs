@@ -33,6 +33,7 @@ mod git;
 mod highlight;
 mod lsp;
 mod ripgrep;
+mod setup;
 mod sidecar;
 mod suite;
 mod agent_tools;
@@ -80,6 +81,7 @@ fn main() {
     let commands = changes::register(commands);
     let commands = branches::register(commands);
     let commands = worktrees::register(commands);
+    let commands = setup::register(commands);
     let commands = ripgrep::register(commands);
     let commands = watch::register(commands);
     let commands = background::register(commands);

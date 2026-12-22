@@ -3,6 +3,7 @@
 
 import { invoke } from "@neoworks/svelte-gpui";
 import type { Worktree } from "../../../src/shared/types";
+import type { CommandResult, SetupHost } from "./setup";
 
 /** A worktree to make. */
 export interface NewWorktree {
@@ -42,6 +43,13 @@ export interface WorktreesHost {
   compare(worktreePath: string, base: string): Promise<WorktreeComparison>;
   /** Copies the env files git does not track from one worktree to another, and answers which. */
   copyEnvFiles(from: string, to: string): Promise<string[]>;
+}
+
+/** The native host's command for running a worktree's setup (`src/setup.rs`). */
+export function gpuiSetupHost(): SetupHost {
+  return {
+    runCommand: (command, directory, environment) => invoke<CommandResult>("setup_run", { command, directory, environment }),
+  };
 }
 
 /** The native host's worktree commands. */

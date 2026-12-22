@@ -4,6 +4,7 @@ import type { RepoInfo, Worktree } from "../../src/shared/types";
 import { DEFAULT_WORKTREES_CONFIG, parseWorktreesConfig } from "../plugins/worktrees/config";
 import { WorktreesService } from "../plugins/worktrees/service";
 import { bootWorkspace, FakeDataFiles, settle } from "./support/fakeSidecar";
+import { createFakeSetup } from "./support/fakeSetup";
 import { FakeWorktreesHost } from "./support/fakeWorktreesHost";
 
 function worktree(name: string, branch: string, dirty = false): Worktree {
@@ -25,13 +26,14 @@ async function bootWorktrees(list: Worktree[], config?: string) {
   if (config !== undefined) {
     files.texts["/work/repo/grove.config.yaml"] = config;
   }
+  const fakeSetup = createFakeSetup();
   let service!: WorktreesService;
   await harness.root.plugin({
     name: "worktrees",
     inject: ["worktreeFiles", "workspace"],
-    apply: (ctx: Context) => void (service = new WorktreesService(ctx, git, files)),
+    apply: (ctx: Context) => void (service = new WorktreesService(ctx, git, files, fakeSetup.setup)),
   });
-  return { ...harness, service, git };
+  return { ...harness, service, git, runs: fakeSetup.runs };
 }
 
 describe("WorktreesService", () => {
@@ -86,6 +88,20 @@ describe("WorktreesService", () => {
     expect(await service.commitCreate("wt-two")).toBe(true);
     expect(workspace.selectedWorktree()?.name).toBe("wt-two");
     expect(service.notice()).toContain("could not copy .env: disk full");
+  });
+
+  test("the setup commands wait for the user in a new worktree, and are left out of one for a pull request", async () => {
+    const { service, workspace, runs } = await bootWorktrees([worktree("repo", "main")], "setup:\n  per_worktree: [install]\n");
+    await service.createDetached("pr-1");
+    await settle();
+    expect(service.setup.statesOf(workspace.worktrees())).toEqual([]);
+    await service.commitCreate("wt-two");
+    await settle();
+    const [waiting] = service.setup.statesOf(workspace.worktrees());
+    expect(waiting).toMatchObject({ step: "asking", commands: ["install"], worktree: { name: "wt-two" } });
+    expect(runs).toEqual([]);
+    await service.setup.allow(waiting.worktree);
+    expect(runs).toHaveLength(1);
   });
 
   test("a failed create is a notice and leaves the list alone", async () => {

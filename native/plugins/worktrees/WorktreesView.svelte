@@ -2,7 +2,7 @@
   The worktrees view: every worktree of the open repository with its branch, how far the branch
   is from the base and how many lines it changes. Pressing a row shows that worktree, in the
   explorer and everywhere else that follows the workspace. A new worktree is asked for by name
-  in a bar over the list, and removing one is confirmed there.
+  in a bar over the list, and removing one is confirmed there. So are the repository's setup commands.
 -->
 <script lang="ts">
   import { Button, Icon, Input, List, Text, View } from "@neoworks/svelte-gpui/ui";
@@ -13,6 +13,7 @@
   import { colors, fontSize, radius } from "../theme/tokens";
   import type { WorkspaceService } from "../workspace/service";
   import type { WorktreesService } from "./service";
+  import SetupNotice from "./SetupNotice.svelte";
   import type { Worktree } from "../../../src/shared/types";
 
   interface Props {
@@ -165,6 +166,10 @@
         <Button style={{ color: colors.dim }} onpress={() => worktrees.clearNotice()}><Text>Dismiss</Text></Button>
       </View>
     {/if}
+
+    {#each worktrees.setup.statesOf(list) as progress (progress.worktree.id)}
+      <SetupNotice setup={worktrees.setup} {progress} />
+    {/each}
 
     <List items={list} rowHeight={44} key={(worktree) => worktree.id} style={{ flex: 1 }}>
       {#snippet row(worktree)}

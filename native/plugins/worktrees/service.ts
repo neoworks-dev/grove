@@ -10,7 +10,8 @@ import { Service, type Context } from "@neoworks/extension-system";
 import type { RepoInfo, Worktree } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import { configPath, DEFAULT_WORKTREES_CONFIG, parseWorktreesConfig, type WorktreesConfig } from "./config";
-import type { BasePosition, WorktreeComparison, WorktreesHost } from "./worktreesHost";
+import type { WorktreeSetup } from "./setup";
+import type { BasePosition,WorktreeComparison, WorktreesHost } from "./worktreesHost";
 
 declare module "@neoworks/extension-system" {
   interface Context {
@@ -45,6 +46,8 @@ export class WorktreesService extends Service {
     ctx: Context,
     private git: WorktreesHost,
     private files: ConfigFiles,
+    /** The setup of new worktrees, whose questions and failures the view shows. */
+    readonly setup: WorktreeSetup,
   ) {
     super(ctx, "worktrees");
     ctx.worktreeFiles.onChange(() => this.scheduleRefresh());
@@ -121,7 +124,8 @@ export class WorktreesService extends Service {
 
   /**
    * Creates a worktree on a new branch of the same name, off the repository's default base
-   * branch, and shows it. Resolves to whether it was created.
+   * branch, and shows it. Resolves to whether it was created, while the repository's setup
+   * commands go on in it, or wait for the user to allow them.
    */
   async commitCreate(name: string): Promise<boolean> {
     const trimmed = name.trim();
@@ -136,6 +140,7 @@ export class WorktreesService extends Service {
       const created = await this.create(config, trimmed, config.baseBranch, trimmed);
       await this.refresh();
       await this.ctx.workspace.selectWorktree(created.id);
+      void this.beginSetup(config, created);
       return true;
     } catch (error) {
       this.showNotice(describeError(error));
@@ -166,7 +171,9 @@ export class WorktreesService extends Service {
   /**
    * Creates a worktree with no branch, at the commit the repository's main worktree is on, for
    * something else to check a branch out in, such as `gh pr checkout`. It is not shown: that is
-   * for the caller to decide. Throws the sentence git gave when it refuses.
+   * for the caller to decide. The setup commands do not run in it, since installing dependencies
+   * there would run code of the branch before anyone has read it. Throws the sentence git gave when
+   * it refuses.
    */
   async createDetached(name: string): Promise<Worktree> {
     try {
@@ -213,6 +220,15 @@ export class WorktreesService extends Service {
       await this.copyEnvFiles(repository, created);
     }
     return created;
+  }
+
+  /** Starts the setup of a new worktree. The worktree is there either way, so failing to is only told. */
+  private async beginSetup(config: WorktreesConfig, created: Worktree): Promise<void> {
+    try {
+      await this.setup.begin(this.repository().path, config, created, this.ctx.workspace.worktrees());
+    } catch (error) {
+      this.showNotice(`${created.name} was created, but could not be set up: ${describeError(error)}`);
+    }
   }
 
   /** Copies the env files into a new worktree. The worktree is there either way, so failing to is only told. */

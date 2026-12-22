@@ -16,6 +16,7 @@
   import { tick, untrack } from "svelte";
   import { useKernel } from "../../kernel/kernel";
   import type { SidecarService } from "../sidecar/service";
+  import { holdModal } from "../frame/modal";
   import { colors, fontSize, radius } from "../theme/tokens";
   import type { WorkspaceService } from "../workspace/service";
   import type { DiffChangeType, FileNode } from "../../../src/shared/types";
@@ -50,6 +51,8 @@
   let menu = $state<{ openAt(x: number, y: number, items?: MenuItem[]): void } | undefined>();
   let nameInput = $state<ReturnType<typeof Input> | undefined>();
   let name = $state("");
+  /** Whether the name field has the keyboard, or is about to get it. */
+  let nameHasKeyboard = $state(false);
 
   const rootPath = $derived(explorer.rootPath());
   /** What the header calls the tree: the opened folder's name, else the worktree's. */
@@ -87,7 +90,19 @@
       return;
     }
     name = pending.initialName;
-    nameInput?.focus();
+    nameHasKeyboard = true;
+    // Only after this update: a menu that asked for the edit closes in it, and gives the keyboard
+    // back to what had it before.
+    void tick().then(() => nameInput?.focus());
+  });
+
+  // The editor would take the keyboard from the name field at its next change, the menu handing it
+  // the focus being one, so the panes wait as they do for a modal's field.
+  $effect(() => {
+    if (pending === null || pending.kind === "delete" || !nameHasKeyboard) {
+      return;
+    }
+    return holdModal();
   });
 
   // A reveal asked for from elsewhere, such as a breadcrumb: the tree opens down to the path.
@@ -370,6 +385,8 @@
           bind:this={nameInput}
           bind:value={name}
           onsubmit={() => void commit()}
+          onfocus={() => (nameHasKeyboard = true)}
+          onblur={() => (nameHasKeyboard = false)}
           onkey={(event) => {
             if (event.key === "Escape") {
               explorer.cancelPending();

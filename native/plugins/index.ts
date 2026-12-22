@@ -24,7 +24,6 @@ import { layout } from "./layout";
 import { lsp } from "./lsp";
 import { coreMenu, menus } from "./menus";
 import { panel } from "./panel";
-import { promptBlame } from "./prompt-blame";
 import { pullReview } from "./pull-review";
 import { reviewComments } from "./review-comments";
 import { agentAsk } from "./agent-ask";
@@ -76,7 +75,6 @@ export const corePlugins: PluginCatalog = {
   "review-comments": reviewComments,
   "agent-ask": agentAsk,
   "review-threads": reviewThreads,
-  "prompt-blame": promptBlame,
   lsp,
   "git-changes": gitChanges,
   sidecar,

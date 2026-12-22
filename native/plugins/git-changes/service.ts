@@ -355,9 +355,16 @@ export class GitChangesService extends Service {
   }
 }
 
-/** The paths of entries, each once. */
+/** The paths of entries, each once. A renamed file is two for git: the new name, and the old one that is gone. */
 function pathsOf(entries: ChangeEntry[]): string[] {
-  return [...new Set(entries.map((entry) => entry.path))];
+  const paths = new Set<string>();
+  for (const entry of entries) {
+    paths.add(entry.path);
+    if (entry.oldPath !== undefined) {
+      paths.add(entry.oldPath);
+    }
+  }
+  return [...paths];
 }
 
 /** An error as the sentence to show for it. */

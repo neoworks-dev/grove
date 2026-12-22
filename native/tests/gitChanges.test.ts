@@ -146,6 +146,12 @@ describe("staging", () => {
     expect(git.calls[1].argument).toEqual(["a.txt"]);
   });
 
+  test("a renamed file with the name it had, so no half of the rename stays behind", async () => {
+    const { service, git } = await setUp({ files: [{ path: "new.txt", oldPath: "old.txt", changeType: "renamed", staged: true }] });
+    await service.unstage(service.files().staged);
+    expect(git.calls[0].argument).toEqual(["new.txt", "old.txt"]);
+  });
+
   test("a failure is kept as the notice", async () => {
     const { service, git } = await setUp({ files: changed });
     git.failWith = "index.lock exists";

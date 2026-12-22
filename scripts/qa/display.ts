@@ -1,6 +1,6 @@
 // The display a QA session's app draws on: a headless gamescope, nobody's desktop.
 //
-// Grove native is a GPUI window, and GPUI presents through Vulkan. A plain X
+// Grove is a GPUI window, and GPUI presents through Vulkan. A plain X
 // server such as Xvfb or Xvnc has no DRI3, so Vulkan cannot present to it and the
 // window stays black. gamescope's headless backend runs its own Xwayland on the
 // GPU instead: windows on it render for real, `import` can read them back, and

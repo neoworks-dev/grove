@@ -54,11 +54,11 @@ Every issue gets a type, a priority, an effort and an area. Type, priority and e
 
 Area is a label, exactly one of:
 
-- `area:editor` — nvim surface: buffers, rendering, bundled config
+- `area:editor` — the editor: buffers, vim, rendering, language servers
 - `area:agents` — agent runtime, chat pane, composer, review flow
 - `area:panes` — layout, splits, dividers, pane chrome
 - `area:sidebar` — the rail and its views
-- `area:git` — git changes, worktrees, checkpoints
+- `area:git` — git changes, worktrees, reviews
 - `area:terminal` — terminal pane
 - `area:plugins` — plugin host, extensions view, and the panes built as plugins (GitHub, dashboard)
 - `area:ui` — app shell: top bar, menus, theming
@@ -85,11 +85,11 @@ Then hand it over and stop: what changed in a sentence or two, and the evidence.
 
 I review the branch's diff, and it merges into `main` when I say so — never before, and never without evidence. Merge in the root with `git merge --no-ff <branch>`, so the branch stays one unit in the history; if it conflicts, resolve it in the merge commit. Push `main`. Then remove the worktree and delete the branch, and close its issue with `gh bot issue close <n>`.
 
-Merges land in my running app; when one touches `src/main` or `src/preload`, tell me to restart.
+When a merge touches the Rust host in `src/`, tell me to rebuild it and restart.
 
 ## Validation
 
-Never launch or restart my instance of the app. Ask me to restart it after main-process changes; the renderer hot-reloads on its own.
+Never launch or restart my instance of the app. Ask me to rebuild and restart it after changes to the Rust host; under `task dev` the UI reloads on its own.
 
 Debug through `bun run qa` rather than asking me what I see: it launches an isolated instance of its own on a virtual display and drives it by clicking, dragging and typing, and `bun run qa explore` hands that to a Claude Code instance which files what it finds. The `grove-debug` skill has the commands. Never read the UI through tmux.
 
@@ -97,20 +97,22 @@ When I tell you what's happening, that's the reproduction: take it as given and 
 
 ## Directory structure
 
-Electron's three processes are the top-level split, and nothing crosses it except types.
+A Rust host and the Svelte UI it runs. The UI has no Node: files, git and processes are the host's, asked for through commands.
 
 ```
-src/main/        the Node side: git, nvim RPC, agents, LSP, settings, checkpoints
-src/preload/     the bridge; the only place `contextBridge` is touched
-src/renderer/    the Svelte 5 app
-src/shared/      types that cross IPC, and nothing else — no runtime behaviour
-sdk/             the public client SDK (`@grove/plugin-sdk`): protocol, frames, node client
-scripts/         bun scripts — plugin build, nvim fetch, icons, the debug harness
-resources/       what ships beside the app: bundled nvim, its config, built plugins
+src/             the Rust host: git, files, terminals, LSP, extensions, the window
+kernel/          the UI's kernel: commands, keymap, slots, settings, profile, extensions
+plugins/         one folder per feature; `plugins/index.ts` lists them
+profile/         which plugins load, and how they are configured
+shared/          types several plugins and the host pass around, and nothing else
+ui/              the entry point of the bundle
+assets/          icons and images the app shows
+docs/, samples/  the guide for extension authors, and working examples
+scripts/         the host build, the extension build, the QA harness
 tests/           `bun test`; one file per subject, named after it
 ```
 
-Grove runs on `@neoworks/extension-system`: core features and third-party plugins are both plugins on one kernel. Read the `grove-plugins` skill before touching any plugin, service, IPC route, sidebar view or agent harness — it has the registration rules, the full path layout inside `src/main` and `src/renderer/src`, and the `$state`-on-`Service` trap.
+Grove runs on `@neoworks/extension-system`: core features and extensions are both plugins on one kernel. Read the `grove-plugins` skill before touching any plugin, service, host command or sidebar view — it has the registration rules, where each part goes, and the `$state`-on-`Service` trap.
 
 ## Style
 

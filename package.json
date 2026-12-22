@@ -1,12 +1,14 @@
 {
-  "name": "grove-native",
-  "version": "0.1.0",
+  "name": "grove",
+  "version": "0.0.1-alpha",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "bun build.mjs",
     "host": "bash scripts/host.sh",
-    "test": "bun test tests"
+    "qa": "bun scripts/qa.ts",
+    "test": "bun test tests",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
     "@neoworks/extension-system": "link:@neoworks/extension-system",
@@ -21,6 +23,8 @@
   },
   "devDependencies": {
     "@neoworks/neoui": "link:@neoworks/neoui",
-    "@types/node": "^26.6.12"
+    "@types/node": "^26.6.12",
+    "svelte-check": "^4.8.2",
+    "typescript": "^5"
   }
 }

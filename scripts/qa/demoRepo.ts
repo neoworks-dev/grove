@@ -1,4 +1,4 @@
-// The demo project the editor is opened in for end-to-end runs.
+// The demo project a QA session opens.
 //
 // Grove is a worktree editor, so a fixture that is only a folder of files
 // exercises almost none of it. This builds a real git repository with the

@@ -1,6 +1,6 @@
 [package]
 name = "grove_native"
-version = "0.1.0"
+version = "0.0.1-alpha"
 edition = "2024"
 description = "Grove on svelte-gpui: the native app, with the editor from svelte-gpui's editor package."
 

@@ -41,13 +41,11 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          # postinstall downloads nvim and builds native Electron deps, which a
-          # runner does not need and which takes minutes; the checks below run
-          # off the source tree alone.
+          # Install scripts are not needed: the checks below run off the source tree alone.
           claude_args: |
             --model claude-opus-5
-            --allowedTools "Bash(bun install --ignore-scripts),Bash(bun test),Bash(bun run typecheck),Bash(bun run lint),Bash(bun run format)"
-          # Grove is an Electron app: it cannot be launched here, so nothing a
+            --allowedTools "Bash(bun install --ignore-scripts),Bash(bun test),Bash(bun run typecheck)"
+          # Grove draws on a GPU and cannot be launched here, so nothing a
           # runner writes is verified against the running app the way CLAUDE.md
           # asks for. Say so rather than let it claim otherwise.
           prompt: |

@@ -1,6 +1,6 @@
 ---
 name: grove-debug
-description: Use Grove native the way a person does — launch it on a headless display, click, drag, type, look at screenshots, read its logs, and file what you find as GitHub issues. Use when the cause of a UI or agent bug isn't clear from the code, or a fix didn't work; when exploring the app for bugs and rough edges; to show a change working before and after; and whenever driving the app through `bun run qa`.
+description: Use Grove the way a person does — launch it on a headless display, click, drag, type, look at screenshots, read its logs, and file what you find as GitHub issues. Use when the cause of a UI or agent bug isn't clear from the code, or a fix didn't work; when exploring the app for bugs and rough edges; to show a change working before and after; and whenever driving the app through `bun run qa`.
 ---
 
 # Using Grove, and finding out what is wrong with it
@@ -13,8 +13,8 @@ It is also the debugger, for when a bug is known and the question is _why_, and
 the way a change is shown to work: once before, with the bug, and once after.
 It launches an instance of its own; never launch or restart the user's.
 
-The app is Grove native: `native/target/release/grove_native` running the
-bundle in `native/dist/`. Everything is `bun run qa <command>`, and
+The app is `target/release/grove_native` running the
+bundle in `dist/`. Everything is `bun run qa <command>`, and
 `bun run qa help` lists it.
 
 ## A session
@@ -27,14 +27,14 @@ bun run qa stop             # the app, everything it spawned, the daemon, the di
 
 `start` rebuilds the bundle every time (a second), so the session runs the
 checkout's UI as it is. The Rust host is only rebuilt with `--build`, which takes
-minutes; a worktree without `native/target` gets the main checkout's copied in
-first, so GPUI is not compiled again. Run `bun install` in `native/` once per
+minutes; a worktree without `target/` gets the main checkout's copied in
+first, so GPUI is not compiled again. Run `bun install` once per
 worktree. `--fresh` throws the profile and the demo repo away. `restart` is
 `stop` then `start`, with the same flags.
 
 The display is a headless gamescope: its own Xwayland on the GPU, which nobody
 sees and which never touches the user's desktop or compositor. Xvfb and Xvnc do
-not work for native, because GPUI's Vulkan surface cannot present without DRI3
+not work, because GPUI's Vulkan surface cannot present without DRI3
 and the window stays black. There is no viewer to watch a run.
 
 Everything the session writes is under `.grove-qa/` in the checkout: the profile
@@ -140,8 +140,8 @@ bun run qa logs                 # the end of the app's log
 bun run qa logs 300 --errors    # only the lines that report a failure
 ```
 
-The app's log is `.grove-qa/app.log`: the host, the UI's console and the
-sidecar's stderr, in the order they happened. `probe` counts the errors in it.
+The app's log is `.grove-qa/app.log`: the host and the UI's console, in the
+order they happened. `probe` counts the errors in it.
 
 If the app stops responding, `qa probe` says whether it is still running at all;
 `qa restart` is always safe, and the profile survives it.

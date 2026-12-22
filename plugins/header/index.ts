@@ -15,7 +15,7 @@ export const headerSettings = defineSettings({
   versionLabel: setting.string({
     label: "Build label",
     description: "The build label before the window buttons.",
-    default: "v0.1.0 · native",
+    default: "v0.0.1-alpha",
   }),
 });
 

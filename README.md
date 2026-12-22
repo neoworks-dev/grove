@@ -20,8 +20,6 @@ display's refresh rate and stays responsive while agents are rewriting your file
   which ones are waiting for you.
 - **Review as you go.** Every change an agent makes shows up as an inline diff in the editor.
   Leave comments on any changed line, and send them all back to the agent in one message.
-- **Prompt blame.** Put the cursor on a line an agent wrote and Grove shows you the prompt
-  that produced it.
 - **A real editor.** Vim keybindings with which-key hints, tree-sitter highlighting, language
   servers that install themselves, a file picker, project-wide search and a command palette.
 - **Git built in.** Stage, commit and browse diffs from the sidebar, see changes in the
@@ -70,13 +68,12 @@ definePlugin({
 An extension is an ordinary npm package, and one package can bring plugins, themes, settings,
 tree-sitter grammars and language servers. Unloading it cleans up everything it added, so
 extensions can be turned on and off while Grove runs. See
-[`native/docs/extensions.md`](native/docs/extensions.md) for the full guide and
-[`native/samples/extensions`](native/samples/extensions) for working examples.
+[`docs/extensions.md`](docs/extensions.md) for the full guide and
+[`samples/extensions`](samples/extensions) for working examples.
 
 ## Running it
 
 ```bash
-cd native
 task install   # JavaScript dependencies
 task run       # build the Svelte bundle and the Rust host, then start Grove
 task dev       # the same, reloading whenever a source file changes

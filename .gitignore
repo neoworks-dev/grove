@@ -1,27 +1,20 @@
-node_modules
-dist
-out
+node_modules/
+dist/
+target/
 .DS_Store
-.eslintcache
 *.log*
 .workbench
 .worktrees
 
-*.tsbuildinfo
-resources/plugins/*/dist/
-resources/nvim/dist/
-resources/nib/dist/
-resources/browser-host/dist/
-
-# Isolated profile + demo repo for the e2e/test environment (scripts/test-env.ts)
-.grove-test/
+# The profile, demo repo and screenshots of `bun run qa`
 .grove-qa/
-.grove-test-*/
 
-# Playwright
-/test-results/
+# Left behind by the Electron app in older checkouts
+/out/
 /playwright-report/
-/blob-report/
+/test-results/
+.grove-test/
+*.tsbuildinfo
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/

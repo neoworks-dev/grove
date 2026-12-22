@@ -1,6 +1,6 @@
 // Finding things on screen by the text they show.
 //
-// Grove native draws everything itself, so there is no DOM or accessibility tree
+// Grove draws everything itself, so there is no DOM or accessibility tree
 // to ask where "Problems" is. What a person goes by is the text they read, and
 // tesseract reads it too: the screenshot is enlarged first, because the app's
 // smallest labels are about nine pixels tall, and each word comes back with its

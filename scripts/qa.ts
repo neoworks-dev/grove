@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// The QA harness: a running Grove native, and a command surface for using it the
+// The QA harness: a running Grove, and a command surface for using it the
 // way a person does.
 //
 // End-to-end checks assert on what can be asserted on. This is for everything
@@ -13,7 +13,7 @@
 //   bun run qa screenshot split-panes    look
 //   bun run qa stop
 //
-// The session is `native/target/release/grove_native` on a headless gamescope
+// The session is `target/release/grove_native` on a headless gamescope
 // (`qa/display.ts`), with its own profile and its own suite daemon
 // (`qa/environment.ts`), driven through XTEST (`qa/input.ts`). Text on screen is
 // found by reading a screenshot (`qa/ocr.ts`).
@@ -23,7 +23,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createDemoRepo, demoWorktreePathFor } from '../tests/e2e/fixtures/demoRepo'
+import { createDemoRepo, demoWorktreePathFor } from './qa/demoRepo'
 import {
   displayIsRunning,
   killGroup,
@@ -52,7 +52,6 @@ import { describeTarget, parseRegion, parseTarget, type Region } from './qa/targ
 import { renderTranscript } from './qa/transcript'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
-const nativeRoot = join(repoRoot, 'native')
 
 /** What a run leaves behind: profile, screenshots, logs, reports. Gitignored. */
 const QA_ROOT = join(repoRoot, '.grove-qa')
@@ -77,7 +76,7 @@ const paths = {
   pace: join(QA_ROOT, 'pace.json'),
   reading: join(QA_ROOT, 'reading.png'),
   host: hostBinary(),
-  bundle: join(nativeRoot, 'dist', 'grove-native.js')
+  bundle: join(repoRoot, 'dist', 'grove-native.js')
 }
 
 /** The host to run: `GROVE_QA_HOST` names another build, such as one with timing in it, else the release build. */
@@ -86,7 +85,7 @@ function hostBinary(): string {
   if (chosen !== undefined && chosen !== '') {
     return chosen
   }
-  return join(nativeRoot, 'target', 'release', 'grove_native')
+  return join(repoRoot, 'target', 'release', 'grove_native')
 }
 
 const CHARTER_DIR = join(repoRoot, '.claude', 'skills', 'grove-debug', 'charters')
@@ -205,7 +204,7 @@ async function start(args: string[]): Promise<void> {
   await waitForRepository(environment.GROVE_DATA, launchedAt)
   writeFileSync(paths.pace, JSON.stringify(emptyPace()), 'utf8')
 
-  console.log(`grove native on ${display.display} (headless), pid ${appPid}`)
+  console.log(`grove on ${display.display} (headless), pid ${appPid}`)
   console.log(`profile ${session.profile}`)
   console.log(`repo    ${session.demoRepo}`)
   if (!daemon) {
@@ -267,7 +266,7 @@ function launchApp(environment: Record<string, string>): number {
   const child = spawn(
     paths.host,
     ['--bundle', paths.bundle, '--width', String(SCREEN.width), '--height', String(SCREEN.height)],
-    { cwd: nativeRoot, env: environment, detached: true, stdio: ['ignore', output, output] }
+    { cwd: repoRoot, env: environment, detached: true, stdio: ['ignore', output, output] }
   )
   child.unref()
   if (child.pid === undefined) {
@@ -317,7 +316,7 @@ async function waitForRepository(dataDirectory: string, launchedAt: number): Pro
 
 /** Builds the Svelte bundle the host runs. */
 function buildBundle(): void {
-  const built = spawnSync('bun', ['build.mjs'], { cwd: nativeRoot, encoding: 'utf8' })
+  const built = spawnSync('bun', ['build.mjs'], { cwd: repoRoot, encoding: 'utf8' })
   if (built.status !== 0) {
     throw new Error(`the bundle did not build:\n${built.stderr.trim()}`)
   }
@@ -333,8 +332,8 @@ function buildHost(): void {
   if (shared !== null) {
     environment.SHARED = shared
   }
-  const built = spawnSync('bash', [join(nativeRoot, 'scripts', 'host.sh')], {
-    cwd: nativeRoot,
+  const built = spawnSync('bash', [join(repoRoot, 'scripts', 'host.sh')], {
+    cwd: repoRoot,
     env: environment,
     stdio: 'inherit'
   })
@@ -343,15 +342,15 @@ function buildHost(): void {
   }
 }
 
-/** The main checkout's `native/target`, when this is another worktree and it has one. */
+/** The main checkout's `target/`, when this is another worktree and it has one. */
 function mainCheckoutTarget(): string | null {
   const listed = spawnSync('git', ['worktree', 'list', '--porcelain'], { cwd: repoRoot, encoding: 'utf8' })
   const first = listed.stdout.split('\n').find((line) => line.startsWith('worktree '))
   if (first === undefined) {
     return null
   }
-  const target = join(first.slice('worktree '.length), 'native', 'target')
-  if (target === join(nativeRoot, 'target') || !existsSync(join(target, 'release', 'deps'))) {
+  const target = join(first.slice('worktree '.length), 'target')
+  if (target === join(repoRoot, 'target') || !existsSync(join(target, 'release', 'deps'))) {
     return null
   }
   return target
@@ -361,8 +360,8 @@ function requireHost(): void {
   if (!existsSync(paths.host)) {
     throw new Error(`no host at ${paths.host} — "qa start --build" builds it`)
   }
-  if (!existsSync(join(nativeRoot, 'node_modules'))) {
-    throw new Error(`native/ has no node_modules — run "bun install" in ${nativeRoot}`)
+  if (!existsSync(join(repoRoot, 'node_modules'))) {
+    throw new Error(`no node_modules — run "bun install" in ${repoRoot}`)
   }
 }
 
@@ -406,7 +405,7 @@ function wireSandboxRemote(demoRoot: string): void {
 // ------------------------------------------------------------------ daemon
 
 /**
- * The `neo` executable, found the way the app finds it (`native/src/suite.rs`):
+ * The `neo` executable, found the way the app finds it (`src/suite.rs`):
  * GROVE_NEO, then NEO_ROOT, then a neoworks-harness checkout beside this one.
  */
 function findSuite(): string {
@@ -580,7 +579,7 @@ function describeBox(box: Box): string {
 async function probe(running: Session, args: string[]): Promise<void> {
   const log = readFileSync(paths.appLog, 'utf8')
   const errors = errorLines(log)
-  console.log(`grove native  ${SCREEN.width}x${SCREEN.height}  display=${running.display}  pid=${running.appPid}`)
+  console.log(`grove  ${SCREEN.width}x${SCREEN.height}  display=${running.display}  pid=${running.appPid}`)
   console.log(`repo=${session.demoRepo}  daemon=${running.daemon ? 'up' : 'none'}  errors=${errors.length}`)
   for (const line of errors.slice(-5)) {
     console.log(`  ${line}`)
@@ -1022,7 +1021,7 @@ function stamp(): string {
 }
 
 function usage(): void {
-  console.log(`qa — drive Grove native the way a person does (bun run qa <command>)
+  console.log(`qa — drive Grove the way a person does (bun run qa <command>)
 
   start [--fresh] [--build] [--no-daemon]
                               launch grove_native on a headless display of its

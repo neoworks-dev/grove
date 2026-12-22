@@ -1,6 +1,6 @@
 # Extensions
 
-An extension is an npm package that adds parts to native Grove: plugins, tree-sitter grammars,
+An extension is an npm package that adds parts to Grove: plugins, tree-sitter grammars,
 language servers, themes and settings. One package can carry any mix of them. Extensions are
 installed into Grove's data directory, and the kernel loads them at start-up.
 

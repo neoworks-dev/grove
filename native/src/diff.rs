@@ -495,6 +495,19 @@ mod tests {
     }
 
     #[test]
+    fn discarding_a_name_with_brackets_leaves_the_files_it_would_match_as_a_pattern() {
+        let directory = repository("discard-literal", "1\n");
+        let bracketed = directory.join("[ab].txt");
+        std::fs::write(&bracketed, "1\n").unwrap();
+        git_output(&directory, &["add", "[ab].txt"]);
+        std::fs::write(&bracketed, "changed\n").unwrap();
+        std::fs::write(directory.join("a.txt"), "keep me\n").unwrap();
+        git_discard(&json!({ "paths": [{ "path": bracketed.display().to_string() }] })).unwrap();
+        assert_eq!(std::fs::read_to_string(&bracketed).unwrap(), "1\n");
+        assert_eq!(std::fs::read_to_string(directory.join("a.txt")).unwrap(), "keep me\n");
+    }
+
+    #[test]
     fn a_comparison_puts_decorations_on_the_document() {
         let documents = SharedDocuments::new(Emitter::default());
         let id = documents.open_text("a.rs", "a\nB\nc\n").unwrap().id;

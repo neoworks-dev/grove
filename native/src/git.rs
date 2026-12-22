@@ -166,9 +166,11 @@ fn parse_blame(output: &str) -> Value {
     json!({ "hash": hash, "author": author, "time": time, "summary": summary, "committed": committed })
 }
 
-/// Runs git in a directory and gives what it printed, or none when it failed.
+/// Runs git in a directory and gives what it printed, or none when it failed. Paths in the
+/// arguments are plain names: git would otherwise read `[id].ts` as a pattern that also matches
+/// `i.ts`, and discarding the one would discard the other.
 pub(crate) fn run_git(directory: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git").arg("-C").arg(directory).args(args).output().ok()?;
+    let output = Command::new("git").arg("-C").arg(directory).arg("--literal-pathspecs").args(args).output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -238,6 +240,19 @@ mod tests {
         assert_eq!(changes["hunks"][0]["oldCount"], 1);
         assert_eq!(changes["hunks"][1]["newStart"], 4);
         assert_eq!(changes["hunks"][1]["oldCount"], 0);
+    }
+
+    #[test]
+    fn a_name_with_brackets_does_not_take_in_the_changes_of_other_files() {
+        let directory = repository("literal");
+        for name in ["[id].ts", "i.ts"] {
+            fs::write(directory.join(name), "one\n").unwrap();
+        }
+        run_git(&directory, &["add", "[id].ts", "i.ts"]).unwrap();
+        let identity = ["-c", "user.name=Ada", "-c", "user.email=ada@example.com"];
+        run_git(&directory, &[&identity[..], &["commit", "-q", "-m", "Routes"]].concat()).unwrap();
+        fs::write(directory.join("i.ts"), "changed\n").unwrap();
+        assert_eq!(file_changes(&directory.join("[id].ts"), "HEAD")["state"], "clean");
     }
 
     #[test]

@@ -7,9 +7,9 @@ import { files, invoke } from "@neoworks/svelte-gpui";
 import BranchStatus from "./BranchStatus.svelte";
 import RepoCommandCenter from "./RepoCommandCenter.svelte";
 import { hostLayoutFiles } from "../layout/hostFiles";
+import { gpuiRepositoryHost } from "./repositoryHost";
 import { WorkspaceService } from "./service";
 import { WorkspaceStore } from "./store";
-import { gpuiWorktreesHost } from "./worktreesHost";
 
 /** Asks for a folder with the system's dialog; resolves to null when cancelled. */
 async function pickFolder(): Promise<string | null> {
@@ -33,7 +33,7 @@ export const workspace = {
   name: "workspace",
   inject: ["sidecar", "worktreeFiles", "profile", "slots", "commands", "keymap"],
   apply(ctx: Context) {
-    const service = new WorkspaceService(ctx, new WorkspaceStore(hostLayoutFiles), gpuiWorktreesHost());
+    const service = new WorkspaceService(ctx, new WorkspaceStore(hostLayoutFiles), gpuiRepositoryHost());
     // Wins over the header's own pill by priority, so the pill carries the repository's name.
     ctx.slots.register("header.center", {
       id: "command-center",

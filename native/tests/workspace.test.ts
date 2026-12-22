@@ -65,12 +65,12 @@ describe("WorkspaceService.open", () => {
     expect(workspace.repo()).toEqual(info);
   });
 
-  test("a sidecar that is down fails the open the same way", async () => {
+  test("a sidecar that is down does not keep a repository from opening", async () => {
     const { workspace, link } = await bootWorkspace(routes());
     link.exit("gone");
-    expect(await workspace.open("/work/repo")).toBe(false);
-    expect(workspace.error()).toContain("the sidecar is not running");
-    expect(workspace.repo()).toBeNull();
+    expect(await workspace.open("/work/repo")).toBe(true);
+    expect(workspace.error()).toBeNull();
+    expect(workspace.repo()).toEqual(info);
   });
 });
 
@@ -161,10 +161,10 @@ describe("WorkspaceService.restore", () => {
     expect(workspace.branch()).toBeNull();
   });
 
-  test("does not throw when the sidecar is down", async () => {
+  test("opens the last repository when the sidecar is down", async () => {
     const { workspace, link } = await bootWorkspace(routes(), left("/work/repo"));
     link.exit("gone");
-    expect(await workspace.restore("")).toBe(false);
+    expect(await workspace.restore("")).toBe(true);
   });
 });
 

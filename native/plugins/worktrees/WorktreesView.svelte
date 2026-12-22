@@ -11,7 +11,6 @@
   import arrowClockwise from "@phosphor-icons/core/regular/arrow-clockwise.svg";
   import { untrack } from "svelte";
   import { colors, fontSize, radius } from "../theme/tokens";
-  import type { SidecarService } from "../sidecar/service";
   import type { WorkspaceService } from "../workspace/service";
   import type { WorktreesService } from "./service";
   import type { Worktree } from "../../../src/shared/types";
@@ -19,14 +18,19 @@
   interface Props {
     worktrees: WorktreesService;
     workspace: WorkspaceService;
-    sidecar: SidecarService;
   }
 
-  let { worktrees, workspace, sidecar }: Props = $props();
+  let { worktrees, workspace }: Props = $props();
 
   const list = $derived(workspace.worktrees());
   const selected = $derived(workspace.selectedWorktree());
-  const running = $derived(sidecar.isRunning());
+  const repositoryPath = $derived.by(() => {
+    const repository = workspace.repo();
+    if (repository === null) {
+      return null;
+    }
+    return repository.path;
+  });
   const pending = $derived(worktrees.pending());
   const notice = $derived(worktrees.notice());
 
@@ -35,9 +39,9 @@
   let hoveredId = $state<string | null>(null);
   let nameInput = $state<ReturnType<typeof Input> | undefined>();
 
-  // The list is read again whenever the view appears with a repository open.
+  // The list is read again whenever the view appears with a repository open, or another one opens.
   $effect(() => {
-    if (running && workspace.repo() !== null) {
+    if (repositoryPath !== null) {
       untrack(() => void worktrees.refresh());
     }
   });
@@ -84,11 +88,7 @@
 </script>
 
 <View style={{ flex: 1, minHeight: 0 }}>
-  {#if !running}
-    <View style={{ padding: 12, gap: 4 }}>
-      <Text style={{ fontSize: fontSize.xs, color: colors.muted }}>The sidecar is not running, so worktrees can't be listed.</Text>
-    </View>
-  {:else if workspace.repo() === null}
+  {#if repositoryPath === null}
     <View style={{ padding: 12 }}>
       <Text style={{ fontSize: fontSize.xs, color: colors.dim }}>Open a folder to see its worktrees.</Text>
     </View>

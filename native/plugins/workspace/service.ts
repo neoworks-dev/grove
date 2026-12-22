@@ -1,8 +1,10 @@
 // The `workspace` service: the repository that is open, its worktrees and the one the views
-// show. The repository is opened through the sidecar's `repo:open`, remembered in the
-// `WorkspaceStore`, and reopened at the next start. Opening one also makes its
-// `.grove/profile.json` the project layer of the profile. Plugins read it reactively, and it
-// reads as "nothing open" whenever the sidecar cannot answer.
+// show. The repository is opened through the native host, remembered in the `WorkspaceStore`, and
+// reopened at the next start. Opening one also makes its `.grove/profile.json` the project layer
+// of the profile. Plugins read it reactively.
+//
+// The sidecar is told of each repository and list of worktrees too, for the pull request reviews
+// that still go through it.
 //
 // The folder that was opened can lie inside the repository, such as `grove/native`. Git still
 // works on the whole repository, and the views that show files start at that folder in the
@@ -12,19 +14,13 @@
 import { Service, type Context } from "@neoworks/extension-system";
 import type { RepoInfo, Worktree } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
+import type { OpenedRepository, RepositoryHost } from "./repositoryHost";
 import type { RepoPlace, WorkspaceStore } from "./store";
-import type { WorktreesHost } from "./worktreesHost";
 
 declare module "@neoworks/extension-system" {
   interface Context {
     workspace: WorkspaceService;
   }
-}
-
-/** What `repo:open` answers with. */
-interface OpenedRepo {
-  info: RepoInfo;
-  worktrees: Worktree[];
 }
 
 export type WorkspaceState = "none" | "opening" | "open";
@@ -45,7 +41,7 @@ export class WorkspaceService extends Service {
   constructor(
     ctx: Context,
     private store: WorkspaceStore,
-    private git: WorktreesHost,
+    private git: RepositoryHost,
   ) {
     super(ctx, "workspace");
     ctx.sidecar.on("event:worktrees-changed", (payload) => this.replaceWorktrees(payload as Worktree[]));
@@ -151,8 +147,8 @@ export class WorkspaceService extends Service {
 
   /**
    * Opens the folder at a path: the repository it is in, with the file views starting at the
-   * folder. Resolves to whether it opened; a path that is not in a repository, or a sidecar that
-   * is down, leaves the current repository open and sets `error()`.
+   * folder. Resolves to whether it opened; a path that cannot be opened leaves the current
+   * repository open and sets `error()`.
    */
   async open(path: string): Promise<boolean> {
     return this.openAt(path, false);
@@ -164,7 +160,9 @@ export class WorkspaceService extends Service {
     this.currentState = "opening";
     this.changes.notify();
     try {
-      const opened = await this.ctx.sidecar.call<OpenedRepo>("repo:open", path);
+      const opened = await this.git.open(path);
+      // Before anyone hears of the repository, since they may ask the sidecar about it.
+      await this.informSidecar("repo:open", path);
       await this.adopt(opened, path, reopening);
       return true;
     } catch (error) {
@@ -220,7 +218,7 @@ export class WorkspaceService extends Service {
     if (repoInfo.plainFolder === true) {
       return;
     }
-    const [list] = await Promise.all([this.git.list(repoInfo.path), this.refreshSidecar()]);
+    const [list] = await Promise.all([this.git.worktrees(repoInfo.path), this.informSidecar("worktrees:list")]);
     // Another repository may have been opened meanwhile, whose worktrees these are not.
     if (this.repoInfo !== null && this.repoInfo.path === repoInfo.path) {
       this.replaceWorktrees(list);
@@ -228,17 +226,15 @@ export class WorkspaceService extends Service {
   }
 
   /**
-   * Has the sidecar read its own list again. It looks a worktree up in it for what still goes
-   * through it, such as a pull request's review, and would not know one made since.
+   * Has the sidecar open the repository or list its worktrees for itself, waiting for one that is
+   * still starting. It keeps its own list, which a pull request's review looks a worktree up in.
+   * The workspace does without it, so failing to is only logged.
    */
-  private async refreshSidecar(): Promise<void> {
-    if (!this.ctx.sidecar.isRunning()) {
-      return;
-    }
+  private async informSidecar(channel: "repo:open" | "worktrees:list", ...args: string[]): Promise<void> {
     try {
-      await this.ctx.sidecar.call("worktrees:list");
+      await this.ctx.sidecar.call(channel, ...args);
     } catch (error) {
-      this.ctx.logger.warn(`the sidecar could not list the worktrees: ${describeError(error)}`);
+      this.ctx.logger.warn(`the sidecar did not follow with ${channel}: ${describeError(error)}`);
     }
   }
 
@@ -246,7 +242,7 @@ export class WorkspaceService extends Service {
    * Takes an opened repository as the workspace: its worktrees, the selected one, the folder
    * in it that `path` names (or, `reopening`, the one it was last left on), and its profile.
    */
-  private async adopt(opened: OpenedRepo, path: string, reopening: boolean): Promise<void> {
+  private async adopt(opened: OpenedRepository, path: string, reopening: boolean): Promise<void> {
     const lastPlace = await this.lastPlaceIn(opened.info.path);
     this.repoInfo = opened.info;
     this.worktreeList = opened.worktrees;
@@ -321,7 +317,7 @@ export class WorkspaceService extends Service {
 }
 
 /** The worktree the repository was last left on, else the one at the repository's own path, else the first. */
-function rememberedSelection(opened: OpenedRepo, lastPlace: RepoPlace | null): string | null {
+function rememberedSelection(opened: OpenedRepository, lastPlace: RepoPlace | null): string | null {
   if (lastPlace !== null && opened.worktrees.some((worktree) => worktree.id === lastPlace.selectedWorktreeId)) {
     return lastPlace.selectedWorktreeId;
   }

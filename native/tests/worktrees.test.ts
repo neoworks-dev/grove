@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
 import type { RepoInfo, Worktree } from "../../src/shared/types";
+import { DEFAULT_WORKTREES_CONFIG, parseWorktreesConfig } from "../plugins/worktrees/config";
 import { WorktreesService } from "../plugins/worktrees/service";
-import { bootWorkspace, settle, type Route } from "./support/fakeSidecar";
+import { bootWorkspace, FakeDataFiles, settle } from "./support/fakeSidecar";
+import { FakeWorktreesHost } from "./support/fakeWorktreesHost";
 
 function worktree(name: string, branch: string, dirty = false): Worktree {
   const path = `/work/${name}`;
@@ -11,33 +13,44 @@ function worktree(name: string, branch: string, dirty = false): Worktree {
 
 const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "main" };
 
-/** Boots the worktrees service over a repository whose worktree list is `list`, which the routes can change. */
-async function bootWorktrees(list: Worktree[], overrides: Record<string, Route> = {}) {
+/** Boots the worktrees service over a repository with these worktrees and this `grove.config.yaml`. */
+async function bootWorktrees(list: Worktree[], config?: string) {
+  const git = new FakeWorktreesHost(list);
   const harness = await bootWorkspace({
-    "repo:open": () => ({ info, worktrees: list }),
-    "worktrees:list": () => list,
-    "worktrees:positions": () => ({ "/work/feature": { base: "main", ahead: 2, behind: 1, mergedLocally: false } }),
-    "git:diffStats": (id: unknown) => ({ added: id === "/work/feature" ? 4 : 0, removed: 1, files: [] }),
-    "config:load": () => ({ workbench: { default_base_branch: "develop", worktrees_dir: "../.worktrees" } }),
-    ...overrides,
+    "repo:open": () => ({ info, worktrees: git.list }),
+    "worktrees:list": () => git.list,
   });
   await harness.workspace.open("/work/repo");
+  const files = new FakeDataFiles();
+  if (config !== undefined) {
+    files.texts["/work/repo/grove.config.yaml"] = config;
+  }
   let service!: WorktreesService;
   await harness.root.plugin({
     name: "worktrees",
-    inject: ["sidecar", "worktreeFiles", "workspace"],
-    apply: (ctx: Context) => void (service = new WorktreesService(ctx)),
+    inject: ["worktreeFiles", "workspace"],
+    apply: (ctx: Context) => void (service = new WorktreesService(ctx, git, files)),
   });
-  return { ...harness, service };
+  return { ...harness, service, git };
 }
 
 describe("WorktreesService", () => {
   test("reads each branch's position against the base and each worktree's line counts", async () => {
-    const { service } = await bootWorktrees([worktree("repo", "main"), worktree("feature", "feature")]);
+    const { service, git } = await bootWorktrees([worktree("repo", "main"), worktree("feature", "feature")]);
+    git.comparisons["/work/repo"] = { position: null, added: 0, removed: 0 };
+    git.comparisons["/work/feature"] = { position: { ahead: 2, behind: 1 }, added: 4, removed: 1 };
     await service.refresh();
-    expect(service.positionOf("/work/feature")).toMatchObject({ ahead: 2, behind: 1 });
+    expect(service.positionOf("/work/feature")).toEqual({ ahead: 2, behind: 1 });
     expect(service.positionOf("/work/repo")).toBeUndefined();
     expect(service.statsOf("/work/feature")?.added).toBe(4);
+  });
+
+  test("works without the sidecar", async () => {
+    const { service, workspace, link } = await bootWorktrees([worktree("repo", "main")]);
+    link.exit("gone");
+    expect(await service.commitCreate("wt-two")).toBe(true);
+    expect(service.statsOf("/work/repo")).toBeDefined();
+    expect(workspace.worktrees()).toHaveLength(2);
   });
 
   test("switching the workspace to a worktree changes the branch the views show", async () => {
@@ -47,31 +60,37 @@ describe("WorktreesService", () => {
     expect(workspace.branch()).toBe("feature");
   });
 
-  test("creating a worktree makes a branch of the same name off the default base and shows it", async () => {
-    const list = [worktree("repo", "main")];
-    const created = worktree("wt-two", "wt-two");
-    const calls: unknown[][] = [];
-    const { service, workspace } = await bootWorktrees(list, {
-      "worktrees:create": (options: unknown) => {
-        calls.push([options]);
-        list.push(created);
-        return created;
-      },
-    });
+  test("creating a worktree makes a branch of the same name off the default base, with the env files, and shows it", async () => {
+    const { service, workspace, git } = await bootWorktrees([worktree("repo", "main")]);
     service.beginCreate();
     expect(service.pending()?.kind).toBe("create");
     expect(await service.commitCreate("wt-two")).toBe(true);
-    expect(calls).toEqual([[{ name: "wt-two", baseBranch: "develop", newBranch: "wt-two" }]]);
-    expect(workspace.selectedWorktree()?.id).toBe("/work/wt-two");
+    expect(git.created).toEqual([{ repository: "/work/repo", directory: "../.worktrees", name: "wt-two", base: "main", branch: "wt-two" }]);
+    expect(workspace.selectedWorktree()?.name).toBe("wt-two");
     expect(workspace.branch()).toBe("wt-two");
+    expect(git.copied).toEqual([{ from: "/work/repo", to: String(workspace.selectedWorktree()?.path) }]);
+  });
+
+  test("the repository's configuration says where worktrees go, what they start from and whether they get the env files", async () => {
+    const config = "workbench:\n  worktrees_dir: .trees\n  default_base_branch: develop\nsetup:\n  copy_env: false\n";
+    const { service, git } = await bootWorktrees([worktree("repo", "main")], config);
+    await service.commitCreate("wt-two");
+    expect(git.created[0]).toMatchObject({ directory: ".trees", base: "develop" });
+    expect(git.copied).toEqual([]);
+    expect(git.bases["/work/repo"]).toBe("develop");
+  });
+
+  test("a worktree whose env files could not be copied is there, and the notice says what went wrong", async () => {
+    const { service, workspace, git } = await bootWorktrees([worktree("repo", "main")]);
+    git.copyFails = "could not copy .env: disk full";
+    expect(await service.commitCreate("wt-two")).toBe(true);
+    expect(workspace.selectedWorktree()?.name).toBe("wt-two");
+    expect(service.notice()).toContain("could not copy .env: disk full");
   });
 
   test("a failed create is a notice and leaves the list alone", async () => {
-    const { service, workspace } = await bootWorktrees([worktree("repo", "main")], {
-      "worktrees:create": () => {
-        throw new Error("a branch named wt-two already exists");
-      },
-    });
+    const { service, workspace, git } = await bootWorktrees([worktree("repo", "main")]);
+    git.createFails = "a branch named wt-two already exists";
     service.beginCreate();
     expect(await service.commitCreate("wt-two")).toBe(false);
     expect(service.notice()).toBe("a branch named wt-two already exists");
@@ -80,31 +99,23 @@ describe("WorktreesService", () => {
 
   test("removing waits for confirmation, then drops the worktree and its selection", async () => {
     const feature = worktree("feature", "feature", true);
-    const list = [worktree("repo", "main"), feature];
-    const removed: unknown[][] = [];
-    const { service, workspace } = await bootWorktrees(list, {
-      "worktrees:remove": (id: unknown, force: unknown) => {
-        removed.push([id, force]);
-        list.splice(list.indexOf(feature), 1);
-        return list;
-      },
-    });
+    const { service, workspace, git } = await bootWorktrees([worktree("repo", "main"), feature]);
     await workspace.selectWorktree("/work/feature");
     service.beginRemove(feature);
-    expect(removed).toEqual([]);
+    expect(git.removed).toEqual([]);
     expect(await service.confirmRemove()).toBe(true);
-    expect(removed).toEqual([["/work/feature", true]]);
+    expect(git.removed).toEqual([{ repository: "/work/repo", path: "/work/feature", force: true }]);
     expect(workspace.worktrees().map((entry) => entry.name)).toEqual(["repo"]);
     expect(workspace.selectedWorktree()?.name).toBe("repo");
   });
 
   test("cancelling a removal removes nothing", async () => {
     const feature = worktree("feature", "feature");
-    const { service, link } = await bootWorktrees([worktree("repo", "main"), feature]);
+    const { service, git } = await bootWorktrees([worktree("repo", "main"), feature]);
     service.beginRemove(feature);
     service.cancelPending();
     expect(await service.confirmRemove()).toBe(false);
-    expect(link.channelsCalled()).not.toContain("worktrees:remove");
+    expect(git.removed).toEqual([]);
   });
 
   test("a file system event schedules one refresh of the worktrees", async () => {
@@ -115,5 +126,21 @@ describe("WorktreesService", () => {
     }
     await settle(700);
     expect(link.channelsCalled().filter((channel) => channel === "worktrees:list")).toHaveLength(1);
+  });
+});
+
+describe("the worktrees part of grove.config.yaml", () => {
+  test("has a default for what is missing or of the wrong type", () => {
+    expect(parseWorktreesConfig("")).toEqual(DEFAULT_WORKTREES_CONFIG);
+    expect(parseWorktreesConfig("# nothing yet\n")).toEqual(DEFAULT_WORKTREES_CONFIG);
+    expect(parseWorktreesConfig("- a list")).toEqual(DEFAULT_WORKTREES_CONFIG);
+    const config = parseWorktreesConfig("workbench:\n  worktrees_dir: 3\n  default_base_branch: trunk\nsetup: none\n");
+    expect(config).toEqual({ ...DEFAULT_WORKTREES_CONFIG, baseBranch: "trunk" });
+  });
+
+  test("a file that is not YAML leaves the defaults", async () => {
+    const { service, git } = await bootWorktrees([worktree("repo", "main")], "workbench: [");
+    expect(await service.commitCreate("wt-two")).toBe(true);
+    expect(git.created[0]).toMatchObject({ directory: "../.worktrees", base: "main" });
   });
 });

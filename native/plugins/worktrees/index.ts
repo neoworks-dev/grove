@@ -3,21 +3,23 @@
 
 import type { Context } from "@neoworks/extension-system";
 import gitFork from "@phosphor-icons/core/regular/git-fork.svg";
+import { hostLayoutFiles } from "../layout/hostFiles";
 import { WorktreesService } from "./service";
+import { gpuiWorktreesHost } from "./worktreesHost";
 import WorktreesView from "./WorktreesView.svelte";
 
 export const worktrees = {
   name: "worktrees",
-  inject: ["sidebar", "sidecar", "worktreeFiles", "workspace", "commands", "keymap"],
+  inject: ["sidebar", "worktreeFiles", "workspace", "commands", "keymap"],
   apply(ctx: Context) {
-    const service = new WorktreesService(ctx);
+    const service = new WorktreesService(ctx, gpuiWorktreesHost(), hostLayoutFiles);
     ctx.sidebar.registerView({
       id: "worktrees",
       title: "Worktrees",
       icon: gitFork,
       order: 3,
       component: WorktreesView,
-      props: { worktrees: service, workspace: ctx.workspace, sidecar: ctx.sidecar },
+      props: { worktrees: service, workspace: ctx.workspace },
     });
     ctx.commands.register({
       id: "worktrees.show",

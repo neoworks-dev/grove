@@ -7,7 +7,7 @@ import type { SidecarExit, SidecarStatus } from "../../sidecar-client";
 import { SidecarService, type SidecarLink } from "../../plugins/sidecar/service";
 import { WorkspaceService } from "../../plugins/workspace/service";
 import { WorkspaceStore, type WorkspaceFiles } from "../../plugins/workspace/store";
-import type { WorktreesHost } from "../../plugins/workspace/worktreesHost";
+import type { OpenedRepository, RepositoryHost } from "../../plugins/workspace/repositoryHost";
 import { WorktreeFilesService } from "../../plugins/worktree-files/service";
 import { FakeWorktreeFiles } from "./fakeWorktreeFiles";
 
@@ -177,8 +177,11 @@ export async function bootWorkspace(routes: Record<string, Route> = {}, texts: R
     },
   });
   const data = new FakeDataFiles(texts);
-  // The sidecar lists the worktrees too, so one route answers for both.
-  const git: WorktreesHost = { list: async () => (await routes["worktrees:list"]()) as Worktree[] };
+  // The sidecar opens the repository and lists the worktrees too, so one route answers for both.
+  const git: RepositoryHost = {
+    open: async (path) => (await routes["repo:open"](path)) as OpenedRepository,
+    worktrees: async () => (await routes["worktrees:list"]()) as Worktree[],
+  };
   let workspace!: WorkspaceService;
   await harness.root.plugin({
     name: "workspace",

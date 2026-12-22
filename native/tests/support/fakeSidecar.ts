@@ -5,6 +5,7 @@ import { Context } from "@neoworks/extension-system";
 import type { SidecarExit, SidecarStatus } from "../../sidecar-client";
 import { SidecarService, type SidecarLink } from "../../plugins/sidecar/service";
 import { WorkspaceService } from "../../plugins/workspace/service";
+import { WorkspaceStore, type WorkspaceFiles } from "../../plugins/workspace/store";
 import { WorktreeFilesService } from "../../plugins/worktree-files/service";
 import { FakeWorktreeFiles } from "./fakeWorktreeFiles";
 
@@ -138,10 +139,33 @@ export async function bootSidecar(routes: Record<string, Route> = {}): Promise<H
   return { root, link, sidecar, profile };
 }
 
-export type WorkspaceHarness = Harness & { workspace: WorkspaceService; files: FakeWorktreeFiles };
+/** Grove's data directory in memory, `/data`, with its files by path. */
+export class FakeDataFiles implements WorkspaceFiles {
+  constructor(public texts: Record<string, string> = {}) {}
 
-/** The harness plus the services the views read the shown worktree and its files from. */
-export async function bootWorkspace(routes: Record<string, Route> = {}): Promise<WorkspaceHarness> {
+  async dataDirectory(): Promise<string> {
+    return "/data";
+  }
+
+  async readIfExists(path: string): Promise<string | null> {
+    if (path in this.texts) {
+      return this.texts[path];
+    }
+    return null;
+  }
+
+  async writeText(path: string, text: string): Promise<void> {
+    this.texts[path] = text;
+  }
+}
+
+export type WorkspaceHarness = Harness & { workspace: WorkspaceService; files: FakeWorktreeFiles; data: FakeDataFiles };
+
+/**
+ * The harness plus the services the views read the shown worktree and its files from. `texts`
+ * are the files the data directory starts with.
+ */
+export async function bootWorkspace(routes: Record<string, Route> = {}, texts: Record<string, string> = {}): Promise<WorkspaceHarness> {
   const harness = await bootSidecar(routes);
   const files = new FakeWorktreeFiles();
   await harness.root.plugin({
@@ -150,13 +174,14 @@ export async function bootWorkspace(routes: Record<string, Route> = {}): Promise
       new WorktreeFilesService(ctx, files);
     },
   });
+  const data = new FakeDataFiles(texts);
   let workspace!: WorkspaceService;
   await harness.root.plugin({
     name: "workspace",
     inject: ["sidecar", "worktreeFiles", "profile"],
     apply(ctx: Context) {
-      workspace = new WorkspaceService(ctx);
+      workspace = new WorkspaceService(ctx, new WorkspaceStore(data));
     },
   });
-  return { ...harness, workspace, files };
+  return { ...harness, workspace, files, data };
 }

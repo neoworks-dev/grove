@@ -54,8 +54,6 @@ interface Explorer {
 async function bootExplorer(): Promise<Explorer> {
   const harness = await bootWorkspace({
     "repo:open": () => ({ info, worktrees: [root] }),
-    "state:getRepo": () => ({}),
-    "state:update": () => undefined,
     "git:changedFiles": () => files.changed,
   });
   const files = new RepositoryFiles(harness.files);

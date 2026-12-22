@@ -15,8 +15,6 @@ const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "main"
 async function bootWorktrees(list: Worktree[], overrides: Record<string, Route> = {}) {
   const harness = await bootWorkspace({
     "repo:open": () => ({ info, worktrees: list }),
-    "state:getRepo": () => ({}),
-    "state:update": () => undefined,
     "worktrees:list": () => list,
     "worktrees:positions": () => ({ "/work/feature": { base: "main", ahead: 2, behind: 1, mergedLocally: false } }),
     "git:diffStats": (id: unknown) => ({ added: id === "/work/feature" ? 4 : 0, removed: 1, files: [] }),

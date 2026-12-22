@@ -1,17 +1,18 @@
 // The `workspace` service: the repository that is open, its worktrees and the one the views
-// show. The repository is opened through the sidecar's `repo:open`, remembered by the sidecar,
-// and reopened at the next start. Opening one also makes its `.grove/profile.json` the
-// project layer of the profile. Plugins read it reactively, and it reads as "nothing open"
-// whenever the sidecar cannot answer.
+// show. The repository is opened through the sidecar's `repo:open`, remembered in the
+// `WorkspaceStore`, and reopened at the next start. Opening one also makes its
+// `.grove/profile.json` the project layer of the profile. Plugins read it reactively, and it
+// reads as "nothing open" whenever the sidecar cannot answer.
 //
 // The folder that was opened can lie inside the repository, such as `grove/native`. Git still
 // works on the whole repository, and the views that show files start at that folder in the
-// selected worktree (`folder()`). Which folder it was is kept in the repository's state, so the
+// selected worktree (`folder()`). Which folder it was is remembered with the repository, so the
 // next start opens it again.
 
 import { Service, type Context } from "@neoworks/extension-system";
 import type { RepoInfo, Worktree } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
+import type { RepoPlace, WorkspaceStore } from "./store";
 
 declare module "@neoworks/extension-system" {
   interface Context {
@@ -23,13 +24,6 @@ declare module "@neoworks/extension-system" {
 interface OpenedRepo {
   info: RepoInfo;
   worktrees: Worktree[];
-}
-
-/** The repository's state in the sidecar's per-repo store that the workspace keeps. */
-interface RepoState {
-  selectedWorktreeId?: string | null;
-  /** The opened folder, relative to the repository's root; empty for the root itself. */
-  openedFolder?: string;
 }
 
 export type WorkspaceState = "none" | "opening" | "open";
@@ -47,7 +41,10 @@ export class WorkspaceService extends Service {
   /** The folder the listeners were last told about. */
   private announcedPath: string | null = null;
 
-  constructor(ctx: Context) {
+  constructor(
+    ctx: Context,
+    private store: WorkspaceStore,
+  ) {
     super(ctx, "workspace");
     ctx.sidecar.on("event:worktrees-changed", (payload) => this.replaceWorktrees(payload as Worktree[]));
   }
@@ -179,7 +176,7 @@ export class WorkspaceService extends Service {
 
   /**
    * Opens the repository the app starts on: `explicitPath` when it is not empty, else the one
-   * the sidecar remembers from last time. Resolves to whether one opened.
+   * that was open last time. Resolves to whether one opened.
    */
   async restore(explicitPath: string): Promise<boolean> {
     if (explicitPath !== "") {
@@ -187,7 +184,7 @@ export class WorkspaceService extends Service {
     }
     let last: string | null = null;
     try {
-      last = await this.ctx.sidecar.call<string | null>("repo:last");
+      last = await this.store.lastRepo();
     } catch (error) {
       this.ctx.logger.warn(`could not read the last repository: ${describeError(error)}`);
       return false;
@@ -220,15 +217,15 @@ export class WorkspaceService extends Service {
    * in it that `path` names (or, `reopening`, the one it was last left on), and its profile.
    */
   private async adopt(opened: OpenedRepo, path: string, reopening: boolean): Promise<void> {
-    const repoState = await this.readRepoState();
+    const lastPlace = await this.lastPlaceIn(opened.info.path);
     this.repoInfo = opened.info;
     this.worktreeList = opened.worktrees;
     this.failure = null;
     this.currentState = "open";
-    this.selectedId = rememberedSelection(opened, repoState);
+    this.selectedId = rememberedSelection(opened, lastPlace);
     this.subfolder = subfolderOf(opened.info.path, path);
-    if (reopening && typeof repoState.openedFolder === "string") {
-      this.subfolder = repoState.openedFolder;
+    if (reopening && lastPlace !== null) {
+      this.subfolder = lastPlace.openedFolder;
     }
     this.changes.notify();
     this.announceSelection();
@@ -236,28 +233,31 @@ export class WorkspaceService extends Service {
     await this.ctx.profile.setProjectFolder(opened.info.path);
   }
 
-  /** What the sidecar keeps for the open repository; nothing when it cannot say. */
-  private async readRepoState(): Promise<RepoState> {
+  /** Where a repository was left; null when it was never open, or that cannot be read. */
+  private async lastPlaceIn(repoPath: string): Promise<RepoPlace | null> {
     try {
-      return await this.ctx.sidecar.call<RepoState>("state:getRepo");
-    } catch {
-      return {};
+      return await this.store.placeIn(repoPath);
+    } catch (error) {
+      this.ctx.logger.warn(`could not read where ${repoPath} was left: ${describeError(error)}`);
+      return null;
     }
   }
 
   /** Has the selected worktree's files followed, and remembers it and the opened folder. Failing to is not worth interrupting for. */
   private async afterSelection(): Promise<void> {
     const selected = this.selectedWorktree();
-    if (selected === null) {
+    if (selected === null || this.repoInfo === null) {
       return;
     }
+    const repoPath = this.repoInfo.path;
+    const place: RepoPlace = { selectedWorktreeId: selected.id, openedFolder: this.subfolder };
     try {
       await this.ctx.worktreeFiles.watch(selected.path);
     } catch (error) {
       this.ctx.logger.warn(`could not watch the worktree: ${describeError(error)}`);
     }
     try {
-      await this.ctx.sidecar.call("state:update", { selectedWorktreeId: selected.id, openedFolder: this.subfolder });
+      await this.store.remember(repoPath, place);
     } catch (error) {
       this.ctx.logger.warn(`could not remember the worktree: ${describeError(error)}`);
     }
@@ -291,10 +291,9 @@ export class WorkspaceService extends Service {
 }
 
 /** The worktree the repository was last left on, else the one at the repository's own path, else the first. */
-function rememberedSelection(opened: OpenedRepo, repoState: RepoState): string | null {
-  const remembered = repoState.selectedWorktreeId;
-  if (remembered && opened.worktrees.some((worktree) => worktree.id === remembered)) {
-    return remembered;
+function rememberedSelection(opened: OpenedRepo, lastPlace: RepoPlace | null): string | null {
+  if (lastPlace !== null && opened.worktrees.some((worktree) => worktree.id === lastPlace.selectedWorktreeId)) {
+    return lastPlace.selectedWorktreeId;
   }
   const atRoot = opened.worktrees.find((worktree) => worktree.path === opened.info.path);
   if (atRoot) {

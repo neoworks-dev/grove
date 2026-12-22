@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { RepoInfo, Worktree } from "../../src/shared/types";
+import { sidecarStatePath, workspacePath } from "../plugins/workspace/store";
 import { bootWorkspace, settle, type Route } from "./support/fakeSidecar";
 
 function worktree(name: string, path: string, branch: string): Worktree {
@@ -10,8 +11,14 @@ const main = worktree("repo", "/work/repo", "main");
 const feature = worktree("repo-feature", "/work/repo-feature", "feature-x");
 const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "main" };
 
-/** Routes for a repository with two worktrees, and a remembered selection if given. */
-function routes(selectedWorktreeId: string | null = null, extra: Record<string, Route> = {}, openedFolder?: string): Record<string, Route> {
+/** The data directory after the repository was left on a worktree and folder. */
+function left(selectedWorktreeId: string, openedFolder = ""): Record<string, string> {
+  const repos = { "/work/repo": { selectedWorktreeId, openedFolder } };
+  return { [workspacePath("/data")]: JSON.stringify({ version: 1, lastRepo: "/work/repo", repos }) };
+}
+
+/** Routes for a repository with two worktrees. */
+function routes(): Record<string, Route> {
   return {
     "repo:open": (path) => {
       if (path !== "/work/repo" && !String(path).startsWith("/work/repo/")) {
@@ -19,11 +26,7 @@ function routes(selectedWorktreeId: string | null = null, extra: Record<string, 
       }
       return { info, worktrees: [main, feature] };
     },
-    "repo:last": () => "/work/repo",
-    "state:getRepo": () => ({ selectedWorktreeId, openedFolder }),
-    "state:update": () => undefined,
     "worktrees:list": () => [main, feature],
-    ...extra,
   };
 }
 
@@ -40,7 +43,7 @@ describe("WorkspaceService.open", () => {
   });
 
   test("starts on the worktree the repository was left on", async () => {
-    const { workspace } = await bootWorkspace(routes("/work/repo-feature"));
+    const { workspace } = await bootWorkspace(routes(), left("/work/repo-feature"));
     await workspace.open("/work/repo");
     expect(workspace.selectedWorktree()?.id).toBe("/work/repo-feature");
     expect(workspace.branch()).toBe("feature-x");
@@ -73,14 +76,12 @@ describe("WorkspaceService.open", () => {
 
 describe("WorkspaceService folders", () => {
   test("a folder inside the repository opens the repository, with the file views starting at the folder", async () => {
-    const { workspace, link } = await bootWorkspace(routes());
+    const { workspace } = await bootWorkspace(routes());
     await workspace.open("/work/repo/native");
     expect(workspace.repo()).toEqual(info);
     expect(workspace.subfolderPath()).toBe("native");
     expect(workspace.folder()).toBe("/work/repo/native");
     expect(workspace.folderName()).toBe("native");
-    const update = link.calls.filter((call) => call.channel === "state:update").pop();
-    expect(update?.args).toEqual([{ selectedWorktreeId: "/work/repo", openedFolder: "native" }]);
   });
 
   test("the folder is the same one in another worktree", async () => {
@@ -100,13 +101,13 @@ describe("WorkspaceService folders", () => {
   });
 
   test("the next start opens the folder the repository was left on", async () => {
-    const { workspace } = await bootWorkspace(routes(null, {}, "native"));
+    const { workspace } = await bootWorkspace(routes(), left("/work/repo", "native"));
     await workspace.restore("");
     expect(workspace.folder()).toBe("/work/repo/native");
   });
 
   test("opening the repository's root by hand leaves the folder it was left on", async () => {
-    const { workspace } = await bootWorkspace(routes(null, {}, "native"));
+    const { workspace } = await bootWorkspace(routes(), left("/work/repo", "native"));
     await workspace.open("/work/repo");
     expect(workspace.folder()).toBe("/work/repo");
   });
@@ -114,26 +115,54 @@ describe("WorkspaceService folders", () => {
 
 describe("WorkspaceService.restore", () => {
   test("opens the repository the host names before the last one", async () => {
-    const { workspace, link } = await bootWorkspace(routes());
+    const elsewhere = JSON.stringify({ lastRepo: "/elsewhere", repos: {} });
+    const { workspace, link } = await bootWorkspace(routes(), { [workspacePath("/data")]: elsewhere });
     expect(await workspace.restore("/work/repo")).toBe(true);
-    expect(link.channelsCalled()).not.toContain("repo:last");
+    expect(link.calls).toEqual([{ channel: "repo:open", args: ["/work/repo"] }]);
   });
 
-  test("opens the last repository when the host names none", async () => {
-    const { workspace } = await bootWorkspace(routes());
+  test("a later run opens the repository, worktree and folder an earlier one was left on", async () => {
+    const earlier = await bootWorkspace(routes());
+    await earlier.workspace.open("/work/repo/native");
+    await earlier.workspace.selectWorktree("/work/repo-feature");
+    const { workspace } = await bootWorkspace(routes(), earlier.data.texts);
     expect(await workspace.restore("")).toBe(true);
     expect(workspace.repo()?.name).toBe("repo");
+    expect(workspace.folder()).toBe("/work/repo-feature/native");
+  });
+
+  test("the first run without a file of its own takes over what the sidecar remembered", async () => {
+    const repos = { "/work/repo": { selectedWorktreeId: "/work/repo-feature", openedFolder: "native", portSlots: {} }, "/work/old": {} };
+    const kept = JSON.stringify({ lastRepoPath: "/work/repo", repos, extensions: [] });
+    const { workspace, data } = await bootWorkspace(routes(), { [sidecarStatePath("/data")]: kept });
+    expect(await workspace.restore("")).toBe(true);
+    expect(workspace.folder()).toBe("/work/repo-feature/native");
+    expect(JSON.parse(data.texts[workspacePath("/data")])).toEqual({
+      version: 1,
+      lastRepo: "/work/repo",
+      repos: {
+        "/work/repo": { selectedWorktreeId: "/work/repo-feature", openedFolder: "native" },
+        "/work/old": { selectedWorktreeId: null, openedFolder: "" },
+      },
+    });
+    expect(data.texts[sidecarStatePath("/data")]).toBe(kept);
+  });
+
+  test("a file that is not ours is as good as none", async () => {
+    const { workspace } = await bootWorkspace(routes(), { [workspacePath("/data")]: "{ broken" });
+    expect(await workspace.restore("")).toBe(false);
+    expect(await workspace.open("/work/repo")).toBe(true);
   });
 
   test("opens nothing when there is no last repository", async () => {
-    const { workspace } = await bootWorkspace(routes(null, { "repo:last": () => null }));
+    const { workspace } = await bootWorkspace(routes());
     expect(await workspace.restore("")).toBe(false);
     expect(workspace.repo()).toBeNull();
     expect(workspace.branch()).toBeNull();
   });
 
   test("does not throw when the sidecar is down", async () => {
-    const { workspace, link } = await bootWorkspace(routes());
+    const { workspace, link } = await bootWorkspace(routes(), left("/work/repo"));
     link.exit("gone");
     expect(await workspace.restore("")).toBe(false);
   });
@@ -141,12 +170,12 @@ describe("WorkspaceService.restore", () => {
 
 describe("WorkspaceService worktrees", () => {
   test("selecting a worktree changes the branch and is remembered", async () => {
-    const { workspace, link, files } = await bootWorkspace(routes());
+    const { workspace, data, files } = await bootWorkspace(routes());
     await workspace.open("/work/repo");
     await workspace.selectWorktree("/work/repo-feature");
     expect(workspace.branch()).toBe("feature-x");
-    const update = link.calls.filter((call) => call.channel === "state:update").pop();
-    expect(update?.args).toEqual([{ selectedWorktreeId: "/work/repo-feature", openedFolder: "" }]);
+    const kept = JSON.parse(data.texts[workspacePath("/data")]);
+    expect(kept.repos["/work/repo"]).toEqual({ selectedWorktreeId: "/work/repo-feature", openedFolder: "" });
     expect(files.watched.at(-1)).toBe("/work/repo-feature");
   });
 
@@ -158,7 +187,7 @@ describe("WorkspaceService worktrees", () => {
   });
 
   test("a worktrees-changed event replaces the list and moves the selection off one that is gone", async () => {
-    const { workspace, link } = await bootWorkspace(routes("/work/repo-feature"));
+    const { workspace, link } = await bootWorkspace(routes(), left("/work/repo-feature"));
     await workspace.open("/work/repo");
     link.emit("event:worktrees-changed", [main]);
     await settle();
@@ -169,7 +198,7 @@ describe("WorkspaceService worktrees", () => {
 
 describe("WorkspaceService selection listeners", () => {
   test("hear of the worktree a repository opens on, of each other one selected, and of one that replaces a gone one", async () => {
-    const { workspace, link } = await bootWorkspace(routes("/work/repo-feature"));
+    const { workspace, link } = await bootWorkspace(routes(), left("/work/repo-feature"));
     const heard: (string | null)[] = [];
     workspace.onSelectionChange((worktree) => heard.push(worktree === null ? null : worktree.path));
     await workspace.open("/work/repo");

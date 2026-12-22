@@ -41,8 +41,6 @@ async function setUp(state: { files: DiffFile[] }, overrides: Record<string, Rou
   };
   const harness = await bootWorkspace({
     "repo:open": () => ({ info, worktrees: [worktree] }),
-    "state:getRepo": () => ({}),
-    "state:update": () => undefined,
     "git:changedFiles": () => state.files,
     "git:stage": record("git:stage"),
     "git:unstage": record("git:unstage"),

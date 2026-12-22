@@ -74,8 +74,6 @@ async function bootCheckout(options: { dirty?: boolean; plainFolder?: boolean; r
   const opened: RepoInfo = { ...info, plainFolder: options.plainFolder === true };
   const harness = await bootWorkspace({
     "repo:open": () => ({ info: opened, worktrees: list }),
-    "state:getRepo": () => ({}),
-    "state:update": () => undefined,
     "worktrees:list": () => list,
     "git:refs": () => refs,
     "git:checkout": (...args: unknown[]) => {

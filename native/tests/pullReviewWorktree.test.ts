@@ -34,8 +34,6 @@ async function bootWorktreeReview(options: Boot = {}) {
   const record = (channel: string, args: unknown[]) => calls.push({ channel, args });
   const harness = await bootWorkspace({
     "repo:open": () => ({ info, worktrees: list }),
-    "state:getRepo": () => ({}),
-    "state:update": () => undefined,
     "worktrees:list": () => list,
     "worktrees:create": (...args: unknown[]) => {
       record("worktrees:create", args);

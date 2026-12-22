@@ -112,8 +112,6 @@ async function bootReview(options: Boot = {}) {
   const memory = options.memory ?? new MemoryReviewFiles();
   const harness = await bootWorkspace({
     "repo:open": () => ({ info, worktrees: [worktree] }),
-    "state:getRepo": () => ({}),
-    "state:update": () => undefined,
     "review:mergeBase": (...args: unknown[]): ReviewBase => {
       calls.push({ channel: "review:mergeBase", args });
       return { commit: MERGE_BASE, ref: `origin/${String(args[1])}` };

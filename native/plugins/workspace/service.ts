@@ -198,7 +198,7 @@ export class WorkspaceService extends Service {
     return this.openAt(last, true);
   }
 
-  /** Makes a worktree the one the views show, and has the sidecar watch it. */
+  /** Makes a worktree the one the views show, and has its files followed. */
   async selectWorktree(worktreeId: string): Promise<void> {
     if (!this.worktreeList.some((worktree) => worktree.id === worktreeId)) {
       return;
@@ -245,16 +245,21 @@ export class WorkspaceService extends Service {
     }
   }
 
-  /** Tells the sidecar which worktree to watch, and which worktree and folder to remember. Failing to is not worth interrupting for. */
+  /** Has the selected worktree's files followed, and remembers it and the opened folder. Failing to is not worth interrupting for. */
   private async afterSelection(): Promise<void> {
-    if (this.selectedId === null) {
+    const selected = this.selectedWorktree();
+    if (selected === null) {
       return;
     }
     try {
-      await this.ctx.sidecar.call("fs:watch", [this.selectedId]);
-      await this.ctx.sidecar.call("state:update", { selectedWorktreeId: this.selectedId, openedFolder: this.subfolder });
+      await this.ctx.worktreeFiles.watch(selected.path);
     } catch (error) {
       this.ctx.logger.warn(`could not watch the worktree: ${describeError(error)}`);
+    }
+    try {
+      await this.ctx.sidecar.call("state:update", { selectedWorktreeId: selected.id, openedFolder: this.subfolder });
+    } catch (error) {
+      this.ctx.logger.warn(`could not remember the worktree: ${describeError(error)}`);
     }
   }
 

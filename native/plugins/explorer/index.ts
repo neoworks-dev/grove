@@ -21,7 +21,7 @@ export const explorerSettings = defineSettings({
 export const explorer = {
   name: "explorer",
   Config: explorerSettings,
-  inject: ["sidebar", "sidecar", "workspace", "commands", "keymap", "settings"],
+  inject: ["sidebar", "sidecar", "worktreeFiles", "workspace", "commands", "keymap", "settings"],
   apply(ctx: Context, config: { iconSet: string }) {
     const service = new ExplorerService(ctx, { openInEditor: (absolutePath) => openInEditor(ctx, absolutePath) });
     service.setIconSet(config.iconSet);

@@ -34,7 +34,7 @@ export class WorktreesService extends Service {
 
   constructor(ctx: Context) {
     super(ctx, "worktrees");
-    ctx.sidecar.on("event:fs-change", () => this.scheduleRefresh());
+    ctx.worktreeFiles.onChange(() => this.scheduleRefresh());
     ctx.effect(() => () => clearTimeout(this.refreshTimer), "worktrees refresh timer");
   }
 

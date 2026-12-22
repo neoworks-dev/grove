@@ -1,7 +1,6 @@
 // The `explorer` service: the file tree of the worktree the workspace shows. It lists
-// directories lazily through the sidecar's `files:listDir`, marks files git has changed from
-// `git:changedFiles`, and follows the watcher's `event:fs-change` so a file made outside the
-// app shows up. It also carries out the edits the context menu offers: create, rename and
+// directories lazily through the `worktreeFiles` service, marks files git has changed from the
+// sidecar's `git:changedFiles`, and follows the watcher so a file made outside the app shows up. It also carries out the edits the context menu offers: create, rename and
 // delete, each as a pending action the view asks the name or the confirmation for. Other plugins
 // can mark files in the tree (`addMarks`), as the agents plugin does with a session's files.
 
@@ -9,7 +8,8 @@ import { Service, type Context } from "@neoworks/extension-system";
 import type { DiffChangeType, DiffFile, FileNode } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import { activeIconSet, setActiveIconSet, type IconSet } from "./fileIcons";
-import { ancestorsOf, ExplorerModel, joinPath, parentOf, type FileSystemChange } from "./model";
+import type { FileSystemChange } from "../worktree-files/service";
+import { ancestorsOf, ExplorerModel, joinPath, parentOf } from "./model";
 
 declare module "@neoworks/extension-system" {
   interface Context {
@@ -72,7 +72,7 @@ export class ExplorerService extends Service {
   constructor(ctx: Context, options: ExplorerOptions) {
     super(ctx, "explorer");
     this.options = options;
-    ctx.sidecar.on("event:fs-change", (payload) => this.noteChange(payload as FileSystemChange));
+    ctx.worktreeFiles.onChange((change) => this.noteChange(change));
     ctx.effect(() => () => clearTimeout(this.refreshTimer), "explorer refresh timer");
   }
 
@@ -118,8 +118,8 @@ export class ExplorerService extends Service {
 
   /**
    * Where the tree starts, relative to the worktree: the folder the workspace opened, empty for
-   * the worktree's root. Every path in the tree stays relative to the worktree, as the sidecar
-   * and git count them; only the top level moves. Reactive.
+   * the worktree's root. Every path in the tree stays relative to the worktree, as git
+   * counts them; only the top level moves. Reactive.
    */
   rootPath(): string {
     return this.ctx.workspace.subfolderPath();
@@ -256,6 +256,11 @@ export class ExplorerService extends Service {
     this.options.openInEditor(node.path);
   }
 
+  /** Shows a folder in the system's file manager, given as an absolute path. */
+  async openFolder(path: string): Promise<void> {
+    await this.ctx.worktreeFiles.openFolder(path);
+  }
+
   /** Starts creating an entry in a directory. */
   beginCreate(kind: "create-file" | "create-directory", directory: string): void {
     this.pendingAction = { kind, directory, target: "", initialName: "" };
@@ -320,9 +325,9 @@ export class ExplorerService extends Service {
 
   /** Does what a pending action asks, after checking the name. */
   private async carryOut(worktreeId: string, action: PendingAction, name: string): Promise<string | null> {
-    const sidecar = this.ctx.sidecar;
+    const files = this.ctx.worktreeFiles;
     if (action.kind === "delete") {
-      await sidecar.workbench.files.delete(worktreeId, action.target);
+      await files.remove(worktreeId, action.target);
       await this.reloadAfterEdit(action.directory);
       return null;
     }
@@ -331,11 +336,11 @@ export class ExplorerService extends Service {
     }
     const destination = joinPath(action.directory, name);
     if (action.kind === "rename") {
-      await sidecar.workbench.files.rename(worktreeId, action.target, destination);
+      await files.rename(worktreeId, action.target, destination);
     } else if (action.kind === "create-directory") {
-      await sidecar.workbench.files.createDir(worktreeId, destination);
+      await files.createDirectory(worktreeId, destination);
     } else {
-      await sidecar.workbench.files.create(worktreeId, destination);
+      await files.createFile(worktreeId, destination);
     }
     await this.reloadAfterEdit(action.directory);
     return destination;
@@ -356,7 +361,7 @@ export class ExplorerService extends Service {
       return;
     }
     try {
-      const nodes = await this.ctx.sidecar.workbench.files.listDir(worktreeId, relPath);
+      const nodes = await this.ctx.worktreeFiles.listDirectory(worktreeId, relPath);
       if (worktreeId !== this.worktreeId) {
         return;
       }
@@ -371,7 +376,8 @@ export class ExplorerService extends Service {
   /** A directory deleted under the tree is forgotten; any other failure is shown, as the error for the root. */
   private handleListingFailure(relPath: string, error: unknown): void {
     const message = describeError(error);
-    if (message.includes("ENOENT") || message.includes("ENOTDIR")) {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code === "NotFound" || code === "NotADirectory") {
       this.model.forgetDirectory(relPath);
       return;
     }

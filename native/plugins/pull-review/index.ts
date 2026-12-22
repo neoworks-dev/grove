@@ -12,7 +12,7 @@ import { ViewedStore } from "./store";
 
 export const pullReview = {
   name: "pull-review",
-  inject: ["commands", "keymap", "slots", "workspace", "sidecar", "palette", "checkout", "gitGutter", "gitChanges", "worktrees", "sidebar", "editor"],
+  inject: ["commands", "keymap", "slots", "workspace", "sidecar", "worktreeFiles", "palette", "checkout", "gitGutter", "gitChanges", "worktrees", "sidebar", "editor"],
   apply(ctx: Context) {
     const service = new PullReviewService(ctx, {
       runGh: runOnHost,
@@ -20,7 +20,7 @@ export const pullReview = {
       worktrees: ctx.worktrees,
       store: new ViewedStore(hostReviewFiles),
       showChanges: () => ctx.sidebar.open("git"),
-      onFilesChanged: (handler) => ctx.sidecar.on("event:fs-change", handler),
+      onFilesChanged: (handler) => ctx.worktreeFiles.onChange(handler),
     });
     ctx.effect(
       () =>

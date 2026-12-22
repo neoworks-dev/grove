@@ -36,6 +36,7 @@ mod suite;
 mod agent_tools;
 mod terminal;
 mod tools;
+mod watch;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -74,6 +75,7 @@ fn main() {
     let commands = gh::register(commands);
     let commands = git::register(commands);
     let commands = ripgrep::register(commands);
+    let commands = watch::register(commands);
     let commands = background::register(commands);
     let commands = clipboard::register(commands);
     let commands = fonts::register(commands);

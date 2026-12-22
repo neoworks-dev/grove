@@ -114,7 +114,6 @@ async function bootReview(options: Boot = {}) {
     "repo:open": () => ({ info, worktrees: [worktree] }),
     "state:getRepo": () => ({}),
     "state:update": () => undefined,
-    "fs:watch": () => undefined,
     "review:mergeBase": (...args: unknown[]): ReviewBase => {
       calls.push({ channel: "review:mergeBase", args });
       return { commit: MERGE_BASE, ref: `origin/${String(args[1])}` };

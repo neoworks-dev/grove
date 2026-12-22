@@ -8,7 +8,7 @@ import WorktreesView from "./WorktreesView.svelte";
 
 export const worktrees = {
   name: "worktrees",
-  inject: ["sidebar", "sidecar", "workspace", "commands", "keymap"],
+  inject: ["sidebar", "sidecar", "worktreeFiles", "workspace", "commands", "keymap"],
   apply(ctx: Context) {
     const service = new WorktreesService(ctx);
     ctx.sidebar.registerView({

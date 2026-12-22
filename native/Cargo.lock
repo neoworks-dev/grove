@@ -2596,6 +2596,7 @@ dependencies = [
  "flate2",
  "futures",
  "lsp-client",
+ "notify",
  "parking_lot",
  "serde",
  "serde_json",

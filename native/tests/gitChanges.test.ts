@@ -43,7 +43,6 @@ async function setUp(state: { files: DiffFile[] }, overrides: Record<string, Rou
     "repo:open": () => ({ info, worktrees: [worktree] }),
     "state:getRepo": () => ({}),
     "state:update": () => undefined,
-    "fs:watch": () => undefined,
     "git:changedFiles": () => state.files,
     "git:stage": record("git:stage"),
     "git:unstage": record("git:unstage"),

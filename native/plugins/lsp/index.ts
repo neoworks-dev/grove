@@ -7,7 +7,7 @@ import { defineSettings, setting } from "../../kernel/settings";
 import type { LspOptions } from "./host";
 import { gpuiLspHost } from "./host";
 import LspStatusItem from "./LspStatusItem.svelte";
-import { LspService, type WatchedChange } from "./service";
+import { LspService } from "./service";
 
 export const lspSettings = defineSettings({
   inlayHints: setting.boolean({
@@ -33,7 +33,7 @@ export const lspSettings = defineSettings({
 export const lsp = {
   name: "lsp",
   Config: lspSettings,
-  inject: ["slots", "settings", "sidecar", "workspace"],
+  inject: ["slots", "settings", "worktreeFiles", "workspace"],
   apply(ctx: Context, config: LspOptions) {
     const service = new LspService(ctx, gpuiLspHost());
     const configure = (options: LspOptions) => {
@@ -42,10 +42,10 @@ export const lsp = {
     configure(config);
     ctx.settings.onLive((change) => configure(change.config as unknown as LspOptions));
     ctx.slots.register("statusbar", { id: "lsp.status", order: 5, component: LspStatusItem, props: { service, align: "right" } });
-    ctx.sidecar.on("event:fs-change", (payload) => {
+    ctx.worktreeFiles.onChange((change) => {
       const root = ctx.workspace.selectedWorktree()?.path;
       if (root !== undefined) {
-        service.noteWatchedChange(root, payload as unknown as WatchedChange);
+        service.noteWatchedChange(root, change);
       }
     });
   },

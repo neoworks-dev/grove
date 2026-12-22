@@ -1,16 +1,10 @@
 // The explorer's tree as plain data: the directories that have been listed, and the git
-// change each path has. Nothing here talks to the sidecar or to Svelte, so the rules for
+// change each path has. Nothing here talks to the host or to Svelte, so the rules for
 // sorting, for what a file system change invalidates and for which folders carry a change
 // marker run under `bun test`. Paths are relative to the worktree root, with "" as the root.
 
 import type { DiffChangeType, FileNode } from "../../../src/shared/types";
-
-/** What the watcher reports about one path, as the sidecar's `event:fs-change` carries it. */
-export interface FileSystemChange {
-  worktreeId: string;
-  relPath: string;
-  type: "add" | "change" | "unlink" | "addDir" | "unlinkDir";
-}
+import type { FileSystemChange } from "../worktree-files/service";
 
 /** The directory a path is in, "" for a path at the root. */
 export function parentOf(relPath: string): string {

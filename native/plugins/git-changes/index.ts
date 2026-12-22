@@ -10,13 +10,13 @@ import { GitChangesService } from "./service";
 
 export const gitChanges = {
   name: "git-changes",
-  inject: ["sidebar", "sidecar", "workspace", "diff", "editor", "commands", "keymap", "explorer"],
+  inject: ["sidebar", "sidecar", "worktreeFiles", "workspace", "diff", "editor", "commands", "keymap", "explorer"],
   apply(ctx: Context) {
     const service = new GitChangesService(ctx, {
       diffs: ctx.diff,
       editor: ctx.editor,
       diffHost: gpuiDiffHost(),
-      onFilesChanged: (handler) => ctx.sidecar.on("event:fs-change", handler),
+      onFilesChanged: (handler) => ctx.worktreeFiles.onChange(handler),
     });
     ctx.sidebar.registerView({
       id: "git",

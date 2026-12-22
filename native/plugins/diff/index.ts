@@ -27,10 +27,10 @@ export const diffSettings = defineSettings({
 export const diff = {
   name: "diff",
   Config: diffSettings,
-  inject: ["slots", "commands", "keymap", "editor", "layout", "sidecar", "settings"],
+  inject: ["slots", "commands", "keymap", "editor", "layout", "worktreeFiles", "settings"],
   apply(ctx: Context, config: { mode: DiffMode }) {
     const service = new DiffService(ctx, ctx.editor, ctx.layout, gpuiDiffHost(), {
-      onFilesChanged: (handler) => ctx.sidecar.on("event:fs-change", handler),
+      onFilesChanged: (handler) => ctx.worktreeFiles.onChange(handler),
     });
     service.configure(config.mode);
     ctx.settings.onLive((change) => service.configure((change.config as unknown as { mode: DiffMode }).mode));

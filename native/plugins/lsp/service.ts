@@ -4,6 +4,7 @@
 
 import { Service, type Context } from "@neoworks/extension-system";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
+import type { FileSystemChange } from "../worktree-files/service";
 import type { FileChange, LspHost, LspOptions, ToolProgress } from "./host";
 import { statusEntries, type ServerSummary, type StatusEntry, type ToolInstall } from "./servers";
 
@@ -16,11 +17,8 @@ declare module "@neoworks/extension-system" {
 /** How long file changes are gathered before the servers hear of them. */
 const FILE_CHANGE_DELAY_MS = 100;
 
-/** What the sidecar's watcher says about one path (see `explorer/model.ts`). */
-export interface WatchedChange {
-  relPath: string;
-  type: "add" | "change" | "unlink" | "addDir" | "unlinkDir";
-}
+/** What the watcher says about one path of the shown worktree. */
+export type WatchedChange = Pick<FileSystemChange, "relPath" | "type">;
 
 export class LspService extends Service {
   private pendingChanges: FileChange[] = [];

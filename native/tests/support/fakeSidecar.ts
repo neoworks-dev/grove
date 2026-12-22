@@ -5,6 +5,8 @@ import { Context } from "@neoworks/extension-system";
 import type { SidecarExit, SidecarStatus } from "../../sidecar-client";
 import { SidecarService, type SidecarLink } from "../../plugins/sidecar/service";
 import { WorkspaceService } from "../../plugins/workspace/service";
+import { WorktreeFilesService } from "../../plugins/worktree-files/service";
+import { FakeWorktreeFiles } from "./fakeWorktreeFiles";
 
 export type Route = (...args: unknown[]) => unknown;
 
@@ -136,18 +138,25 @@ export async function bootSidecar(routes: Record<string, Route> = {}): Promise<H
   return { root, link, sidecar, profile };
 }
 
-/** The harness plus a workspace service, which the views' services read the shown worktree from. */
-export async function bootWorkspace(
-  routes: Record<string, Route> = {}
-): Promise<Harness & { workspace: WorkspaceService }> {
+export type WorkspaceHarness = Harness & { workspace: WorkspaceService; files: FakeWorktreeFiles };
+
+/** The harness plus the services the views read the shown worktree and its files from. */
+export async function bootWorkspace(routes: Record<string, Route> = {}): Promise<WorkspaceHarness> {
   const harness = await bootSidecar(routes);
+  const files = new FakeWorktreeFiles();
+  await harness.root.plugin({
+    name: "worktree-files",
+    apply(ctx: Context) {
+      new WorktreeFilesService(ctx, files);
+    },
+  });
   let workspace!: WorkspaceService;
   await harness.root.plugin({
     name: "workspace",
-    inject: ["sidecar", "profile"],
+    inject: ["sidecar", "worktreeFiles", "profile"],
     apply(ctx: Context) {
       workspace = new WorkspaceService(ctx);
     },
   });
-  return { ...harness, workspace };
+  return { ...harness, workspace, files };
 }

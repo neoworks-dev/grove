@@ -235,7 +235,7 @@
       directory = node.path.slice(0, node.path.lastIndexOf("/"));
     }
     try {
-      await sidecar.workbench.openExternal(`file://${directory}`);
+      await explorer.openFolder(directory);
     } catch (error) {
       kernel.reportError("explorer", error);
     }

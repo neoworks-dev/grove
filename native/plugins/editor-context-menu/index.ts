@@ -10,7 +10,7 @@ import { contextMenuItems } from "./items";
 
 export const editorContextMenu = {
   name: "editor-context-menu",
-  inject: ["slots", "commands", "menus", "editor", "sidecar", "workspace"],
+  inject: ["slots", "commands", "menus", "editor", "worktreeFiles", "workspace"],
   apply(ctx: Context) {
     ctx.menus.registerItems(contextMenuItems((commandId) => ctx.commands.get(commandId) !== undefined));
     ctx.slots.register("overlay", {
@@ -68,7 +68,7 @@ function registerFileCommands(ctx: Context): void {
     run: async () => {
       const path = activePath(ctx);
       if (path !== null) {
-        await ctx.sidecar.workbench.openExternal(`file://${directoryOf(path)}`);
+        await ctx.worktreeFiles.openFolder(directoryOf(path));
       }
     },
   });

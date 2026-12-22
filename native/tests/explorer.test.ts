@@ -3,7 +3,8 @@ import type { Context } from "@neoworks/extension-system";
 import type { DiffFile, FileNode, RepoInfo, Worktree } from "../../src/shared/types";
 import { activeIconSet } from "../plugins/explorer/fileIcons";
 import { ExplorerService } from "../plugins/explorer/service";
-import { bootWorkspace, settle, type Harness, type Route } from "./support/fakeSidecar";
+import { bootWorkspace, settle, type WorkspaceHarness } from "./support/fakeSidecar";
+import type { FakeWorktreeFiles } from "./support/fakeWorktreeFiles";
 
 const root: Worktree = {
   id: "/work/repo",
@@ -18,64 +19,52 @@ const root: Worktree = {
 };
 const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "main" };
 
-/** A file system in memory that answers `files:*` and `git:changedFiles` like the sidecar does. */
-class FakeFiles {
-  paths = new Set<string>(["src/", "src/index.ts", "src/lib/", "src/lib/util.ts", "README.md"]);
+/** The repository's files, named relative to its root, and what git says changed in them. */
+class RepositoryFiles {
   changed: DiffFile[] = [{ path: "src/index.ts", changeType: "modified", staged: false }];
-  listings: string[] = [];
 
-  listDir = (worktreeId: unknown, rel: unknown): FileNode[] => {
-    const directory = rel as string;
-    this.listings.push(directory);
-    const prefix = directory === "" ? "" : `${directory}/`;
-    const nodes: FileNode[] = [];
-    for (const entry of this.paths) {
-      const bare = entry.endsWith("/") ? entry.slice(0, -1) : entry;
-      const inside = bare.startsWith(prefix) && !bare.slice(prefix.length).includes("/") && bare !== directory;
-      if (!inside) {
-        continue;
-      }
-      nodes.push({ name: bare.slice(prefix.length), relPath: bare, path: `/work/repo/${bare}`, isDir: entry.endsWith("/") });
+  constructor(readonly disk: FakeWorktreeFiles) {
+    for (const path of ["src/", "src/index.ts", "src/lib/", "src/lib/util.ts", "README.md"]) {
+      this.add(path);
     }
-    return nodes;
-  };
+  }
 
-  routes() {
-    return {
-      "repo:open": () => ({ info, worktrees: [root] }),
-      "state:getRepo": () => ({}),
-      "state:update": () => undefined,
-      "fs:watch": () => undefined,
-      "files:listDir": this.listDir,
-      "git:changedFiles": () => this.changed,
-      "files:create": (_worktree: unknown, rel: unknown) => void this.paths.add(rel as string),
-      "files:createDir": (_worktree: unknown, rel: unknown) => void this.paths.add(`${rel as string}/`),
-      "files:rename": (_worktree: unknown, from: unknown, to: unknown) => {
-        this.paths.delete(from as string);
-        this.paths.add(to as string);
-      },
-      "files:delete": (_worktree: unknown, rel: unknown) => void this.paths.delete(rel as string),
-    };
+  add(relPath: string): void {
+    this.disk.paths.add(`${root.path}/${relPath}`);
+  }
+
+  has(relPath: string): boolean {
+    return this.disk.paths.has(`${root.path}/${relPath}`);
+  }
+
+  /** The directories listed so far, with "" for the root. */
+  listed(): string[] {
+    return this.disk.listings.map((path) => path.slice(root.path.length + 1));
   }
 }
 
 interface Explorer {
-  harness: Harness;
+  harness: WorkspaceHarness;
   service: ExplorerService;
-  files: FakeFiles;
+  files: RepositoryFiles;
   opened: string[];
 }
 
-/** The explorer over a fake file system, with the workspace on the root worktree. `overrides` replace routes. */
-async function bootExplorer(overrides: Record<string, Route> = {}): Promise<Explorer> {
-  const files = new FakeFiles();
-  const harness = await bootWorkspace({ ...files.routes(), ...overrides });
+/** The explorer over files in memory, with the workspace on the root worktree. */
+async function bootExplorer(): Promise<Explorer> {
+  const harness = await bootWorkspace({
+    "repo:open": () => ({ info, worktrees: [root] }),
+    "state:getRepo": () => ({}),
+    "state:update": () => undefined,
+    "git:changedFiles": () => files.changed,
+  });
+  const files = new RepositoryFiles(harness.files);
   await harness.workspace.open("/work/repo");
   const opened: string[] = [];
   let service!: ExplorerService;
   await harness.root.plugin({
     name: "explorer",
-    inject: ["sidecar", "workspace"],
+    inject: ["sidecar", "worktreeFiles", "workspace"],
     apply(ctx: Context) {
       service = new ExplorerService(ctx, { openInEditor: (path) => void opened.push(path) });
     },
@@ -98,7 +87,7 @@ describe("ExplorerService listing", () => {
     await harness.workspace.open("/work/repo/src");
     await service.show("/work/repo");
     expect(service.roots().map((node) => node.relPath)).toEqual(["src/lib", "src/index.ts"]);
-    expect(files.listings).toEqual(["src"]);
+    expect(files.listed()).toEqual(["src"]);
     expect(service.changeOf("src/index.ts")).toBe("modified");
   });
 
@@ -108,7 +97,7 @@ describe("ExplorerService listing", () => {
     expect(service.childrenOf(service.roots()[0])).toBeUndefined();
     await service.ensureLoaded("src");
     await service.ensureLoaded("src");
-    expect(files.listings).toEqual(["", "src"]);
+    expect(files.listed()).toEqual(["", "src"]);
     expect(service.childrenOf(service.roots()[0])?.map((node) => node.name)).toEqual(["lib", "index.ts"]);
   });
 
@@ -143,7 +132,7 @@ describe("ExplorerService listing", () => {
   test("another worktree starts from nothing", async () => {
     const { service, files } = await bootExplorer();
     await service.show("/work/repo");
-    files.paths = new Set(["other.txt"]);
+    files.disk.paths = new Set(["/work/other/other.txt"]);
     files.changed = [];
     await service.show("/work/other");
     expect(service.roots().map((node) => node.name)).toEqual(["other.txt"]);
@@ -153,7 +142,7 @@ describe("ExplorerService listing", () => {
   test("the same worktree shown again reads again", async () => {
     const { service, files } = await bootExplorer();
     await service.show("/work/repo");
-    files.paths.add("added.ts");
+    files.add("added.ts");
     await service.show("/work/repo");
     expect(service.roots().map((node) => node.name)).toContain("added.ts");
   });
@@ -165,57 +154,67 @@ describe("ExplorerService listing", () => {
     expect(service.status()).toBe("sidecar-down");
   });
 
-  test("a root that cannot be listed is a failure with the sidecar's message", async () => {
-    const { service } = await bootExplorer({
-      "files:listDir": () => {
-        throw new Error("EACCES: permission denied");
-      },
-    });
+  test("a root that cannot be listed is a failure with the host's message", async () => {
+    const { service, files } = await bootExplorer();
+    files.disk.list = async () => {
+      throw new Error("permission denied");
+    };
     await service.show("/work/repo");
     expect(service.status()).toBe("failed");
-    expect(service.error()).toBe("EACCES: permission denied");
+    expect(service.error()).toBe("permission denied");
+  });
+
+  test("an open folder that is gone is forgotten without a notice", async () => {
+    const { service, files } = await bootExplorer();
+    await service.show("/work/repo");
+    await service.ensureLoaded("src");
+    const source = service.nodeAt("src") as FileNode;
+    await files.disk.remove("/work/repo/src");
+    await service.refresh();
+    expect(service.childrenOf(source)).toBeUndefined();
+    expect(service.notice()).toBeNull();
   });
 });
 
 describe("ExplorerService live updates", () => {
   test("a file made outside the app appears after the watcher reports it", async () => {
-    const { service, files, harness } = await bootExplorer();
+    const { service, files } = await bootExplorer();
     await service.show("/work/repo");
-    files.paths.add("made-outside.ts");
-    harness.link.emit("event:fs-change", { worktreeId: "/work/repo", path: "/work/repo/made-outside.ts", relPath: "made-outside.ts", type: "add" });
+    files.add("made-outside.ts");
+    files.disk.report("/work/repo", "made-outside.ts", "add");
     await settle(250);
     expect(service.roots().map((node) => node.name)).toContain("made-outside.ts");
   });
 
   test("a burst of events is read once", async () => {
-    const { service, files, harness } = await bootExplorer();
+    const { service, files } = await bootExplorer();
     await service.show("/work/repo");
-    files.listings.length = 0;
+    files.disk.listings.length = 0;
     for (const name of ["a.ts", "b.ts", "c.ts"]) {
-      files.paths.add(name);
-      harness.link.emit("event:fs-change", { worktreeId: "/work/repo", path: name, relPath: name, type: "add" });
+      files.add(name);
+      files.disk.report("/work/repo", name, "add");
     }
     await settle(250);
-    expect(files.listings).toEqual([""]);
+    expect(files.listed()).toEqual([""]);
   });
 
   test("an edit to a file refreshes git markers without listing again", async () => {
-    const { service, files, harness } = await bootExplorer();
+    const { service, files } = await bootExplorer();
     await service.show("/work/repo");
-    files.listings.length = 0;
+    files.disk.listings.length = 0;
     files.changed = [{ path: "README.md", changeType: "modified", staged: false }];
-    harness.link.emit("event:fs-change", { worktreeId: "/work/repo", path: "README.md", relPath: "README.md", type: "change" });
+    files.disk.report("/work/repo", "README.md", "change");
     await settle(250);
-    expect(files.listings).toEqual([]);
+    expect(files.listed()).toEqual([]);
     expect(service.changeOf("README.md")).toBe("modified");
     expect(service.changeOf("src/index.ts")).toBeUndefined();
   });
 
   test("events for another worktree are ignored", async () => {
-    const { service, files, harness } = await bootExplorer();
+    const { service, files } = await bootExplorer();
     await service.show("/work/repo");
-    files.paths.add("elsewhere.ts");
-    harness.link.emit("event:fs-change", { worktreeId: "/work/other", path: "x", relPath: "elsewhere.ts", type: "add" });
+    files.add("elsewhere.ts");
+    files.disk.report("/work/other", "elsewhere.ts", "add");
     await settle(250);
     expect(service.roots().map((node) => node.name)).not.toContain("elsewhere.ts");
   });
@@ -228,7 +227,7 @@ describe("ExplorerService edits", () => {
     service.beginCreate("create-file", "src");
     expect(service.pending()?.kind).toBe("create-file");
     expect(await service.commitPending("new.ts")).toBe("src/new.ts");
-    expect(files.paths.has("src/new.ts")).toBe(true);
+    expect(files.has("src/new.ts")).toBe(true);
     expect(service.pending()).toBeNull();
   });
 
@@ -237,7 +236,7 @@ describe("ExplorerService edits", () => {
     await service.show("/work/repo");
     service.beginCreate("create-directory", "");
     expect(await service.commitPending("docs")).toBe("docs");
-    expect(files.paths.has("docs/")).toBe(true);
+    expect(files.has("docs/")).toBe(true);
     expect(service.roots().map((node) => node.name)).toContain("docs");
   });
 
@@ -246,7 +245,7 @@ describe("ExplorerService edits", () => {
     await service.show("/work/repo");
     service.beginCreate("create-file", "");
     expect(await service.commitPending("   ")).toBeNull();
-    expect(files.paths.size).toBe(5);
+    expect(files.disk.paths.size).toBe(5);
   });
 
   test("renames in place", async () => {
@@ -255,33 +254,29 @@ describe("ExplorerService edits", () => {
     service.beginRename(service.nodeAt("README.md") as FileNode);
     expect(service.pending()?.initialName).toBe("README.md");
     expect(await service.commitPending("READ-ME.md")).toBe("READ-ME.md");
-    expect(files.paths.has("README.md")).toBe(false);
-    expect(files.paths.has("READ-ME.md")).toBe(true);
+    expect(files.has("README.md")).toBe(false);
+    expect(files.has("READ-ME.md")).toBe(true);
   });
 
   test("deletes only after it is confirmed", async () => {
     const { service, files } = await bootExplorer();
     await service.show("/work/repo");
     service.beginDelete(service.nodeAt("README.md") as FileNode);
-    expect(files.paths.has("README.md")).toBe(true);
+    expect(files.has("README.md")).toBe(true);
     service.cancelPending();
-    expect(files.paths.has("README.md")).toBe(true);
+    expect(files.has("README.md")).toBe(true);
     service.beginDelete(service.nodeAt("README.md") as FileNode);
     await service.commitPending("");
-    expect(files.paths.has("README.md")).toBe(false);
+    expect(files.has("README.md")).toBe(false);
     expect(service.roots().map((node) => node.name)).toEqual(["src"]);
   });
 
   test("a failed edit is kept as a notice, and the tree stays", async () => {
-    const { service } = await bootExplorer({
-      "files:create": () => {
-        throw new Error("EEXIST: file already exists");
-      },
-    });
+    const { service } = await bootExplorer();
     await service.show("/work/repo");
     service.beginCreate("create-file", "");
     expect(await service.commitPending("README.md")).toBeNull();
-    expect(service.notice()).toBe("EEXIST: file already exists");
+    expect(service.notice()).toBe("README.md already exists");
     expect(service.status()).toBe("ready");
     service.clearNotice();
     expect(service.notice()).toBeNull();

@@ -36,7 +36,6 @@ async function bootWorktreeReview(options: Boot = {}) {
     "repo:open": () => ({ info, worktrees: list }),
     "state:getRepo": () => ({}),
     "state:update": () => undefined,
-    "fs:watch": () => undefined,
     "worktrees:list": () => list,
     "worktrees:create": (...args: unknown[]) => {
       record("worktrees:create", args);
@@ -117,7 +116,7 @@ async function bootWorktreeReview(options: Boot = {}) {
   let worktrees!: WorktreesService;
   await harness.root.plugin({
     name: "pull-review-test",
-    inject: ["sidecar", "workspace", "palette"],
+    inject: ["sidecar", "worktreeFiles", "workspace", "palette"],
     apply: (ctx: Context) => {
       worktrees = new WorktreesService(ctx);
       service = new PullReviewService(ctx, {

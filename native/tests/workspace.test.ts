@@ -22,7 +22,6 @@ function routes(selectedWorktreeId: string | null = null, extra: Record<string, 
     "repo:last": () => "/work/repo",
     "state:getRepo": () => ({ selectedWorktreeId, openedFolder }),
     "state:update": () => undefined,
-    "fs:watch": () => undefined,
     "worktrees:list": () => [main, feature],
     ...extra,
   };
@@ -47,11 +46,10 @@ describe("WorkspaceService.open", () => {
     expect(workspace.branch()).toBe("feature-x");
   });
 
-  test("has the sidecar watch the shown worktree and makes the repository's profile the project layer", async () => {
-    const { workspace, link, profile } = await bootWorkspace(routes());
+  test("follows the shown worktree's files and makes the repository's profile the project layer", async () => {
+    const { workspace, files, profile } = await bootWorkspace(routes());
     await workspace.open("/work/repo");
-    const watched = link.calls.find((call) => call.channel === "fs:watch");
-    expect(watched?.args).toEqual([["/work/repo"]]);
+    expect(files.watched).toEqual(["/work/repo"]);
     expect(profile.folders).toEqual(["/work/repo"]);
   });
 
@@ -143,14 +141,13 @@ describe("WorkspaceService.restore", () => {
 
 describe("WorkspaceService worktrees", () => {
   test("selecting a worktree changes the branch and is remembered", async () => {
-    const { workspace, link } = await bootWorkspace(routes());
+    const { workspace, link, files } = await bootWorkspace(routes());
     await workspace.open("/work/repo");
     await workspace.selectWorktree("/work/repo-feature");
     expect(workspace.branch()).toBe("feature-x");
     const update = link.calls.filter((call) => call.channel === "state:update").pop();
     expect(update?.args).toEqual([{ selectedWorktreeId: "/work/repo-feature", openedFolder: "" }]);
-    const watched = link.calls.filter((call) => call.channel === "fs:watch").pop();
-    expect(watched?.args).toEqual([["/work/repo-feature"]]);
+    expect(files.watched.at(-1)).toBe("/work/repo-feature");
   });
 
   test("selecting a worktree that is not listed does nothing", async () => {

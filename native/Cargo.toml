@@ -25,6 +25,8 @@ base64 = "0.22"
 ureq = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 serde = { version = "1", features = ["derive"] }
+# Following the files of the shown worktree.
+notify = "8.2"
 
 [patch.crates-io]
 xattr = { git = "https://github.com/neoworks-dev/svelte-gpui", rev = "3b9f6b9f0c035d68e79f6f6f24a02c27cb6c1709" }

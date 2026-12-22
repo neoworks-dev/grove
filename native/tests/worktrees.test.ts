@@ -17,7 +17,6 @@ async function bootWorktrees(list: Worktree[], overrides: Record<string, Route> 
     "repo:open": () => ({ info, worktrees: list }),
     "state:getRepo": () => ({}),
     "state:update": () => undefined,
-    "fs:watch": () => undefined,
     "worktrees:list": () => list,
     "worktrees:positions": () => ({ "/work/feature": { base: "main", ahead: 2, behind: 1, mergedLocally: false } }),
     "git:diffStats": (id: unknown) => ({ added: id === "/work/feature" ? 4 : 0, removed: 1, files: [] }),
@@ -28,7 +27,7 @@ async function bootWorktrees(list: Worktree[], overrides: Record<string, Route> 
   let service!: WorktreesService;
   await harness.root.plugin({
     name: "worktrees",
-    inject: ["sidecar", "workspace"],
+    inject: ["sidecar", "worktreeFiles", "workspace"],
     apply: (ctx: Context) => void (service = new WorktreesService(ctx)),
   });
   return { ...harness, service };
@@ -111,10 +110,10 @@ describe("WorktreesService", () => {
   });
 
   test("a file system event schedules one refresh of the worktrees", async () => {
-    const { link } = await bootWorktrees([worktree("repo", "main")]);
+    const { link, files } = await bootWorktrees([worktree("repo", "main")]);
     link.calls.length = 0;
     for (let count = 0; count < 3; count += 1) {
-      link.emit("event:fs-change", { worktreeId: "/work/repo", path: "x", relPath: "x", type: "change" });
+      files.report("/work/repo", "x", "change");
     }
     await settle(700);
     expect(link.channelsCalled().filter((channel) => channel === "worktrees:list")).toHaveLength(1);

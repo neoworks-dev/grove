@@ -41,6 +41,7 @@ import { statusbar } from "./statusbar";
 import { terminal } from "./terminal";
 import { tour } from "./tour";
 import { workspace } from "./workspace";
+import { worktreeFiles } from "./worktree-files";
 import { worktrees } from "./worktrees";
 import { coreThemes, theme, themePicker } from "./theme";
 import { whichKey } from "./which-key";
@@ -79,6 +80,7 @@ export const corePlugins: PluginCatalog = {
   lsp,
   "git-changes": gitChanges,
   sidecar,
+  "worktree-files": worktreeFiles,
   workspace,
   explorer,
   worktrees,

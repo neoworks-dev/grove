@@ -20,6 +20,7 @@
 //! `tools.rs`).
 
 mod background;
+mod branches;
 mod browser;
 mod changes;
 mod clipboard;
@@ -38,6 +39,7 @@ mod agent_tools;
 mod terminal;
 mod tools;
 mod watch;
+mod worktrees;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -76,6 +78,8 @@ fn main() {
     let commands = gh::register(commands);
     let commands = git::register(commands);
     let commands = changes::register(commands);
+    let commands = branches::register(commands);
+    let commands = worktrees::register(commands);
     let commands = ripgrep::register(commands);
     let commands = watch::register(commands);
     let commands = background::register(commands);

@@ -4,14 +4,15 @@
 
 import type { Context } from "@neoworks/extension-system";
 import { runOnHost } from "../github/host";
+import { gpuiBranchesHost } from "./branchesHost";
 import CheckoutNotice from "./CheckoutNotice.svelte";
 import { CheckoutService } from "./service";
 
 export const checkout = {
   name: "checkout",
-  inject: ["commands", "palette", "slots", "workspace", "sidecar"],
+  inject: ["commands", "palette", "slots", "workspace"],
   apply(ctx: Context) {
-    const service = new CheckoutService(ctx, { runGh: runOnHost });
+    const service = new CheckoutService(ctx, { git: gpuiBranchesHost(), runGh: runOnHost });
     ctx.slots.register("statusbar", { id: "checkout.notice", order: 25, component: CheckoutNotice, props: { checkout: service } });
     ctx.commands.register({
       id: "checkout.branch",

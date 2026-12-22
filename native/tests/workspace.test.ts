@@ -186,6 +186,31 @@ describe("WorkspaceService worktrees", () => {
     expect(workspace.selectedWorktree()?.id).toBe("/work/repo");
   });
 
+  test("reading the worktrees again has the sidecar do so too, and works without it", async () => {
+    let list = [main];
+    const { workspace, link } = await bootWorkspace({ ...routes(), "worktrees:list": () => list });
+    await workspace.open("/work/repo");
+    await workspace.refreshWorktrees();
+    expect(link.channelsCalled()).toEqual(["repo:open", "worktrees:list"]);
+    link.exit("gone");
+    list = [main, feature];
+    await workspace.refreshWorktrees();
+    expect(workspace.worktrees().map((entry) => entry.name)).toEqual(["repo", "repo-feature"]);
+    expect(link.channelsCalled()).toHaveLength(2);
+  });
+
+  test("a folder outside git stays its own one worktree when read again", async () => {
+    const { workspace } = await bootWorkspace({
+      "repo:open": () => ({ info: { ...info, plainFolder: true }, worktrees: [main] }),
+      "worktrees:list": () => {
+        throw new Error("not a git repository");
+      },
+    });
+    await workspace.open("/work/repo");
+    await workspace.refreshWorktrees();
+    expect(workspace.worktrees()).toEqual([main]);
+  });
+
   test("a worktrees-changed event replaces the list and moves the selection off one that is gone", async () => {
     const { workspace, link } = await bootWorkspace(routes(), left("/work/repo-feature"));
     await workspace.open("/work/repo");

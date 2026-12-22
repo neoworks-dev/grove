@@ -3,15 +3,16 @@
 // are not committed; nothing is ever stashed or discarded to make room. Git's own refusals (a
 // branch another worktree has, a conflict) reach the caller as the sentence git wrote.
 //
-// Branches go through the sidecar's `git:refs` and `git:checkout`, a pull request through
-// `gh pr checkout`, which also finds the branch of a fork. The worktree list is read again
+// Branches go through git on the native host, a pull request through `gh pr checkout`, which also
+// finds the branch of a fork. The worktree list is read again
 // afterwards, which is what moves the branch in the status bar. State is plain fields with a
 // change signal, never `$state`.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { RefList, Worktree } from "../../../src/shared/types";
+import type { Worktree } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { GhRunner } from "../github/client";
+import type { BranchesHost } from "./branchesHost";
 import {
   branchChoices,
   checkedOutElsewhereMessage,
@@ -19,6 +20,7 @@ import {
   uncommittedMessage,
   unknownBranchMessage,
   type BranchChoice,
+  type Branches,
 } from "./model";
 
 declare module "@neoworks/extension-system" {
@@ -35,8 +37,9 @@ export class CheckoutError extends Error {
   }
 }
 
-/** What the service needs to run `gh`. */
+/** What the service runs git and `gh` with. */
 export interface CheckoutDeps {
+  git: BranchesHost;
   runGh: GhRunner;
 }
 
@@ -82,7 +85,7 @@ export class CheckoutService extends Service {
   /** The local and remote branches of the shown worktree's repository, for a picker. */
   async branches(): Promise<BranchChoice[]> {
     const worktree = this.shownWorktree();
-    return branchChoices(await this.refsOf(worktree), worktree.path);
+    return branchChoices(await this.branchesOf(worktree), worktree.path);
   }
 
   /**
@@ -93,8 +96,7 @@ export class CheckoutService extends Service {
   async checkoutBranch(name: string): Promise<string> {
     return this.exclusively(async () => {
       const worktree = this.shownWorktree();
-      const refs = await this.refsOf(worktree);
-      const choice = findBranch(refs, name, worktree.path);
+      const choice = findBranch(await this.branchesOf(worktree), name, worktree.path);
       if (choice === null) {
         throw new CheckoutError(unknownBranchMessage(name));
       }
@@ -189,10 +191,10 @@ export class CheckoutService extends Service {
     return worktree;
   }
 
-  /** The branches and tags of a worktree's repository, from the sidecar. */
-  private async refsOf(worktree: Worktree): Promise<RefList> {
+  /** The branches of a worktree's repository. */
+  private async branchesOf(worktree: Worktree): Promise<Branches> {
     try {
-      return await this.ctx.sidecar.workbench.git.refs(worktree.id);
+      return await this.deps.git.branches(worktree.path);
     } catch (error) {
       throw new CheckoutError(`Could not list the branches: ${describeError(error)}`);
     }
@@ -200,28 +202,25 @@ export class CheckoutService extends Service {
 
   /** Reads the worktree again, and refuses when it has changes that are not committed. */
   private async requireClean(worktree: Worktree, target: string): Promise<void> {
-    let fresh: Worktree[];
     try {
-      fresh = await this.ctx.sidecar.workbench.worktrees.list();
+      await this.ctx.workspace.refreshWorktrees();
     } catch (error) {
       throw new CheckoutError(`Could not read the worktree's state: ${describeError(error)}`);
     }
-    this.ctx.workspace.replaceWorktrees(fresh);
-    const current = fresh.find((candidate) => candidate.id === worktree.id);
+    const current = this.ctx.workspace.worktrees().find((candidate) => candidate.id === worktree.id);
     if (current !== undefined && current.dirty) {
       throw new CheckoutError(uncommittedMessage(current.name, target));
     }
   }
 
-  /** Has git switch the worktree to the branch, and takes the worktree list git answers with. */
+  /** Has git switch the worktree to the branch, and reads the worktrees again. */
   private async switchTo(worktree: Worktree, choice: BranchChoice): Promise<void> {
-    let updated: Worktree[];
     try {
-      updated = await this.ctx.sidecar.workbench.git.checkout(worktree.id, choice.name, choice.remote);
+      await this.deps.git.switchTo(worktree.path, choice.name, choice.remote);
     } catch (error) {
       throw new CheckoutError(describeError(error));
     }
-    this.ctx.workspace.replaceWorktrees(updated);
+    await this.ctx.workspace.refreshWorktrees();
   }
 
   /** The branch the shown worktree is on, which `fallback` names when it cannot be told. */

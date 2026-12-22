@@ -33,7 +33,7 @@ use editor_core::{Command as EditorCommand, Decoration, DocumentId};
 use serde_json::{Value, json};
 use svelte_gpui::{CommandError, Commands};
 use svelte_gpui_editor::SharedDocuments;
-use crate::git::{is_commit_id, run_git};
+use crate::git::{is_commit_id, run_git, string_argument};
 
 /// Registers the diff and hunk commands over the documents.
 pub fn register(commands: Commands, documents: SharedDocuments) -> Commands {
@@ -56,14 +56,6 @@ pub fn register(commands: Commands, documents: SharedDocuments) -> Commands {
 /// A hunk as the UI reads it.
 fn hunk_json(hunk: &Hunk) -> Value {
     json!({ "oldStart": hunk.old_start, "oldLen": hunk.old_len, "newStart": hunk.new_start, "newLen": hunk.new_len })
-}
-
-/// A command argument that must be a string.
-fn string_argument(args: &Value, name: &str) -> Result<String, CommandError> {
-    match args.get(name).and_then(Value::as_str) {
-        Some(text) => Ok(text.to_string()),
-        None => Err(CommandError::with_code("InvalidArguments", format!("this command takes a string {name}"))),
-    }
 }
 
 /// A command argument that must be a number, such as a row or a document id.

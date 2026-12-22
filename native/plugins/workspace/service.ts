@@ -13,6 +13,7 @@ import { Service, type Context } from "@neoworks/extension-system";
 import type { RepoInfo, Worktree } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { RepoPlace, WorkspaceStore } from "./store";
+import type { WorktreesHost } from "./worktreesHost";
 
 declare module "@neoworks/extension-system" {
   interface Context {
@@ -44,6 +45,7 @@ export class WorkspaceService extends Service {
   constructor(
     ctx: Context,
     private store: WorkspaceStore,
+    private git: WorktreesHost,
   ) {
     super(ctx, "workspace");
     ctx.sidecar.on("event:worktrees-changed", (payload) => this.replaceWorktrees(payload as Worktree[]));
@@ -206,10 +208,38 @@ export class WorkspaceService extends Service {
     await this.afterSelection();
   }
 
-  /** Reads the repository's worktrees again, such as after one was created or removed. */
+  /**
+   * Reads the repository's worktrees again, such as after one was created or removed. A folder
+   * outside git stays its own one worktree. Rejects when none is open or git cannot say.
+   */
   async refreshWorktrees(): Promise<void> {
-    const list = await this.ctx.sidecar.call<Worktree[]>("worktrees:list");
-    this.replaceWorktrees(list);
+    const repoInfo = this.repoInfo;
+    if (repoInfo === null) {
+      throw new Error("no repository is open");
+    }
+    if (repoInfo.plainFolder === true) {
+      return;
+    }
+    const [list] = await Promise.all([this.git.list(repoInfo.path), this.refreshSidecar()]);
+    // Another repository may have been opened meanwhile, whose worktrees these are not.
+    if (this.repoInfo !== null && this.repoInfo.path === repoInfo.path) {
+      this.replaceWorktrees(list);
+    }
+  }
+
+  /**
+   * Has the sidecar read its own list again. It looks a worktree up in it for what still goes
+   * through it, such as a pull request's review, and would not know one made since.
+   */
+  private async refreshSidecar(): Promise<void> {
+    if (!this.ctx.sidecar.isRunning()) {
+      return;
+    }
+    try {
+      await this.ctx.sidecar.call("worktrees:list");
+    } catch (error) {
+      this.ctx.logger.warn(`the sidecar could not list the worktrees: ${describeError(error)}`);
+    }
   }
 
   /**

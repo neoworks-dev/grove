@@ -14,7 +14,7 @@
 //!   as `{ "hash", "author", "time", "summary", "committed" }`, or null when git has none to name.
 
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use svelte_gpui::{CommandError, Commands};
@@ -32,23 +32,15 @@ struct Hunk {
 pub fn register(commands: Commands) -> Commands {
     commands
         .command("git_file_changes", |args| {
-            let path = path_argument(&args)?;
+            let path = string_argument(&args, "path")?;
             let base = base_argument(&args)?;
             Ok::<_, CommandError>(file_changes(Path::new(&path), &base))
         })
         .command("git_blame_line", |args| {
-            let path = path_argument(&args)?;
+            let path = string_argument(&args, "path")?;
             let line = args.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
             Ok::<_, CommandError>(blame_line(Path::new(&path), line))
         })
-}
-
-/// The `path` argument of a command.
-fn path_argument(args: &Value) -> Result<String, CommandError> {
-    match args.get("path").and_then(Value::as_str) {
-        Some(path) => Ok(path.to_string()),
-        None => Err(CommandError::with_code("InvalidArguments", "this command takes a string path")),
-    }
 }
 
 /// What a file is compared with: the `base` argument, a commit's hexadecimal id, or `HEAD` when
@@ -166,19 +158,74 @@ fn parse_blame(output: &str) -> Value {
     json!({ "hash": hash, "author": author, "time": time, "summary": summary, "committed": committed })
 }
 
-/// Runs git in a directory and gives what it printed, or none when it failed. Paths in the
+/// Runs git in a directory and gives what it printed, or none when it failed.
+pub(crate) fn run_git(directory: &Path, args: &[&str]) -> Option<String> {
+    try_git(directory, args).ok()
+}
+
+/// Runs git in a directory and gives what it printed, or fails with what it said. Paths in the
 /// arguments are plain names: git would otherwise read `[id].ts` as a pattern that also matches
 /// `i.ts`, and discarding the one would discard the other.
-pub(crate) fn run_git(directory: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git").arg("-C").arg(directory).arg("--literal-pathspecs").args(args).output().ok()?;
-    if !output.status.success() {
-        return None;
+pub(crate) fn try_git(directory: &Path, args: &[&str]) -> Result<String, CommandError> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(directory)
+        .arg("--literal-pathspecs")
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| CommandError::with_code("GitFailed", format!("could not run git: {error}")))?;
+    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+    if output.status.success() {
+        return Ok(printed);
     }
-    Some(String::from_utf8_lossy(&output.stdout).into_owned())
+    let mut message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if message.is_empty() {
+        // `git commit` with nothing staged explains itself on stdout.
+        message = printed.trim().to_string();
+    }
+    Err(CommandError::with_code("GitFailed", message))
+}
+
+/// A command argument that must be a string.
+pub(crate) fn string_argument(args: &Value, name: &str) -> Result<String, CommandError> {
+    match args.get(name).and_then(Value::as_str) {
+        Some(text) => Ok(text.to_string()),
+        None => Err(CommandError::with_code("InvalidArguments", format!("this command takes a string {name}"))),
+    }
+}
+
+/// Repositories for the tests of every module that runs git.
+#[cfg(test)]
+pub(crate) mod testing {
+    use super::try_git;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    /// A repository in a directory of its own, on `main` with `a.txt` committed as "First".
+    pub(crate) fn repository(name: &str) -> PathBuf {
+        let directory = std::env::temp_dir().join(format!("grove-native-git-{}-{name}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let directory = directory.canonicalize().unwrap();
+        try_git(&directory, &["init", "-q", "-b", "main"]).unwrap();
+        for (key, value) in [("user.name", "Ada"), ("user.email", "ada@example.com"), ("commit.gpgsign", "false")] {
+            try_git(&directory, &["config", key, value]).unwrap();
+        }
+        commit_file(&directory, "a.txt", "one\ntwo\nthree\n", "First");
+        directory
+    }
+
+    /// Writes a file and commits it.
+    pub(crate) fn commit_file(directory: &Path, name: &str, text: &str, message: &str) {
+        fs::write(directory.join(name), text).unwrap();
+        try_git(directory, &["add", "--", name]).unwrap();
+        try_git(directory, &["commit", "-q", "-m", message]).unwrap();
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::testing::repository;
     use super::*;
     use std::fs;
 
@@ -205,27 +252,6 @@ mod tests {
             parse_blame("0000000000000000000000000000000000000000 1 1 1\nauthor Not Committed Yet\n")["committed"],
             false
         );
-    }
-
-    /// A repository in a directory of its own with one committed file.
-    fn repository(name: &str) -> std::path::PathBuf {
-        let directory = std::env::temp_dir().join(format!("grove-native-git-{}-{name}", std::process::id()));
-        fs::create_dir_all(&directory).unwrap();
-        let git = |args: &[&str]| {
-            let status = Command::new("git")
-                .arg("-C")
-                .arg(&directory)
-                .args(["-c", "user.name=Ada", "-c", "user.email=ada@example.com"])
-                .args(args)
-                .status()
-                .unwrap();
-            assert!(status.success());
-        };
-        git(&["init", "-q"]);
-        fs::write(directory.join("a.txt"), "one\ntwo\nthree\n").unwrap();
-        git(&["add", "a.txt"]);
-        git(&["commit", "-q", "-m", "First"]);
-        directory
     }
 
     #[test]

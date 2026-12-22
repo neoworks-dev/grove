@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
-import type { BranchRef, RefList, RepoInfo, Worktree } from "../../src/shared/types";
-import { branchChoices, findBranch } from "../plugins/checkout/model";
+import type { RepoInfo, Worktree } from "../../src/shared/types";
+import type { BranchesHost } from "../plugins/checkout/branchesHost";
+import { branchChoices, findBranch, type Branch, type Branches } from "../plugins/checkout/model";
 import { CheckoutError, CheckoutService } from "../plugins/checkout/service";
 import type { GhRunner } from "../plugins/github/client";
 import { bootWorkspace, settle, type Route } from "./support/fakeSidecar";
@@ -13,32 +14,13 @@ function worktree(branch: string, dirty = false): Worktree {
   return { id: path, name: "repo", path, branch, isMain: true, isDetached: false, locked: false, dirty, portSlot: 0 };
 }
 
-function branch(name: string, options: Partial<BranchRef> = {}): BranchRef {
-  return {
-    name,
-    sha: "abc",
-    subject: `Commit of ${name}`,
-    date: "2026-12-20T00:00:00Z",
-    current: false,
-    upstream: null,
-    ahead: 0,
-    behind: 0,
-    upstreamGone: false,
-    worktreePath: null,
-    remote: null,
-    ...options,
-  };
+function branch(name: string, options: Partial<Branch> = {}): Branch {
+  return { name, subject: `Commit of ${name}`, current: false, worktreePath: null, ...options };
 }
 
-const refs: RefList = {
+const refs: Branches = {
   local: [branch("main", { current: true, worktreePath: "/work/repo" }), branch("local-only"), branch("busy", { worktreePath: "/work/other" })],
-  remote: [
-    branch("origin/main", { remote: "origin" }),
-    branch("origin/feature/login", { remote: "origin" }),
-    branch("upstream/shared", { remote: "upstream" }),
-    branch("origin/shared", { remote: "origin" }),
-  ],
-  tags: [],
+  remote: [branch("origin/main"), branch("origin/feature/login"), branch("upstream/shared"), branch("origin/shared")],
 };
 
 describe("the branches on offer", () => {
@@ -67,22 +49,36 @@ describe("the branches on offer", () => {
   });
 });
 
-/** The checkout service over a repository whose worktree is on `current`, with routes that record git's calls. */
-async function bootCheckout(options: { dirty?: boolean; plainFolder?: boolean; routes?: Record<string, Route>; gh?: GhRunner; picked?: string } = {}) {
+interface CheckoutOptions {
+  dirty?: boolean;
+  plainFolder?: boolean;
+  routes?: Record<string, Route>;
+  /** What git says when it refuses to switch. */
+  refusal?: string;
+  gh?: GhRunner;
+  picked?: string;
+}
+
+/** The checkout service over a repository whose worktree is on `main`, with a git that records each switch. */
+async function bootCheckout(options: CheckoutOptions = {}) {
   let list = [worktree("main", options.dirty === true)];
   const checkouts: unknown[][] = [];
   const opened: RepoInfo = { ...info, plainFolder: options.plainFolder === true };
   const harness = await bootWorkspace({
     "repo:open": () => ({ info: opened, worktrees: list }),
     "worktrees:list": () => list,
-    "git:refs": () => refs,
-    "git:checkout": (...args: unknown[]) => {
-      checkouts.push(args);
-      list = [worktree(String(args[1]).replace(/^origin\//, ""), false)];
-      return list;
-    },
     ...options.routes,
   });
+  const git: BranchesHost = {
+    branches: async () => refs,
+    switchTo: async (worktreePath, name, remote) => {
+      if (options.refusal !== undefined) {
+        throw new Error(options.refusal);
+      }
+      checkouts.push([worktreePath, name, remote]);
+      list = [worktree(name.replace(/^origin\//, ""), false)];
+    },
+  };
   await harness.workspace.open("/work/repo");
   const ghCalls: { args: string[]; cwd?: string }[] = [];
   const succeedAndMove: GhRunner = async () => {
@@ -106,9 +102,10 @@ async function bootCheckout(options: { dirty?: boolean; plainFolder?: boolean; r
   });
   await harness.root.plugin({
     name: "checkout",
-    inject: ["sidecar", "workspace", "palette"],
+    inject: ["workspace", "palette"],
     apply: (ctx: Context) => {
       service = new CheckoutService(ctx, {
+        git,
         runGh: async (request) => {
           ghCalls.push(request);
           return gh(request);
@@ -126,6 +123,13 @@ describe("checking a branch out", () => {
     const now = await service.checkoutBranch("local-only");
     expect(checkouts).toEqual([["/work/repo", "local-only", false]]);
     expect(now).toBe("local-only");
+    expect(workspace.branch()).toBe("local-only");
+  });
+
+  test("works without the sidecar", async () => {
+    const { service, workspace, link } = await bootCheckout();
+    link.exit("gone");
+    expect(await service.checkoutBranch("local-only")).toBe("local-only");
     expect(workspace.branch()).toBe("local-only");
   });
 
@@ -167,11 +171,7 @@ describe("checking a branch out", () => {
 
   test("what git says when it refuses reaches the caller, not a swallowed failure", async () => {
     const { service } = await bootCheckout({
-      routes: {
-        "git:checkout": () => {
-          throw new Error("error: Your local changes to the following files would be overwritten by checkout: a.txt");
-        },
-      },
+      refusal: "error: Your local changes to the following files would be overwritten by checkout: a.txt",
     });
     await expect(service.checkoutBranch("local-only")).rejects.toThrow("would be overwritten by checkout");
   });

@@ -14,10 +14,11 @@
 //! - `git_commit { worktree, message }` commits what is staged and answers git's summary.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use svelte_gpui::{CommandError, Commands};
+
+use crate::git::{string_argument, try_git as git};
 
 /// Registers the commands over a worktree's changes.
 pub fn register(commands: Commands) -> Commands {
@@ -32,14 +33,6 @@ pub fn register(commands: Commands) -> Commands {
         .command("git_commit", |args| {
             commit(Path::new(&string_argument(&args, "worktree")?), &string_argument(&args, "message")?)
         })
-}
-
-/// A command argument that must be a string.
-fn string_argument(args: &Value, name: &str) -> Result<String, CommandError> {
-    match args.get(name).and_then(Value::as_str) {
-        Some(text) => Ok(text.to_string()),
-        None => Err(CommandError::with_code("InvalidArguments", format!("this command takes a string {name}"))),
-    }
 }
 
 /// The `paths` argument: a list of strings.
@@ -109,9 +102,7 @@ fn unstage(worktree: &Path, paths: &[String]) -> Result<Value, CommandError> {
 /// Runs a git command on files. No files is nothing to do, where git would take it as all of them.
 fn git_on_paths(worktree: &Path, command: &[&str], paths: &[String]) -> Result<Value, CommandError> {
     if !paths.is_empty() {
-        // Without this a file called `[id].ts` is a pattern that also matches `i.ts` and `d.ts`.
-        let mut arguments = vec!["--literal-pathspecs"];
-        arguments.extend(command);
+        let mut arguments = command.to_vec();
         arguments.push("--");
         arguments.extend(paths.iter().map(String::as_str));
         git(worktree, &arguments)?;
@@ -123,27 +114,6 @@ fn git_on_paths(worktree: &Path, command: &[&str], paths: &[String]) -> Result<V
 fn commit(worktree: &Path, message: &str) -> Result<Value, CommandError> {
     let summary = git(worktree, &["commit", "-m", message])?;
     Ok(json!(summary.trim()))
-}
-
-/// Runs git in a worktree and gives what it printed, or fails with what it said.
-fn git(worktree: &Path, args: &[&str]) -> Result<String, CommandError> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(worktree)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| CommandError::with_code("GitFailed", format!("could not run git: {error}")))?;
-    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
-    if output.status.success() {
-        return Ok(printed);
-    }
-    let mut message = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    if message.is_empty() {
-        // `git commit` with nothing staged explains itself on stdout.
-        message = printed.trim().to_string();
-    }
-    Err(CommandError::with_code("GitFailed", message))
 }
 
 #[cfg(test)]

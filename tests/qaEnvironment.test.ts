@@ -70,6 +70,10 @@ describe('startingFolder', () => {
     expect(startingFolder({ GROVE_QA_FOLDER: '/tmp/plain' }, '/qa/demo')).toBe('/tmp/plain')
     expect(startingFolder({}, '/qa/demo')).toBe('/qa/demo')
   })
+
+  test('names no folder for "last", so the app reopens the one it had', () => {
+    expect(startingFolder({ GROVE_QA_FOLDER: 'last' }, '/qa/demo')).toBe('')
+  })
 })
 
 describe('sessionPaths', () => {

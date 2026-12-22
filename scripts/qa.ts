@@ -1026,7 +1026,8 @@ function usage(): void {
                               bundle is always rebuilt; --build also rebuilds
                               the Rust host; --fresh throws the profile away.
                               GROVE_QA_FOLDER opens another folder instead of
-                              the demo repo, absolute or relative to it
+                              the demo repo, absolute or relative to it, and
+                              GROVE_QA_FOLDER=last the one left open before
   stop                       the app, everything it spawned, daemon and display
   restart [same flags]        stop, then start
 

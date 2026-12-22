@@ -45,12 +45,16 @@ export function runtimeBase(environment: Record<string, string | undefined>): st
 /**
  * The folder the app opens at start: the demo repo, or `GROVE_QA_FOLDER` when it is set, which is
  * absolute or relative to the demo repo. Opening a folder through the app needs the system's
- * dialog, which the headless display cannot show.
+ * dialog, which the headless display cannot show. `last` names none, and the app then reopens the
+ * folder it had in the session before.
  */
 export function startingFolder(environment: Record<string, string | undefined>, demoRepo: string): string {
   const folder = environment.GROVE_QA_FOLDER
   if (folder === undefined || folder.length === 0) {
     return demoRepo
+  }
+  if (folder === 'last') {
+    return ''
   }
   return resolve(demoRepo, folder)
 }

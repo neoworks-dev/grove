@@ -310,6 +310,16 @@ export class InlineDiffs {
     }
   }
 
+  /** A document's file was moved: the diffs over it are of the new path from now on. */
+  async onDocumentMoved(documentId: number, path: string): Promise<void> {
+    const moved = [...this.overlays.values()].filter((overlay) => overlay.documentId === documentId);
+    for (const overlay of moved) {
+      overlay.path = path;
+    }
+    this.hooks.changed();
+    await Promise.all(moved.map((overlay) => this.reload(overlay)));
+  }
+
   /** A document closed: the diffs over it go with it, and so do their old sides' documents. */
   onDocumentClosed(documentId: number): void {
     this.drop((overlay) => overlay.documentId === documentId);

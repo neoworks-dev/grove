@@ -447,6 +447,11 @@ export class DiffService extends Service {
       this.background(this.stepChange(step), "moving to a change");
       return;
     }
+    if (event.type === "moved" && event.summary.path !== null) {
+      this.clearPreview(event.summary.id);
+      this.background(this.inline.onDocumentMoved(event.summary.id, event.summary.path), "following a moved file");
+      return;
+    }
     if (event.type === "closed") {
       this.previews.delete(event.id);
       this.inline.onDocumentClosed(event.id);

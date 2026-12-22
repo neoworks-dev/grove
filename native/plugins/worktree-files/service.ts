@@ -37,6 +37,8 @@ export interface WorktreeFilesHost {
 const HIDDEN_DIRECTORIES = new Set([".git", "node_modules", ".workbench", ".worktrees", "out", "dist"]);
 
 export class WorktreeFilesService extends Service {
+  private renameListeners = new Set<(from: string, to: string) => void>();
+
   constructor(
     ctx: Context,
     private host: WorktreeFilesHost,
@@ -56,6 +58,18 @@ export class WorktreeFilesService extends Service {
    */
   onChange(handler: (change: FileSystemChange) => void): () => void {
     return this.ctx.effect(() => this.host.onChanged(handler), "worktreeFiles.onChange");
+  }
+
+  /**
+   * Calls `handler` with the old and new absolute path of each file or directory `rename` moved.
+   * The watcher reports a move as one path going and another coming, which does not say they
+   * are the same file. Stops as `onChange` does.
+   */
+  onRename(handler: (from: string, to: string) => void): () => void {
+    return this.ctx.effect(() => {
+      this.renameListeners.add(handler);
+      return () => void this.renameListeners.delete(handler);
+    }, "worktreeFiles.onRename");
   }
 
   /** The entries of a directory in a worktree. */
@@ -91,6 +105,9 @@ export class WorktreeFilesService extends Service {
     const to = resolveInside(worktreePath, toRelPath);
     await this.host.makeDirectory(directoryOf(to));
     await this.host.rename(from, to);
+    for (const listener of [...this.renameListeners]) {
+      listener(from, to);
+    }
   }
 
   /** Deletes a file, or a directory with everything in it. */

@@ -87,6 +87,14 @@ class FakeDocumentHost implements DocumentHost {
     return true;
   }
 
+  async move(id: number, path: string): Promise<DocumentSummary> {
+    const before = this.documents.get(id) as DocumentSummary;
+    const summary = { ...before, path, title: path.split("/").pop() as string };
+    this.documents.set(id, summary);
+    this.emit({ type: "moved", summary });
+    return summary;
+  }
+
   onEvent(handler: (event: DocumentEvent) => void): () => void {
     this.handlers.push(handler);
     return () => {
@@ -335,6 +343,27 @@ describe("syncing with disk", () => {
     await setup.editor.openPath("/src/a.rs");
     await setup.editor.syncFile("/src/b.rs");
     expect(setup.host.syncedIds).toEqual([]);
+  });
+});
+
+describe("following a moved file", () => {
+  test("the tab takes the new name and keeps its unsaved changes, and the pane keeps the new path", async () => {
+    const setup = await setUp();
+    const id = (await setup.editor.openPath("/src/a.rs")) as number;
+    setup.host.edit(id, true);
+    await setup.editor.followMove("/src/a.rs", "/src/b.rs");
+    const leafId = setup.layout.focusedLeafId;
+    expect(titles(setup, leafId)).toEqual(["b.rs"]);
+    expect(setup.editor.active()).toMatchObject({ id, path: "/src/b.rs", dirty: true });
+    expect(setup.layout.paneState(leafId)).toMatchObject({ files: ["/src/b.rs"], activeFile: "/src/b.rs" });
+  });
+
+  test("a moved directory takes the files open inside it along, and no others", async () => {
+    const setup = await setUp();
+    await setup.editor.openPath("/src/lib/a.rs");
+    await setup.editor.openPath("/src/library.rs");
+    await setup.editor.followMove("/src/lib", "/src/core");
+    expect(setup.editor.buffers().map((buffer) => buffer.path)).toEqual(["/src/core/a.rs", "/src/library.rs"]);
   });
 });
 

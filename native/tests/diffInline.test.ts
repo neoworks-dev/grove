@@ -72,6 +72,18 @@ describe("a diff tab in an editor pane", () => {
     });
   });
 
+  test("a file renamed while its diff is shown is compared at its new path", async () => {
+    const setup = await setUp();
+    await setup.diff.showInEditor(FILE);
+    const leafId = setup.layout.focusedLeafId;
+    const documentId = setup.editor.active()?.id as number;
+    setup.host.head.set("/repo/b.rs", "old at b\n");
+    await setup.editor.followMove(FILE, "/repo/b.rs");
+    await settle();
+    expect(setup.diff.inlineView(leafId, documentId)?.path).toBe("/repo/b.rs");
+    expect(setup.host.calls.at(-1)).toBe(`apply inline new=${documentId} old=- "old at b\n"`);
+  });
+
   test("the file's own tab beside it shows no diff and keeps the git bars", async () => {
     const setup = await setUp();
     const documentId = (await setup.editor.openPath(FILE)) as number;

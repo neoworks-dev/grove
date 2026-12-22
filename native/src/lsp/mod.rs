@@ -729,17 +729,41 @@ impl DocumentObserver for LspStore {
     /// Tells the server the document is closed, and forgets it. A server left with no open
     /// document is stopped.
     fn closed(&self, id: DocumentId) {
+        if let Some(server) = self.stop_tracking(id) {
+            self.stop_if_idle(server);
+        }
+    }
+
+    /// Closes the old path on its server and opens the new one, on the same server when it
+    /// serves both, which then keeps running even if this is its only document.
+    fn moved(&self, id: DocumentId, state: &mut EditorState) {
+        let server_before = self.stop_tracking(id);
+        // The new name may be of a language nothing checks, and then nobody replaces these.
+        state.set_decorations(DIAGNOSTICS_SOURCE, &[]);
+        state.set_decorations(lint::ESLINT_SOURCE, &[]);
+        self.opened(id, state);
+        if let Some(server) = server_before {
+            self.stop_if_idle(server);
+        }
+    }
+}
+
+impl LspStore {
+    /// Tells a document's server it is closed, and forgets it. Returns that server.
+    fn stop_tracking(&self, id: DocumentId) -> Option<u64> {
         let client = self.client_for(id);
-        let idle = {
-            let mut state = self.state();
-            let removed = state.tracked.remove(&id);
-            removed.map(|tracked| tracked.server).filter(|server| !state.tracked.values().any(|other| other.server == *server))
-        };
+        let removed = self.state().tracked.remove(&id);
         self.inner.lint_runs.forget(id);
         if let Some((client, uri)) = client {
             client.notify_document("textDocument/didClose", sync::did_close_params(&uri));
         }
-        if let Some(server) = idle {
+        removed.map(|tracked| tracked.server)
+    }
+
+    /// Stops a server that has no open document left.
+    fn stop_if_idle(&self, server: u64) {
+        let busy = self.state().tracked.values().any(|tracked| tracked.server == server);
+        if !busy {
             self.stop_server(server);
         }
     }
@@ -880,6 +904,33 @@ mod tests {
         documents.close(first);
         assert_eq!(store.summaries().as_array().unwrap().len(), 1, "one file is still open");
         documents.close(second);
+        assert_eq!(store.summaries(), json!([]));
+        store.shutdown();
+    }
+
+    #[test]
+    fn a_moved_file_stays_on_its_running_server_until_its_name_is_of_another_language() {
+        let Some(fixture) = fixture("moved", "fn main() {}\nlet BAD = 1;\n") else {
+            return;
+        };
+        let (documents, store) = store_for(&fixture);
+        let old = fixture.directory.join("src/main.rs");
+        let id = documents.open(&old.display().to_string()).unwrap().id;
+        let findings = || documents.lock().get(id).map(|doc| doc.state.decoration_count(DIAGNOSTICS_SOURCE)).unwrap_or(0);
+        wait_until("the diagnostic", || findings() == 2);
+        let server = store.summaries()[0]["id"].clone();
+
+        let new = old.with_file_name("moved.rs");
+        std::fs::rename(&old, &new).unwrap();
+        documents.move_to(id, &new.display().to_string()).unwrap();
+        assert_eq!(store.summaries()[0]["id"], server);
+        assert_eq!(store.uri_of(id), Some(uri_from_path(&new.canonicalize().unwrap())));
+        wait_until("the diagnostic at the new path", || findings() == 2);
+
+        let text = old.with_file_name("moved.txt");
+        std::fs::rename(&new, &text).unwrap();
+        documents.move_to(id, &text.display().to_string()).unwrap();
+        assert_eq!(findings(), 0);
         assert_eq!(store.summaries(), json!([]));
         store.shutdown();
     }

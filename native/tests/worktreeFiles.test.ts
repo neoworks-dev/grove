@@ -47,6 +47,16 @@ describe("edits", () => {
     expect([...host.paths]).toEqual([`${ROOT}/docs/`, `${ROOT}/docs/README.md`]);
   });
 
+  test("a rename is told with both absolute paths, once it is done", async () => {
+    const { host, service } = await boot(["README.md"]);
+    const heard: string[] = [];
+    const stop = service.onRename((from, to) => heard.push(`${from} to ${to}, there: ${host.paths.has(to)}`));
+    await service.rename(ROOT, "README.md", "GUIDE.md");
+    stop();
+    await service.rename(ROOT, "GUIDE.md", "README.md");
+    expect(heard).toEqual([`${ROOT}/README.md to ${ROOT}/GUIDE.md, there: true`]);
+  });
+
   test("nothing outside the worktree can be named, nor the worktree itself deleted", async () => {
     const { host, service } = await boot(["README.md"]);
     expect(service.remove(ROOT, "../other")).rejects.toThrow("outside the worktree");

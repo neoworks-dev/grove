@@ -85,7 +85,7 @@ export class GitGutterService extends Service {
 
   /** Reacts to something that happened to a document. */
   private handle(event: DocumentEvent): void {
-    if (event.type === "opened") {
+    if (event.type === "opened" || event.type === "moved") {
       this.background(this.refresh(event.summary.id));
       return;
     }

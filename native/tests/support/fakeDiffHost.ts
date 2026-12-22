@@ -56,6 +56,14 @@ export class FakeDocuments implements DocumentHost {
     return false;
   }
 
+  async move(id: number, path: string): Promise<DocumentSummary> {
+    this.requireOpen(id);
+    const summary = { ...(this.summaries.get(id) as DocumentSummary), path, title: path.split("/").pop() as string };
+    this.summaries.set(id, summary);
+    this.emit({ type: "moved", summary });
+    return summary;
+  }
+
   async close(id: number): Promise<void> {
     this.requireOpen(id);
     this.summaries.delete(id);

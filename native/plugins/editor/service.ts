@@ -396,6 +396,13 @@ export class EditorService extends Service {
     this.panes.setPaneState(leafId, { [KEPT_FILES]: kept.files, [KEPT_ACTIVE]: kept.active });
   }
 
+  /** Writes every pane's files into its state, as after one of them got another path. */
+  private keepAllTabs(): void {
+    for (const leafId of this.paneTabs.keys()) {
+      this.keepTabs(leafId);
+    }
+  }
+
   /** The paths of a pane's file tabs, in order, leaving out documents with no file. */
   private filePathsOf(tabs: PaneTab[]): string[] {
     const paths: string[] = [];
@@ -563,6 +570,21 @@ export class EditorService extends Service {
       }
     } catch (error) {
       this.setMessage(describeError(error));
+    }
+  }
+
+  /**
+   * Has the document open on a file follow it to the path it was moved to, unsaved changes and
+   * all. When a directory was moved, so does every document open on a file inside it.
+   */
+  async followMove(from: string, to: string): Promise<void> {
+    const moved = this.buffers().filter((info) => info.path === from || info.path.startsWith(`${from}/`));
+    for (const info of moved) {
+      try {
+        await this.host.move(info.id, to + info.path.slice(from.length));
+      } catch (error) {
+        this.setMessage(describeError(error));
+      }
     }
   }
 
@@ -1498,6 +1520,11 @@ export class EditorService extends Service {
   private applyEvent(event: DocumentEvent): void {
     if (event.type === "opened") {
       this.adopt(event.summary);
+      return;
+    }
+    if (event.type === "moved") {
+      this.adopt(event.summary);
+      this.keepAllTabs();
       return;
     }
     if (event.type === "closed") {

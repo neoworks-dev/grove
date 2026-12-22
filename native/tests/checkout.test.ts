@@ -5,7 +5,7 @@ import type { BranchesHost } from "../plugins/checkout/branchesHost";
 import { branchChoices, findBranch, type Branch, type Branches } from "../plugins/checkout/model";
 import { CheckoutError, CheckoutService } from "../plugins/checkout/service";
 import type { GhRunner } from "../plugins/github/client";
-import { bootWorkspace, settle, type Route } from "./support/fakeSidecar";
+import { bootWorkspace, settle, type RepositoryAnswers } from "./support/fakeWorkspace";
 
 const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "main" };
 
@@ -52,7 +52,7 @@ describe("the branches on offer", () => {
 interface CheckoutOptions {
   dirty?: boolean;
   plainFolder?: boolean;
-  routes?: Record<string, Route>;
+  answers?: Partial<RepositoryAnswers>;
   /** What git says when it refuses to switch. */
   refusal?: string;
   gh?: GhRunner;
@@ -65,9 +65,9 @@ async function bootCheckout(options: CheckoutOptions = {}) {
   const checkouts: unknown[][] = [];
   const opened: RepoInfo = { ...info, plainFolder: options.plainFolder === true };
   const harness = await bootWorkspace({
-    "repo:open": () => ({ info: opened, worktrees: list }),
-    "worktrees:list": () => list,
-    ...options.routes,
+    open: () => ({ info: opened, worktrees: list }),
+    worktrees: () => list,
+    ...options.answers,
   });
   const git: BranchesHost = {
     branches: async () => refs,
@@ -126,13 +126,6 @@ describe("checking a branch out", () => {
     expect(workspace.branch()).toBe("local-only");
   });
 
-  test("works without the sidecar", async () => {
-    const { service, workspace, link } = await bootCheckout();
-    link.exit("gone");
-    expect(await service.checkoutBranch("local-only")).toBe("local-only");
-    expect(workspace.branch()).toBe("local-only");
-  });
-
   test("a remote branch is checked out as a local one that tracks it", async () => {
     const { service, workspace, checkouts } = await bootCheckout();
     await service.checkoutBranch("origin/feature/login");
@@ -151,7 +144,7 @@ describe("checking a branch out", () => {
   test("the changes are looked for afresh, not read from the worktree list the app drew earlier", async () => {
     let dirty = false;
     const { service, checkouts } = await bootCheckout({
-      routes: { "worktrees:list": () => [worktree("main", dirty)] },
+      answers: { worktrees: () => [worktree("main", dirty)] },
     });
     dirty = true;
     await expect(service.checkoutBranch("local-only")).rejects.toThrow("uncommitted changes");

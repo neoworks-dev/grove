@@ -118,7 +118,7 @@ tools directory and puts the directory first on the language server lookup path.
 
 ## Where extensions live
 
-Grove's data directory is the one the sidecar uses: `GROVE_SIDECAR_DATA` when it is set, else
+Grove's data directory is `GROVE_DATA` when it is set, else
 `grove-native` under `XDG_DATA_HOME`, else `~/.local/share/grove-native`. Setting the variable
 moves everything at once, which is how tests keep installs out of a real profile.
 

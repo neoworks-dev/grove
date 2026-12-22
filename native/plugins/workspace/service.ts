@@ -3,10 +3,7 @@
 // reopened at the next start. Opening one also makes its `.grove/profile.json` the project layer
 // of the profile. Plugins read it reactively.
 //
-// The sidecar is told of each repository and list of worktrees too, for the pull request reviews
-// that still go through it.
-//
-// The folder that was opened can lie inside the repository, such as `grove/native`. Git still
+// The folder that was opened can lie inside the repository, such as `grove/docs`. Git still
 // works on the whole repository, and the views that show files start at that folder in the
 // selected worktree (`folder()`). Which folder it was is remembered with the repository, so the
 // next start opens it again.
@@ -44,7 +41,6 @@ export class WorkspaceService extends Service {
     private git: RepositoryHost,
   ) {
     super(ctx, "workspace");
-    ctx.sidecar.on("event:worktrees-changed", (payload) => this.replaceWorktrees(payload as Worktree[]));
   }
 
   /** The open repository, or null. Reactive. */
@@ -160,10 +156,7 @@ export class WorkspaceService extends Service {
     this.currentState = "opening";
     this.changes.notify();
     try {
-      const opened = await this.git.open(path);
-      // Before anyone hears of the repository, since they may ask the sidecar about it.
-      await this.informSidecar("repo:open", path);
-      await this.adopt(opened, path, reopening);
+      await this.adopt(await this.git.open(path), path, reopening);
       return true;
     } catch (error) {
       this.failure = describeError(error);
@@ -218,23 +211,10 @@ export class WorkspaceService extends Service {
     if (repoInfo.plainFolder === true) {
       return;
     }
-    const [list] = await Promise.all([this.git.worktrees(repoInfo.path), this.informSidecar("worktrees:list")]);
+    const list = await this.git.worktrees(repoInfo.path);
     // Another repository may have been opened meanwhile, whose worktrees these are not.
     if (this.repoInfo !== null && this.repoInfo.path === repoInfo.path) {
       this.replaceWorktrees(list);
-    }
-  }
-
-  /**
-   * Has the sidecar open the repository or list its worktrees for itself, waiting for one that is
-   * still starting. It keeps its own list, which a pull request's review looks a worktree up in.
-   * The workspace does without it, so failing to is only logged.
-   */
-  private async informSidecar(channel: "repo:open" | "worktrees:list", ...args: string[]): Promise<void> {
-    try {
-      await this.ctx.sidecar.call(channel, ...args);
-    } catch (error) {
-      this.ctx.logger.warn(`the sidecar did not follow with ${channel}: ${describeError(error)}`);
     }
   }
 

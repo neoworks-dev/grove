@@ -6,7 +6,7 @@ import { baseCommitLabel, compareCommit, parseBranchPull, reviewTitle, sectionTi
 import { PullReviewService, type ReviewCheckout } from "../plugins/pull-review/service";
 import type { ReviewHost } from "../plugins/pull-review/reviewHost";
 import { ViewedStore } from "../plugins/pull-review/store";
-import { bootWorkspace, settle } from "./support/fakeSidecar";
+import { bootWorkspace, settle } from "./support/fakeWorkspace";
 import { MemoryReviewFiles } from "./support/memoryReviewFiles";
 
 const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "feature" };
@@ -111,7 +111,7 @@ async function bootReview(options: Boot = {}) {
   };
   const memory = options.memory ?? new MemoryReviewFiles();
   const harness = await bootWorkspace({
-    "repo:open": () => ({ info, worktrees: [worktree] }),
+    open: () => ({ info, worktrees: [worktree] }),
   });
   /** What came in since a commit, unless it is one git no longer has. */
   const cameInSince = (commit: string): CommitsSince => {

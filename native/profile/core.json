@@ -27,7 +27,6 @@
   { "id": "lsp", "plugin": "lsp" },
   { "id": "diff", "plugin": "diff" },
   { "id": "git-changes", "plugin": "git-changes" },
-  { "id": "sidecar", "plugin": "sidecar" },
   { "id": "worktree-files", "plugin": "worktree-files" },
   { "id": "workspace", "plugin": "workspace" },
   { "id": "explorer", "plugin": "explorer" },

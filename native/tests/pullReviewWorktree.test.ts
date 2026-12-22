@@ -6,7 +6,7 @@ import { PullReviewService, reviewWorktreeName } from "../plugins/pull-review/se
 import type { ReviewHost } from "../plugins/pull-review/reviewHost";
 import { ViewedStore } from "../plugins/pull-review/store";
 import { WorktreesService } from "../plugins/worktrees/service";
-import { bootWorkspace, FakeDataFiles, settle } from "./support/fakeSidecar";
+import { bootWorkspace, FakeDataFiles, settle } from "./support/fakeWorkspace";
 import { createFakeSetup } from "./support/fakeSetup";
 import { FakeWorktreesHost } from "./support/fakeWorktreesHost";
 import { MemoryReviewFiles } from "./support/memoryReviewFiles";
@@ -36,8 +36,8 @@ async function bootWorktreeReview(options: Boot = {}) {
   /** Whether a checkout that is not forced fails, as one does after a force-push. */
   let diverged = false;
   const harness = await bootWorkspace({
-    "repo:open": () => ({ info, worktrees: git.list }),
-    "worktrees:list": () => git.list,
+    open: () => ({ info, worktrees: git.list }),
+    worktrees: () => git.list,
   });
   const reviewGit: ReviewHost = {
     mergeBase: async () => ({ commit: MERGE_BASE, ref: "origin/main" }),

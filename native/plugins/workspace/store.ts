@@ -71,16 +71,16 @@ export class WorkspaceStore {
     return this.reading;
   }
 
-  /** Reads the file, or before there is one, what the sidecar remembered. */
+  /** Reads the file, or before there is one, what the Electron app remembered. */
   private async read(): Promise<Remembered> {
     const directory = await this.files.dataDirectory();
     const own = await this.files.readIfExists(workspacePath(directory));
     if (own !== null) {
       return parseRemembered(own, "lastRepo");
     }
-    const sidecars = await this.files.readIfExists(sidecarStatePath(directory));
-    if (sidecars !== null) {
-      return parseRemembered(sidecars, "lastRepoPath");
+    const earlier = await this.files.readIfExists(electronStatePath(directory));
+    if (earlier !== null) {
+      return parseRemembered(earlier, "lastRepoPath");
     }
     return { lastRepo: null, repos: {} };
   }
@@ -96,13 +96,13 @@ export function workspacePath(dataDirectory: string): string {
   return `${dataDirectory}/workspace/workspace.json`;
 }
 
-/** The file the sidecar remembered it in, along with much else, before native did so itself. */
-export function sidecarStatePath(dataDirectory: string): string {
+/** The file the Electron app remembered it in, along with much else. */
+export function electronStatePath(dataDirectory: string): string {
   return `${dataDirectory}/workbench-state.json`;
 }
 
 /**
- * What a file's text holds, with the last repository under `lastRepoField`. The sidecar's file has
+ * What a file's text holds, with the last repository under `lastRepoField`. The Electron app's file has
  * the same fields for each repository. Whatever is not as expected is left out.
  */
 function parseRemembered(raw: string, lastRepoField: string): Remembered {

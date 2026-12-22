@@ -31,7 +31,7 @@ async function startingRepository(): Promise<string> {
 
 export const workspace = {
   name: "workspace",
-  inject: ["sidecar", "worktreeFiles", "profile", "slots", "commands", "keymap"],
+  inject: ["worktreeFiles", "profile", "slots", "commands", "keymap"],
   apply(ctx: Context) {
     const service = new WorkspaceService(ctx, new WorkspaceStore(hostLayoutFiles), gpuiRepositoryHost());
     // Wins over the header's own pill by priority, so the pill carries the repository's name.

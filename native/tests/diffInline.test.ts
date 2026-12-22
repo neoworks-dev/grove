@@ -4,7 +4,7 @@ import { DiffService } from "../plugins/diff/service";
 import { EditorService } from "../plugins/editor/service";
 import { LayoutService } from "../plugins/layout/service";
 import { FakeDiffHost, FakeDocuments } from "./support/fakeDiffHost";
-import { settle } from "./support/fakeSidecar";
+import { settle } from "./support/fakeWorkspace";
 
 const FILE = "/repo/a.rs";
 

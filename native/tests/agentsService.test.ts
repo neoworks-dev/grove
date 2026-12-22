@@ -7,7 +7,7 @@ import { FakeWorkspace, setUpAgents as setUp, worktree } from "./support/agentsS
 import type { SessionEvent } from "@suite/protocol/types";
 import { FakeHost, agentItem, sessionInfo } from "./support/fakeSuite";
 import { noEditDiffs } from "./support/fakeEditDiffs";
-import { settle } from "./support/fakeSidecar";
+import { settle } from "./support/fakeWorkspace";
 
 describe("connecting", () => {
   test("nothing connects until something needs the daemon", async () => {

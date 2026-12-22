@@ -2,7 +2,7 @@
 
 import { WorktreeSetup, type CommandResult } from "../../plugins/worktrees/setup";
 import { SetupStore } from "../../plugins/worktrees/setupStore";
-import { FakeDataFiles } from "./fakeSidecar";
+import { FakeDataFiles } from "./fakeWorkspace";
 
 export interface FakeSetup {
   setup: WorktreeSetup;

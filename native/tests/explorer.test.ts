@@ -3,7 +3,7 @@ import type { Context } from "@neoworks/extension-system";
 import type { DiffFile, FileNode, RepoInfo, Worktree } from "../shared/types";
 import { activeIconSet } from "../plugins/explorer/fileIcons";
 import { ExplorerService } from "../plugins/explorer/service";
-import { bootWorkspace, settle, type WorkspaceHarness } from "./support/fakeSidecar";
+import { bootWorkspace, settle, type WorkspaceHarness } from "./support/fakeWorkspace";
 import type { FakeWorktreeFiles } from "./support/fakeWorktreeFiles";
 
 const root: Worktree = {
@@ -52,7 +52,7 @@ interface Explorer {
 
 /** The explorer over files in memory, with the workspace on the root worktree. */
 async function bootExplorer(): Promise<Explorer> {
-  const harness = await bootWorkspace({ "repo:open": () => ({ info, worktrees: [root] }) });
+  const harness = await bootWorkspace({ open: () => ({ info, worktrees: [root] }) });
   const files = new RepositoryFiles(harness.files);
   await harness.workspace.open("/work/repo");
   const opened: string[] = [];
@@ -143,15 +143,6 @@ describe("ExplorerService listing", () => {
     files.add("added.ts");
     await service.show("/work/repo");
     expect(service.roots().map((node) => node.name)).toContain("added.ts");
-  });
-
-  test("goes on listing files and changes without the sidecar", async () => {
-    const { service, harness, files } = await bootExplorer();
-    harness.link.exit("gone");
-    files.changed = [{ path: "README.md", changeType: "modified", staged: true }];
-    await service.show("/work/repo");
-    expect(service.status()).toBe("ready");
-    expect(service.changeOf("README.md")).toBe("modified");
   });
 
   test("a root that cannot be listed is a failure with the host's message", async () => {

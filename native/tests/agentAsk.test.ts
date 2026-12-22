@@ -11,7 +11,7 @@ import { LayoutService } from "../plugins/layout/service";
 import type { ReviewSender } from "../plugins/review-comments/service";
 import { DiffService } from "../plugins/diff/service";
 import { FakeDiffHost, FakeDocuments } from "./support/fakeDiffHost";
-import { settle } from "./support/fakeSidecar";
+import { settle } from "./support/fakeWorkspace";
 
 const ROOT = "/repo";
 const FILE = "/repo/src/a.rs";

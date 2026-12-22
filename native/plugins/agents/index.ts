@@ -15,7 +15,7 @@ import { createSuiteHost } from "./suiteHost";
 
 export const agents = {
   name: "agents",
-  inject: ["slots", "sidebar", "workspace", "commands", "keymap", "layout", "sidecar", "editor", "diff", "explorer", "github", "ripgrep", "checkout"],
+  inject: ["slots", "sidebar", "workspace", "commands", "keymap", "layout", "editor", "diff", "explorer", "github", "ripgrep", "checkout"],
   apply(ctx: Context) {
     const openers = serviceOpeners(ctx.editor, ctx.diff, ctx.github, ctx.ripgrep, ctx.checkout);
     const workspace: AgentWorkspace = {

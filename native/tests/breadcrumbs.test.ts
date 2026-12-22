@@ -6,7 +6,7 @@ import { BreadcrumbsService } from "../plugins/breadcrumbs/service";
 import { EditorService } from "../plugins/editor/service";
 import { LayoutService } from "../plugins/layout/service";
 import { FakeDocuments } from "./support/fakeDiffHost";
-import { settle } from "./support/fakeSidecar";
+import { settle } from "./support/fakeWorkspace";
 
 /** A scope that starts at a row, for tests that only care which one is shown. */
 function scope(kind: string, name: string, row: number): Scope {

@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import type { Worktree } from "../shared/types";
 import { parseWorktreesConfig } from "../plugins/worktrees/config";
 import { assignPortSlots } from "../plugins/worktrees/setup";
-import { sidecarStatePath } from "../plugins/workspace/store";
-import { FakeDataFiles } from "./support/fakeSidecar";
+import { electronStatePath } from "../plugins/workspace/store";
+import { FakeDataFiles } from "./support/fakeWorkspace";
 import { createFakeSetup } from "./support/fakeSetup";
 
 const REPO = "/work/repo";
@@ -105,9 +105,9 @@ describe("the setup of a new worktree", () => {
     expect(data.texts).toEqual({});
   });
 
-  test("the ports and the first setup carry over from the sidecar, and its trust does not", async () => {
+  test("the ports and the first setup carry over from the Electron app, and its trust does not", async () => {
     const repos = { [REPO]: { setupOnceDone: true, trustedSetupHash: "abc", portSlots: { "/work/one": 7 } } };
-    const data = new FakeDataFiles({ [sidecarStatePath("/data")]: JSON.stringify({ repos }) });
+    const data = new FakeDataFiles({ [electronStatePath("/data")]: JSON.stringify({ repos }) });
     const { setup, runs } = createFakeSetup(data);
     await setup.begin(REPO, config, one, [main, one]);
     expect(runs).toEqual([]);

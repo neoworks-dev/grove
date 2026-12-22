@@ -4,7 +4,7 @@ import { Context as RootContext } from "@neoworks/extension-system";
 import type { FileChange, LspHost, LspOptions, ToolProgress } from "../plugins/lsp/host";
 import { combinedTone, entryFor, serversLabel, statusEntries, type ServerSummary } from "../plugins/lsp/servers";
 import { LspService } from "../plugins/lsp/service";
-import { settle } from "./support/fakeSidecar";
+import { settle } from "./support/fakeWorkspace";
 
 /** A server as the host describes it. */
 function server(overrides: Partial<ServerSummary> = {}): ServerSummary {

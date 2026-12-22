@@ -3,7 +3,7 @@ import type { ConnectorInfo } from "@suite/protocol/types";
 import { detailsOf, grouped, serversOf, shortened } from "../plugins/agents/details";
 import { setUpAgents } from "./support/agentsSetup";
 import { sessionInfo } from "./support/fakeSuite";
-import { settle } from "./support/fakeSidecar";
+import { settle } from "./support/fakeWorkspace";
 
 /** A connector as the daemon lists it. */
 function connector(app: string, kind: ConnectorInfo["kind"], connected: boolean, error?: string): ConnectorInfo {

@@ -7,7 +7,7 @@ import { APPROVALS, nextApprovals } from "../plugins/agents/status";
 import { activityOf, compact, dirLabel, elapsed, modelLabel, shownAgents, LINGER_MS } from "../plugins/agents/subagents";
 import { parseUnified } from "../plugins/agents/unified";
 import { sessionInfo } from "./support/fakeSuite";
-import { settle } from "./support/fakeSidecar";
+import { settle } from "./support/fakeWorkspace";
 import { setUpAgents } from "./support/agentsSetup";
 
 /** An event as the record of a session's log. */

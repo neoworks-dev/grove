@@ -1,9 +1,9 @@
 // Where a QA session keeps everything, and the environment its app runs in.
 //
 // The session must never reach the user's own Grove: their settings, their data,
-// their suite daemon and its agents. Every place native Grove and its sidecar
-// read or write is chosen by an environment variable, so the session gets its own
-// value for each of them, under one profile directory the harness owns.
+// their suite daemon and its agents. Every place Grove reads or writes is chosen
+// by an environment variable, so the session gets its own value for each of them,
+// under one profile directory the harness owns.
 
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
@@ -60,7 +60,6 @@ export function startingFolder(environment: Record<string, string | undefined>, 
 }
 
 export interface AppEnvironmentOptions {
-  checkout: string
   paths: SessionPaths
   display: string
   /** The `neo` executable the app starts its daemon with. */
@@ -68,15 +67,15 @@ export interface AppEnvironmentOptions {
 }
 
 /**
- * The environment the app runs in: the caller's, with every directory the app,
- * its sidecar and its suite daemon use moved into the profile, and the window
+ * The environment the app runs in: the caller's, with every directory the app
+ * and its suite daemon use moved into the profile, and the window
  * sent to the session's display over X11.
  */
 export function appEnvironment(
   base: Record<string, string | undefined>,
   options: AppEnvironmentOptions
 ): Record<string, string> {
-  const { checkout, paths, display, suite } = options
+  const { paths, display, suite } = options
   const environment: Record<string, string> = {}
   for (const [name, value] of Object.entries(base)) {
     if (value === undefined) {
@@ -100,10 +99,7 @@ export function appEnvironment(
     XDG_CACHE_HOME: join(paths.profile, 'cache'),
     XDG_RUNTIME_DIR: paths.runtime,
     TMPDIR: join(paths.profile, 'tmp'),
-    GROVE_SIDECAR_DATA: join(paths.profile, 'data', 'grove-native'),
-    // The binary has the checkout it was built in compiled into it; a host
-    // copied from another checkout would otherwise run that one's sidecar.
-    GROVE_SIDECAR: join(checkout, 'src', 'main', 'sidecar', 'index.ts'),
+    GROVE_DATA: join(paths.profile, 'data', 'grove-native'),
     GROVE_NEO: suite,
     NEO_SOCKET: join(paths.runtime, 'neo', 'bus.sock'),
     NEO_DATA_DIR: join(paths.profile, 'data', 'neo'),

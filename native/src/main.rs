@@ -14,10 +14,8 @@
 //! owns and `TerminalElement` draws them (see `terminal/mod.rs`), so their output never passes
 //! through JavaScript.
 //!
-//! The host also runs the sidecar, Grove's main process under Bun, and relays the UI's calls
-//! to it (see `sidecar.rs`), and offers the agents plugin the suite daemon's address and a way
-//! to start it (see `suite.rs`), and a tool server the daemon's agents call back into (see
-//! `tools.rs`).
+//! The host also offers the agents plugin the suite daemon's address and a way to start it (see
+//! `suite.rs`), and a tool server the daemon's agents call back into (see `tools.rs`).
 
 mod background;
 mod branches;
@@ -35,7 +33,6 @@ mod lsp;
 mod pull_review;
 mod ripgrep;
 mod setup;
-mod sidecar;
 mod suite;
 mod agent_tools;
 mod terminal;
@@ -48,7 +45,6 @@ use std::sync::Arc;
 
 use lsp::LspStore;
 use serde_json::json;
-use sidecar::{Sidecar, SidecarConfig};
 use svelte_gpui::gpui::AppContext as _;
 use svelte_gpui::{CommandError, Commands, Elements, Options};
 use svelte_gpui_editor::{Editor, SharedDocuments, Signals};
@@ -62,8 +58,6 @@ fn main() {
     let commands = Commands::new()
         .command("initial_file", move |_| Ok::<_, CommandError>(json!(file)))
         .command("initial_repo", |_| Ok::<_, CommandError>(json!(initial_repo())));
-    let sidecar = Sidecar::start(SidecarConfig::from_environment(), commands.emitter());
-    let commands = sidecar.commands(commands);
     let commands = suite::register(commands);
     let commands = data::register(commands);
     let commands = extensions::register(commands);
@@ -106,7 +100,6 @@ fn main() {
     });
     svelte_gpui::run(options().commands(commands).elements(elements));
     lsp.shutdown();
-    sidecar.stop();
 }
 
 /// The file to open at start: `GROVE_OPEN` when it is set, else a fresh scratch copy of the sample.

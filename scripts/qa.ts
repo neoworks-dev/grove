@@ -19,7 +19,7 @@
 // found by reading a screenshot (`qa/ocr.ts`).
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -91,9 +91,9 @@ function hostBinary(): string {
 
 const CHARTER_DIR = join(repoRoot, '.claude', 'skills', 'grove-debug', 'charters')
 
-/** How long the app gets to open its window, and its sidecar to answer. */
+/** How long the app gets to open its window, and then the repository. */
 const WINDOW_TIMEOUT_MS = 30_000
-const SIDECAR_TIMEOUT_MS = 30_000
+const REPOSITORY_TIMEOUT_MS = 30_000
 
 /** How long an action is given to reach the screen before anything looks at it. */
 const SETTLE_MS = 350
@@ -179,7 +179,6 @@ async function start(args: string[]): Promise<void> {
 
   const display = await startHeadlessDisplay(QA_ROOT, paths.displayLog)
   const environment = appEnvironment(process.env, {
-    checkout: repoRoot,
     paths: session,
     display: display.display,
     suite: findSuite()
@@ -189,6 +188,7 @@ async function start(args: string[]): Promise<void> {
     daemon = startDaemon(environment)
   }
 
+  const launchedAt = Date.now()
   const appPid = launchApp(environment)
   const partial: Session = {
     display: display.display,
@@ -202,7 +202,7 @@ async function start(args: string[]): Promise<void> {
 
   const window = await waitForWindow(display.display, appPid)
   writeSession({ ...partial, window })
-  await waitForSidecar()
+  await waitForRepository(environment.GROVE_DATA, launchedAt)
   writeFileSync(paths.pace, JSON.stringify(emptyPace()), 'utf8')
 
   console.log(`grove native on ${display.display} (headless), pid ${appPid}`)
@@ -296,16 +296,21 @@ async function waitForWindow(display: string, appPid: number): Promise<string> {
   throw new Error(`no window appeared within ${WINDOW_TIMEOUT_MS / 1000}s — see ${paths.appLog}`)
 }
 
-/** Waits for the sidecar to say it is ready, so the first command finds files listed. */
-async function waitForSidecar(): Promise<void> {
-  const deadline = Date.now() + SIDECAR_TIMEOUT_MS
+/**
+ * Waits for the repository to be open, so the first command finds files listed. The app notes the
+ * repository in its data directory each time it opens one.
+ */
+async function waitForRepository(dataDirectory: string, launchedAt: number): Promise<void> {
+  const remembered = join(dataDirectory, 'workspace', 'workspace.json')
+  const deadline = Date.now() + REPOSITORY_TIMEOUT_MS
   while (Date.now() < deadline) {
-    if (readFileSync(paths.appLog, 'utf8').includes('[sidecar] ready')) {
+    const file = statSync(remembered, { throwIfNoEntry: false })
+    if (file !== undefined && file.mtimeMs >= launchedAt) {
       return
     }
     await Bun.sleep(200)
   }
-  console.warn(`the sidecar did not report ready within ${SIDECAR_TIMEOUT_MS / 1000}s — "qa logs"`)
+  console.warn(`no repository opened within ${REPOSITORY_TIMEOUT_MS / 1000}s — "qa logs"`)
 }
 
 // --------------------------------------------------------------- building
@@ -438,7 +443,6 @@ function startDaemon(environment: Record<string, string>): boolean {
 /** Stops the session's suite daemon. */
 function stopDaemon(): void {
   const environment = appEnvironment(process.env, {
-    checkout: repoRoot,
     paths: session,
     display: '',
     suite: findSuite()
@@ -714,8 +718,8 @@ function errorLines(log: string): string[] {
 }
 
 /**
- * `qa logs [n] [--errors]`: the end of the app's log, which carries the host,
- * the UI's console and the sidecar's stderr in the order they happened.
+ * `qa logs [n] [--errors]`: the end of the app's log, which carries the host
+ * and the UI's console in the order they happened.
  */
 function showLogs(args: string[]): void {
   if (!existsSync(paths.appLog)) {
@@ -1040,7 +1044,7 @@ Seeing:
   probe [text]                is it up, its errors; with text, where it is
   wait <text> [--gone] [--timeout s]
                               until the text is on screen, or until it is not
-  logs [n] [--errors]         the end of the app's log: host, UI and sidecar
+  logs [n] [--errors]         the end of the app's log: host and UI
 
 Acting:
 

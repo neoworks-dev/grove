@@ -4,7 +4,7 @@ import type { Worktree } from "../shared/types";
 import { GithubClient, type GhAnswer, type GhRunner } from "../plugins/github/client";
 import { GITHUB_PANE_TYPE, GithubService, type GithubDiffs, type ReviewDraftComment, type ReviewDrafts } from "../plugins/github/service";
 import { LayoutService } from "../plugins/layout/service";
-import { settle } from "./support/fakeSidecar";
+import { settle } from "./support/fakeWorkspace";
 
 const REPO = "neoworks-dev/grove";
 const FOLDER = "/work/grove";

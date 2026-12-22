@@ -12,7 +12,7 @@ import { registerReviewCommands } from "../plugins/review-comments/commands";
 import { blockKey, ReviewCommentsService, rowOfBlockKey, type ReviewSender } from "../plugins/review-comments/service";
 import { CommentStore, commentsPath, type ReviewFiles } from "../plugins/review-comments/store";
 import { FakeDiffHost, FakeDocuments } from "./support/fakeDiffHost";
-import { settle } from "./support/fakeSidecar";
+import { settle } from "./support/fakeWorkspace";
 
 const ROOT = "/repo";
 const FILE = "/repo/src/a.rs";

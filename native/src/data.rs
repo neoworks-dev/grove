@@ -1,7 +1,6 @@
-//! Where Grove keeps what it installs. The directory is the one the sidecar uses, so the
-//! native app has a single data home: `GROVE_SIDECAR_DATA` when it is set, else `grove-native`
-//! under `XDG_DATA_HOME`, else `~/.local/share/grove-native`. Setting the variable moves
-//! everything at once, which is how tests keep installs out of a real profile.
+//! Where Grove keeps what it installs and remembers: `GROVE_DATA` when it is set, else
+//! `grove-native` under `XDG_DATA_HOME`, else `~/.local/share/grove-native`. Setting the variable
+//! moves everything at once, which is how tests keep installs out of a real profile.
 
 use std::path::PathBuf;
 
@@ -21,7 +20,7 @@ pub fn data_directory() -> PathBuf {
 /// The data directory for an environment, given as a lookup so tests need not touch the real one.
 fn directory_from(getenv: impl Fn(&str) -> Option<String>) -> PathBuf {
     let set = |name: &str| getenv(name).filter(|value| !value.is_empty());
-    if let Some(explicit) = set("GROVE_SIDECAR_DATA") {
+    if let Some(explicit) = set("GROVE_DATA") {
         return explicit.into();
     }
     if let Some(data_home) = set("XDG_DATA_HOME") {
@@ -42,7 +41,7 @@ mod tests {
 
     #[test]
     fn the_explicit_directory_wins_over_the_xdg_data_home() {
-        let both = [("GROVE_SIDECAR_DATA", "/tmp/grove"), ("XDG_DATA_HOME", "/xdg"), ("HOME", "/home/a")];
+        let both = [("GROVE_DATA", "/tmp/grove"), ("XDG_DATA_HOME", "/xdg"), ("HOME", "/home/a")];
         assert_eq!(directory_from(environment(&both)), PathBuf::from("/tmp/grove"));
     }
 

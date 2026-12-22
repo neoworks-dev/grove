@@ -35,7 +35,6 @@ import { rails } from "./rails";
 import { ripgrep } from "./ripgrep";
 import { settingsView } from "./settings";
 import { sidebar } from "./sidebar";
-import { sidecar } from "./sidecar";
 import { statusbar } from "./statusbar";
 import { terminal } from "./terminal";
 import { tour } from "./tour";
@@ -77,7 +76,6 @@ export const corePlugins: PluginCatalog = {
   "review-threads": reviewThreads,
   lsp,
   "git-changes": gitChanges,
-  sidecar,
   "worktree-files": worktreeFiles,
   workspace,
   explorer,

@@ -20,7 +20,7 @@ import {
   type DocumentSummary,
 } from "../plugins/editor/service";
 import { LayoutService } from "../plugins/layout/service";
-import { settle } from "./support/fakeSidecar";
+import { settle } from "./support/fakeWorkspace";
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0);
 const DAY_MS = 24 * 60 * 60 * 1000;

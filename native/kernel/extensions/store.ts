@@ -1,5 +1,5 @@
 // Where installed extensions live and how they are read. Each extension is a directory under
-// `extensions/` in Grove's data directory (the sidecar's, so `GROVE_SIDECAR_DATA` moves it),
+// `extensions/` in Grove's data directory (which `GROVE_DATA` moves),
 // holding the package as npm published it, and `extensions/state.json` lists the ones the user
 // switched off. The file access is a parameter so tests run without a host.
 

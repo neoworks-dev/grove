@@ -6,7 +6,7 @@ import { sectionsOf, type ChangeEntry } from "../plugins/git-changes/model";
 import { GitChangesService, type ChangesDiffs, type ChangesEditor } from "../plugins/git-changes/service";
 import { FakeChangesHost } from "./support/fakeChangesHost";
 import { FakeDiffHost } from "./support/fakeDiffHost";
-import { bootWorkspace, settle } from "./support/fakeSidecar";
+import { bootWorkspace, settle } from "./support/fakeWorkspace";
 
 const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "main" };
 const worktree: Worktree = {
@@ -34,7 +34,7 @@ interface Spies {
 /** A git changes service over a worktree in which git reports `files` as changed. */
 async function setUp({ files }: { files: DiffFile[] }) {
   const git = new FakeChangesHost(files);
-  const harness = await bootWorkspace({ "repo:open": () => ({ info, worktrees: [worktree] }) });
+  const harness = await bootWorkspace({ open: () => ({ info, worktrees: [worktree] }) });
   await harness.workspace.open("/work/repo");
   const spies: Spies = {
     opened: [],
@@ -117,14 +117,6 @@ describe("reading the changes", () => {
     spies.indexListener();
     await settle(20);
     expect(service.files().staged).toEqual([]);
-  });
-
-  test("goes on without the sidecar", async () => {
-    const { service, git, link } = await setUp({ files: changed });
-    link.exit("gone");
-    git.files = [changed[1]];
-    await service.refresh();
-    expect(service.files().unstaged.map((entry) => entry.path)).toEqual(["b.txt"]);
   });
 });
 

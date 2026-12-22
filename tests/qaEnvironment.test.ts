@@ -17,21 +17,20 @@ const userEnvironment = {
 }
 
 const environment = appEnvironment(userEnvironment, {
-  checkout,
   paths,
   display: ':7',
   suite: '/work/neoworks-harness/bin/neo'
 })
 
 describe('appEnvironment', () => {
-  test('moves every directory the app, sidecar and daemon write to into the profile', () => {
+  test('moves every directory the app and the daemon write to into the profile', () => {
     const moved = [
       'XDG_CONFIG_HOME',
       'XDG_DATA_HOME',
       'XDG_STATE_HOME',
       'XDG_CACHE_HOME',
       'TMPDIR',
-      'GROVE_SIDECAR_DATA',
+      'GROVE_DATA',
       'NEO_DATA_DIR'
     ]
     for (const name of moved) {
@@ -55,9 +54,6 @@ describe('appEnvironment', () => {
     expect(environment.HYPRLAND_INSTANCE_SIGNATURE).toBeUndefined()
   })
 
-  test('runs this checkout\'s sidecar, whatever checkout the host was built in', () => {
-    expect(environment.GROVE_SIDECAR).toBe(`${checkout}/src/main/sidecar/index.ts`)
-  })
 
   test('opens the demo repo', () => {
     expect(environment.GROVE_REPO).toBe(paths.demoRepo)

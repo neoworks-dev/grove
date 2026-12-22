@@ -3,7 +3,7 @@ import type { Context } from "@neoworks/extension-system";
 import type { RepoInfo, Worktree } from "../shared/types";
 import { DEFAULT_WORKTREES_CONFIG, parseWorktreesConfig } from "../plugins/worktrees/config";
 import { WorktreesService } from "../plugins/worktrees/service";
-import { bootWorkspace, FakeDataFiles, settle } from "./support/fakeSidecar";
+import { bootWorkspace, FakeDataFiles, settle } from "./support/fakeWorkspace";
 import { createFakeSetup } from "./support/fakeSetup";
 import { FakeWorktreesHost } from "./support/fakeWorktreesHost";
 
@@ -18,8 +18,8 @@ const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "main"
 async function bootWorktrees(list: Worktree[], config?: string) {
   const git = new FakeWorktreesHost(list);
   const harness = await bootWorkspace({
-    "repo:open": () => ({ info, worktrees: git.list }),
-    "worktrees:list": () => git.list,
+    open: () => ({ info, worktrees: git.list }),
+    worktrees: () => git.list,
   });
   await harness.workspace.open("/work/repo");
   const files = new FakeDataFiles();
@@ -45,14 +45,6 @@ describe("WorktreesService", () => {
     expect(service.positionOf("/work/feature")).toEqual({ ahead: 2, behind: 1 });
     expect(service.positionOf("/work/repo")).toBeUndefined();
     expect(service.statsOf("/work/feature")?.added).toBe(4);
-  });
-
-  test("works without the sidecar", async () => {
-    const { service, workspace, link } = await bootWorktrees([worktree("repo", "main")]);
-    link.exit("gone");
-    expect(await service.commitCreate("wt-two")).toBe(true);
-    expect(service.statsOf("/work/repo")).toBeDefined();
-    expect(workspace.worktrees()).toHaveLength(2);
   });
 
   test("switching the workspace to a worktree changes the branch the views show", async () => {
@@ -135,13 +127,13 @@ describe("WorktreesService", () => {
   });
 
   test("a file system event schedules one refresh of the worktrees", async () => {
-    const { link, files } = await bootWorktrees([worktree("repo", "main")]);
-    link.calls.length = 0;
+    const { repository, files } = await bootWorktrees([worktree("repo", "main")]);
+    repository.listings = 0;
     for (let count = 0; count < 3; count += 1) {
       files.report("/work/repo", "x", "change");
     }
     await settle(700);
-    expect(link.channelsCalled().filter((channel) => channel === "worktrees:list")).toHaveLength(1);
+    expect(repository.listings).toBe(1);
   });
 });
 

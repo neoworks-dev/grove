@@ -2,7 +2,7 @@
 // the ones for the first worktree ran, and which block of ports each worktree has. It is one file
 // in Grove's data directory.
 
-import { sidecarStatePath, type WorkspaceFiles } from "../workspace/store";
+import { electronStatePath, type WorkspaceFiles } from "../workspace/store";
 import type { SetupCommands } from "./config";
 
 /** What is remembered for one repository. */
@@ -55,16 +55,16 @@ export class SetupStore {
     return this.reading;
   }
 
-  /** Reads the file, or before there is one, what the sidecar remembered. */
+  /** Reads the file, or before there is one, what the Electron app remembered. */
   private async read(): Promise<Record<string, SetupRecord>> {
     const directory = await this.files.dataDirectory();
     const own = await this.files.readIfExists(setupPath(directory));
     if (own !== null) {
       return parseRecords(own);
     }
-    const sidecars = await this.files.readIfExists(sidecarStatePath(directory));
-    if (sidecars !== null) {
-      return parseRecords(sidecars);
+    const earlier = await this.files.readIfExists(electronStatePath(directory));
+    if (earlier !== null) {
+      return parseRecords(earlier);
     }
     return {};
   }
@@ -81,7 +81,7 @@ export function setupPath(dataDirectory: string): string {
 }
 
 /**
- * The records in a file's text, native's own or the sidecar's, which keeps the ports and whether the
+ * The records in a file's text, Grove's own or the Electron app's, which keeps the ports and whether the
  * first setup ran under names of its own. Whatever is not as expected is left out: the user is then
  * asked again, which is the safe way to be wrong.
  */

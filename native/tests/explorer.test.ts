@@ -281,6 +281,20 @@ describe("ExplorerService edits", () => {
     service.clearNotice();
     expect(service.notice()).toBeNull();
   });
+
+  test("a rename to a taken name keeps the field open with that name, for another try", async () => {
+    const { service, files } = await bootExplorer();
+    await service.show("/work/repo");
+    files.add("NOTES.md");
+    service.beginRename(service.nodeAt("README.md") as FileNode);
+    expect(await service.commitPending("NOTES.md")).toBeNull();
+    expect(service.notice()).toBe("NOTES.md already exists");
+    expect(service.pending()).toMatchObject({ kind: "rename", target: "README.md", initialName: "NOTES.md" });
+    expect(await service.commitPending("GUIDE.md")).toBe("GUIDE.md");
+    expect(service.notice()).toBeNull();
+    expect(service.pending()).toBeNull();
+    expect(files.has("NOTES.md")).toBe(true);
+  });
 });
 
 describe("ExplorerService.openFile", () => {

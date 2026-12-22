@@ -279,16 +279,18 @@ export class ExplorerService extends Service {
     this.changes.notify();
   }
 
-  /** Drops the waiting edit. */
+  /** Drops the waiting edit, and the notice of why it failed before. */
   cancelPending(): void {
     this.pendingAction = null;
+    this.noticeText = null;
     this.changes.notify();
   }
 
   /**
    * Carries out the waiting edit, with the name the user typed for a create or rename.
    * Resolves to the path that now exists, so the view can show it, or null when nothing
-   * was done. A failure is kept as the notice.
+   * was done. A failure is kept as the notice, and a create or rename then waits again with
+   * the name that was typed, so another can be tried.
    */
   async commitPending(name: string): Promise<string | null> {
     const action = this.pendingAction;
@@ -303,6 +305,10 @@ export class ExplorerService extends Service {
       return await this.carryOut(worktreeId, action, name.trim());
     } catch (error) {
       this.noticeText = describeError(error);
+      // Unless another edit was started or another worktree shown while this one ran.
+      if (action.kind !== "delete" && this.pendingAction === null && this.worktreeId === worktreeId) {
+        this.pendingAction = { ...action, initialName: name };
+      }
       this.changes.notify();
       return null;
     }

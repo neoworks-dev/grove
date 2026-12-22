@@ -47,6 +47,22 @@ describe("edits", () => {
     expect([...host.paths]).toEqual([`${ROOT}/docs/`, `${ROOT}/docs/README.md`]);
   });
 
+  test("a rename never replaces a file or directory", async () => {
+    const { host, service } = await boot(["a.md", "b.md", "docs/guide.md"]);
+    const before = [...host.paths];
+    expect(service.rename(ROOT, "a.md", "b.md")).rejects.toThrow("b.md already exists");
+    expect(service.rename(ROOT, "a.md", "docs")).rejects.toThrow("docs already exists");
+    await service.rename(ROOT, "a.md", "a.md");
+    expect([...host.paths].filter((path) => !path.endsWith("/"))).toEqual(before);
+  });
+
+  test("only the case of a name can change where the file system ignores case", async () => {
+    const { host, service } = await boot(["readme.md"]);
+    host.exists = async (path) => [...host.paths].some((there) => there.toLowerCase() === path.toLowerCase());
+    await service.rename(ROOT, "readme.md", "README.md");
+    expect(host.paths.has(`${ROOT}/README.md`)).toBe(true);
+  });
+
   test("a rename is told with both absolute paths, once it is done", async () => {
     const { host, service } = await boot(["README.md"]);
     const heard: string[] = [];

@@ -99,15 +99,37 @@ export class WorktreeFilesService extends Service {
     await this.host.makeDirectory(resolveInside(worktreePath, relPath));
   }
 
-  /** Moves a file or directory, creating the directories above the new place. */
+  /**
+   * Moves a file or directory, creating the directories above the new place. Fails when
+   * something else is there already, since the system would replace it.
+   */
   async rename(worktreePath: string, fromRelPath: string, toRelPath: string): Promise<void> {
     const from = resolveInside(worktreePath, fromRelPath);
     const to = resolveInside(worktreePath, toRelPath);
+    if (from === to) {
+      return;
+    }
     await this.host.makeDirectory(directoryOf(to));
+    if (await this.isTaken(from, to)) {
+      throw new Error(`${toRelPath} already exists`);
+    }
     await this.host.rename(from, to);
     for (const listener of [...this.renameListeners]) {
       listener(from, to);
     }
+  }
+
+  /** Whether moving `from` to `to` would replace something. */
+  private async isTaken(from: string, to: string): Promise<boolean> {
+    const entries = await this.host.list(directoryOf(to));
+    if (entries.some((entry) => entry.name === nameOf(to))) {
+      return true;
+    }
+    // Where the file system ignores case, `to` exists as `from` itself when only the case changes.
+    if (from.toLowerCase() === to.toLowerCase()) {
+      return false;
+    }
+    return this.host.exists(to);
   }
 
   /** Deletes a file, or a directory with everything in it. */
@@ -146,6 +168,11 @@ export function resolveInside(worktreePath: string, relPath: string): string {
 /** The directory an absolute path is in. */
 function directoryOf(path: string): string {
   return path.slice(0, path.lastIndexOf("/"));
+}
+
+/** The last part of an absolute path. */
+function nameOf(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 /** A name inside a directory, which is empty for the root. */

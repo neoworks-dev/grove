@@ -47,29 +47,35 @@ fn changed_files(worktree: &Path) -> Result<Value, CommandError> {
     let staged = git(worktree, &["diff", "--staged", "--name-status", "-z"])?;
     let unstaged = git(worktree, &["diff", "--name-status", "-z"])?;
     let untracked = git(worktree, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    let mut files = parse_name_status(&staged, true);
-    files.extend(parse_name_status(&unstaged, false));
+    let mut files = Vec::new();
+    for (output, is_staged) in [(staged, true), (unstaged, false)] {
+        for mut file in parse_name_status(&output) {
+            file["staged"] = json!(is_staged);
+            files.push(file);
+        }
+    }
     for path in untracked.split('\0').filter(|path| !path.is_empty()) {
         files.push(json!({ "path": path, "changeType": "untracked", "staged": false }));
     }
     Ok(Value::Array(files))
 }
 
-/// The files in the output of `git diff --name-status -z`: a status, then a path, each ended by a
-/// NUL. A rename and a copy have two paths, the old one first.
-fn parse_name_status(output: &str, staged: bool) -> Vec<Value> {
+/// The files in the output of `git diff --name-status -z`, as `{ path, oldPath?, changeType }`. The
+/// output is a status, then a path, each ended by a NUL. A rename and a copy have two paths, the old
+/// one first.
+pub(crate) fn parse_name_status(output: &str) -> Vec<Value> {
     let mut fields = output.split('\0').filter(|field| !field.is_empty());
     let mut files = Vec::new();
     while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
         let two_paths = status.starts_with('R') || status.starts_with('C');
         if !two_paths {
-            files.push(json!({ "path": path, "changeType": change_type(status), "staged": staged }));
+            files.push(json!({ "path": path, "changeType": change_type(status) }));
             continue;
         }
         let Some(new_path) = fields.next() else {
             break;
         };
-        let mut file = json!({ "path": new_path, "changeType": change_type(status), "staged": staged });
+        let mut file = json!({ "path": new_path, "changeType": change_type(status) });
         if status.starts_with('R') {
             file["oldPath"] = json!(path);
         }
@@ -191,9 +197,9 @@ mod tests {
 
     #[test]
     fn a_copy_is_an_added_file_and_the_files_after_it_are_read_right() {
-        let files = parse_name_status("C100\0a.txt\0copy.txt\0D\0b.txt\0", true);
-        assert_eq!(files[0], json!({ "path": "copy.txt", "changeType": "added", "staged": true }));
-        assert_eq!(files[1], json!({ "path": "b.txt", "changeType": "deleted", "staged": true }));
+        let files = parse_name_status("C100\0a.txt\0copy.txt\0D\0b.txt\0");
+        assert_eq!(files[0], json!({ "path": "copy.txt", "changeType": "added" }));
+        assert_eq!(files[1], json!({ "path": "b.txt", "changeType": "deleted" }));
     }
 
     #[test]

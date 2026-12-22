@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { Context } from "@neoworks/extension-system";
-import type { ReviewBase, ReviewFile, RepoInfo, Worktree } from "../../src/shared/types";
+import type { CommitsSince, ReviewFile, RepoInfo, Worktree } from "../../src/shared/types";
 import type { GhRunner } from "../plugins/github/client";
 import { baseCommitLabel, compareCommit, parseBranchPull, reviewTitle, sectionTitle, statusText, type ActiveReview } from "../plugins/pull-review/model";
 import { PullReviewService, type ReviewCheckout } from "../plugins/pull-review/service";
+import type { ReviewHost } from "../plugins/pull-review/reviewHost";
 import { ViewedStore } from "../plugins/pull-review/store";
-import { bootWorkspace, settle, type Route } from "./support/fakeSidecar";
+import { bootWorkspace, settle } from "./support/fakeSidecar";
 import { MemoryReviewFiles } from "./support/memoryReviewFiles";
 
 const info: RepoInfo = { path: "/work/repo", name: "repo", currentBranch: "feature" };
@@ -45,7 +46,6 @@ describe("what gh says about a branch", () => {
 
 describe("saying what a review compares with", () => {
   const review: ActiveReview = {
-    worktreeId: "/work/repo",
     worktreePath: "/work/repo",
     key: "pull:12",
     number: 12,
@@ -97,7 +97,7 @@ interface Boot {
 
 /** The review service over a worktree on `feature`, with git answering from a table and `gh` from `pull`. */
 async function bootReview(options: Boot = {}) {
-  const calls: { channel: string; args: unknown[] }[] = [];
+  const calls: { name: string; args: unknown[] }[] = [];
   const state = {
     files: options.files ?? pullFiles,
     /** What the worktree is at now. */
@@ -112,30 +112,37 @@ async function bootReview(options: Boot = {}) {
   const memory = options.memory ?? new MemoryReviewFiles();
   const harness = await bootWorkspace({
     "repo:open": () => ({ info, worktrees: [worktree] }),
-    "review:mergeBase": (...args: unknown[]): ReviewBase => {
-      calls.push({ channel: "review:mergeBase", args });
-      return { commit: MERGE_BASE, ref: `origin/${String(args[1])}` };
+  });
+  /** What came in since a commit, unless it is one git no longer has. */
+  const cameInSince = (commit: string): CommitsSince => {
+    if (state.gone.has(commit)) {
+      return { known: false, commits: 0 };
+    }
+    return { known: true, commits: state.newCommits };
+  };
+  const git: ReviewHost = {
+    async mergeBase(...args) {
+      calls.push({ name: "mergeBase", args });
+      return { commit: MERGE_BASE, ref: `origin/${args[1]}` };
     },
-    "review:files": (...args: unknown[]) => {
-      calls.push({ channel: "review:files", args });
-      const since = state.filesSince.get(String(args[1]));
+    async files(...args) {
+      calls.push({ name: "files", args });
+      const since = state.filesSince.get(args[1]);
       if (since !== undefined) {
         return since;
       }
       return state.files;
     },
-    "review:head": () => state.head,
-    "review:commitsSince": (...args: unknown[]) => {
-      calls.push({ channel: "review:commitsSince", args });
-      if (state.gone.has(String(args[1]))) {
-        return { known: false, commits: 0 };
-      }
-      return { known: true, commits: state.newCommits };
+    head: async () => state.head,
+    commitsSince: async (_worktreePath, commit) => cameInSince(commit),
+    async commitsOnPullSince(...args) {
+      calls.push({ name: "commitsOnPullSince", args });
+      return cameInSince(args[1]);
     },
-    "review:keepCommit": (...args: unknown[]) => {
-      calls.push({ channel: "review:keepCommit", args });
+    async keepCommit(...args) {
+      calls.push({ name: "keepCommit", args });
     },
-  } satisfies Record<string, Route>);
+  };
   await harness.workspace.open("/work/repo");
   const ghCalls: { args: string[]; cwd?: string }[] = [];
   let pull: string | null = '{"number":12,"baseRefName":"main"}';
@@ -174,9 +181,10 @@ async function bootReview(options: Boot = {}) {
   let service!: PullReviewService;
   await harness.root.plugin({
     name: "pull-review-test",
-    inject: ["sidecar", "workspace", "palette"],
+    inject: ["workspace", "palette"],
     apply: (ctx: Context) => {
       service = new PullReviewService(ctx, {
+        git,
         runGh,
         checkout,
         worktrees: { createDetached: async () => worktree, removeClean: async () => {}, isClean: async () => true },
@@ -193,6 +201,7 @@ async function bootReview(options: Boot = {}) {
   return {
     ...harness,
     service,
+    git,
     calls,
     ghCalls,
     state,
@@ -209,8 +218,8 @@ describe("a worktree whose branch has an open pull request", () => {
   test("is reviewed against where its branch left the base, and the files that differ from there are listed", async () => {
     const { service, calls, ghCalls } = await bootReview();
     expect(ghCalls).toEqual([{ args: ["pr", "view", "--json", "number,baseRefName"], cwd: "/work/repo" }]);
-    expect(calls[0]).toEqual({ channel: "review:mergeBase", args: ["/work/repo", "main", true] });
-    expect(calls[1]).toEqual({ channel: "review:files", args: ["/work/repo", MERGE_BASE] });
+    expect(calls[0]).toEqual({ name: "mergeBase", args: ["/work/repo", "main", true] });
+    expect(calls[1]).toEqual({ name: "files", args: ["/work/repo", MERGE_BASE] });
     const review = service.active();
     expect(review).toMatchObject({ key: "pull:12", number: 12, baseBranch: "main", baseRef: "origin/main", baseCommit: MERGE_BASE });
     expect(review?.files.map((file) => file.path)).toEqual(["src/a.ts", "docs/new.md"]);
@@ -266,7 +275,7 @@ describe("a worktree without a pull request", () => {
   test("a base picked from the branches gives a review against it, without fetching", async () => {
     const { service, calls, ghCalls } = await bootReview({ pull: null, picked: "develop" });
     await service.chooseBase();
-    expect(calls[0]).toEqual({ channel: "review:mergeBase", args: ["/work/repo", "develop", false] });
+    expect(calls[0]).toEqual({ name: "mergeBase", args: ["/work/repo", "develop", false] });
     expect(service.active()).toMatchObject({ key: "branch:develop", number: null, baseBranch: "develop" });
     expect(service.status()).toBe("Comparing with develop @ 1a2b3c4, 2 files");
     const askedBefore = ghCalls.length;
@@ -287,7 +296,7 @@ describe("a worktree without a pull request", () => {
 
   test("a base that shares no history with the branch is refused with a sentence, and nothing is reviewed", async () => {
     const harness = await bootReview({ pull: null, picked: "develop" });
-    harness.link.routes["review:mergeBase"] = () => {
+    harness.git.mergeBase = async () => {
       throw new Error("Could not find where this branch left develop.");
     };
     await harness.service.chooseBase();
@@ -428,7 +437,7 @@ describe("finishing a review", () => {
     await service.finishReview();
     expect(service.remaining()).toBe(0);
     expect(service.reviewedChanges()?.summary).toBe("all 2 viewed");
-    expect(calls.find((call) => call.channel === "review:keepCommit")?.args).toEqual(["/work/repo", "pull:12", state.head]);
+    expect(calls.find((call) => call.name === "keepCommit")?.args).toEqual(["/work/repo", "pull:12", state.head]);
     expect(memory.files.get("/data/review/viewed.json")).toContain(`"/work/repo#pull:12": "${HEAD_ONE}"`);
     expect(service.active()).toMatchObject({ lastReviewed: HEAD_ONE, newCommits: 0 });
   });
@@ -437,11 +446,11 @@ describe("finishing a review", () => {
     const { service, calls } = await bootReview();
     service.setViewed("src/a.ts", true);
     await settle(20);
-    expect(calls.some((call) => call.channel === "review:keepCommit")).toBe(false);
+    expect(calls.some((call) => call.name === "keepCommit")).toBe(false);
     expect(service.active()?.lastReviewed).toBeNull();
     service.setViewed("docs/new.md", true);
     await settle(20);
-    expect(calls.some((call) => call.channel === "review:keepCommit")).toBe(true);
+    expect(calls.some((call) => call.name === "keepCommit")).toBe(true);
     expect(service.active()?.lastReviewed).toBe(HEAD_ONE);
   });
 
@@ -465,7 +474,7 @@ describe("what changed since the last review", () => {
     let heard = 0;
     service.onBaseChanged(() => (heard += 1));
     await service.setCompare("since");
-    expect(calls.filter((call) => call.channel === "review:files").at(-1)?.args).toEqual(["/work/repo", HEAD_ONE]);
+    expect(calls.filter((call) => call.name === "files").at(-1)?.args).toEqual(["/work/repo", HEAD_ONE]);
     expect(service.active()?.files.map((file) => file.path)).toEqual(["src/a.ts"]);
     expect(service.baseCommitFor("/work/repo/src/a.ts")).toBe(HEAD_ONE);
     expect(service.reviewedChanges()).toMatchObject({ title: "Since last review", baseLabel: "last review @ aaaaaaa", baseCommit: HEAD_ONE });
@@ -534,7 +543,7 @@ describe("what changed since the last review", () => {
     const { service, calls, state } = await bootAfterPush();
     state.newCommits = 3;
     expect(await service.newOnPull(12, "cccccc3")).toEqual({ commits: 3, reviewed: HEAD_ONE });
-    expect(calls.filter((call) => call.channel === "review:commitsSince").at(-1)?.args).toEqual(["/work/repo", HEAD_ONE, "cccccc3", 12]);
+    expect(calls.filter((call) => call.name === "commitsOnPullSince").at(-1)?.args).toEqual(["/work/repo", HEAD_ONE, "cccccc3", 12]);
     expect(await service.newOnPull(13, "cccccc3")).toBeNull();
     state.gone.add(HEAD_ONE);
     expect(await service.newOnPull(12, "cccccc3")).toBeNull();

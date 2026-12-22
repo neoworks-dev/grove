@@ -3,6 +3,7 @@ import type { Context } from "@neoworks/extension-system";
 import type { RepoInfo, ReviewFile, Worktree } from "../../src/shared/types";
 import type { GhRunner } from "../plugins/github/client";
 import { PullReviewService, reviewWorktreeName } from "../plugins/pull-review/service";
+import type { ReviewHost } from "../plugins/pull-review/reviewHost";
 import { ViewedStore } from "../plugins/pull-review/store";
 import { WorktreesService } from "../plugins/worktrees/service";
 import { bootWorkspace, FakeDataFiles, settle } from "./support/fakeSidecar";
@@ -37,12 +38,15 @@ async function bootWorktreeReview(options: Boot = {}) {
   const harness = await bootWorkspace({
     "repo:open": () => ({ info, worktrees: git.list }),
     "worktrees:list": () => git.list,
-    "review:mergeBase": () => ({ commit: MERGE_BASE, ref: "origin/main" }),
-    "review:files": () => files,
-    "review:head": () => "aaaaaaa1111111111111111111111111111111aa",
-    "review:commitsSince": () => ({ known: true, commits: 2 }),
-    "review:keepCommit": () => undefined,
   });
+  const reviewGit: ReviewHost = {
+    mergeBase: async () => ({ commit: MERGE_BASE, ref: "origin/main" }),
+    files: async () => files,
+    head: async () => "aaaaaaa1111111111111111111111111111111aa",
+    commitsSince: async () => ({ known: true, commits: 2 }),
+    commitsOnPullSince: async () => ({ known: true, commits: 2 }),
+    keepCommit: async () => {},
+  };
   await harness.workspace.open("/work/repo");
   const ghCalls: { args: string[]; cwd?: string }[] = [];
   const runGh: GhRunner = async (request) => {
@@ -91,10 +95,11 @@ async function bootWorktreeReview(options: Boot = {}) {
   let worktrees!: WorktreesService;
   await harness.root.plugin({
     name: "pull-review-test",
-    inject: ["sidecar", "worktreeFiles", "workspace", "palette"],
+    inject: ["worktreeFiles", "workspace", "palette"],
     apply: (ctx: Context) => {
       worktrees = new WorktreesService(ctx, git, new FakeDataFiles(), createFakeSetup().setup);
       service = new PullReviewService(ctx, {
+        git: reviewGit,
         runGh,
         checkout: { branches: async () => [], onChanged: () => () => {} },
         worktrees,

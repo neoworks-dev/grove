@@ -8,7 +8,6 @@ import { buildChangeTree, type ChangeTreeNode } from "../explorer/changeTree";
 /** What a review of a worktree compares the working tree with. */
 export interface ActiveReview {
   /** The worktree being reviewed. */
-  worktreeId: string;
   worktreePath: string;
   /** Names the review, which is how its marks are kept: `pull:12`, or `branch:origin/main` for one chosen by hand. */
   key: string;

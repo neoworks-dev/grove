@@ -6,15 +6,17 @@
 import type { Context } from "@neoworks/extension-system";
 import { runOnHost } from "../github/host";
 import { hostReviewFiles } from "./hostFiles";
+import { gpuiReviewHost } from "./reviewHost";
 import ReviewStatus from "./ReviewStatus.svelte";
 import { PullReviewService } from "./service";
 import { ViewedStore } from "./store";
 
 export const pullReview = {
   name: "pull-review",
-  inject: ["commands", "keymap", "slots", "workspace", "sidecar", "worktreeFiles", "palette", "checkout", "gitGutter", "gitChanges", "worktrees", "sidebar", "editor"],
+  inject: ["commands", "keymap", "slots", "workspace", "worktreeFiles", "palette", "checkout", "gitGutter", "gitChanges", "worktrees", "sidebar", "editor"],
   apply(ctx: Context) {
     const service = new PullReviewService(ctx, {
+      git: gpuiReviewHost(),
       runGh: runOnHost,
       checkout: ctx.checkout,
       worktrees: ctx.worktrees,

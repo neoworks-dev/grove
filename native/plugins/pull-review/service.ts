@@ -5,14 +5,14 @@
 // base, so it is clear why a file with no edits of its own is listed.
 //
 // The pull request comes from `gh pr view`, asked again whenever the shown worktree changes or a
-// branch was checked out. The base commit and the files come from the sidecar's `review:*` routes.
+// branch was checked out. The base commit and the files come from git, through `ReviewHost`.
 // State is plain fields with a change signal, never `$state`.
 //
 // A pull request can also be reviewed in a worktree of its own, so the branch being worked on is
 // left as it is. The worktree is named `pr-<number>`, and closing the review removes it again.
 
 import { Service, type Context } from "@neoworks/extension-system";
-import type { CommitsSince, ReviewBase, ReviewFile, Worktree } from "../../../src/shared/types";
+import type { ReviewFile, Worktree } from "../../../src/shared/types";
 import { createChangeSignal, type ChangeSignal } from "../../kernel/reactive";
 import type { BranchChoice } from "../checkout/model";
 import type { GhRunner } from "../github/client";
@@ -33,6 +33,7 @@ import {
   type ActiveReview,
   type ViewedMarks,
 } from "./model";
+import type { ReviewHost } from "./reviewHost";
 import { headId, reviewId, type ViewedStore } from "./store";
 
 export type { ActiveReview } from "./model";
@@ -73,6 +74,7 @@ export interface NewOnPull {
 }
 
 export interface PullReviewDeps {
+  git: ReviewHost;
   runGh: GhRunner;
   checkout: ReviewCheckout;
   worktrees: ReviewWorktrees;
@@ -391,7 +393,7 @@ export class PullReviewService extends Service {
       return null;
     }
     try {
-      const progress = await this.ctx.sidecar.call<CommitsSince>("review:commitsSince", anchor.id, reviewed, headSha, number);
+      const progress = await this.deps.git.commitsOnPullSince(anchor.path, reviewed, headSha, number);
       if (!progress.known) {
         return null;
       }
@@ -418,7 +420,7 @@ export class PullReviewService extends Service {
       throw new Error("You have not finished this review yet, so there is nothing to compare with.");
     }
     const next: ActiveReview = { ...review, compare: mode };
-    const files = await this.ctx.sidecar.call<ReviewFile[]>("review:files", review.worktreeId, compareCommit(next));
+    const files = await this.deps.git.files(review.worktreePath, compareCommit(next));
     const current = this.reviews.get(review.worktreePath);
     if (current === undefined || current.key !== review.key) {
       return;
@@ -491,10 +493,10 @@ export class PullReviewService extends Service {
     if (review === undefined) {
       return;
     }
-    const head = await this.ctx.sidecar.call<string>("review:head", review.worktreeId);
+    const head = await this.deps.git.head(worktreePath);
     await this.deps.store.saveLastReviewed(this.headIdOf(review.key), head);
     try {
-      await this.ctx.sidecar.call("review:keepCommit", review.worktreeId, review.key, head);
+      await this.deps.git.keepCommit(worktreePath, review.key, head);
     } catch (error) {
       this.ctx.logger.warn(`pull review: could not keep the reviewed commit: ${describeError(error)}`);
     }
@@ -651,7 +653,7 @@ export class PullReviewService extends Service {
 
   /** Reads where the worktree's branch left the base and which files differ, and makes that its review. */
   private async load(worktree: Worktree, target: ReviewTarget): Promise<void> {
-    const base = await this.ctx.sidecar.call<ReviewBase>("review:mergeBase", worktree.id, target.baseBranch, target.fetch);
+    const base = await this.deps.git.mergeBase(worktree.path, target.baseBranch, target.fetch);
     const known = this.reviews.get(worktree.path);
     const lastReviewed = await this.deps.store.lastReviewed(this.headIdOf(target.key)).catch(() => null);
     const newCommits = await this.newCommitsSince(worktree, lastReviewed);
@@ -660,14 +662,13 @@ export class PullReviewService extends Service {
       compare = "since";
     }
     const draft = { baseCommit: base.commit, lastReviewed, compare };
-    const files = await this.ctx.sidecar.call<ReviewFile[]>("review:files", worktree.id, compareCommit(draft));
+    const files = await this.deps.git.files(worktree.path, compareCommit(draft));
     const saved = await this.savedMarks(known, worktree.path, target.key);
     let viewed = saved;
     if (compare === "base") {
       viewed = currentMarks(saved, files);
     }
     const review: ActiveReview = {
-      worktreeId: worktree.id,
       worktreePath: worktree.path,
       key: target.key,
       number: target.number,
@@ -696,7 +697,7 @@ export class PullReviewService extends Service {
       return null;
     }
     try {
-      const progress = await this.ctx.sidecar.call<CommitsSince>("review:commitsSince", worktree.id, lastReviewed, null, null);
+      const progress = await this.deps.git.commitsSince(worktree.path, lastReviewed);
       if (!progress.known) {
         return null;
       }
@@ -741,7 +742,7 @@ export class PullReviewService extends Service {
     }
     this.busyNow = true;
     try {
-      const files = await this.ctx.sidecar.call<ReviewFile[]>("review:files", review.worktreeId, compareCommit(review));
+      const files = await this.deps.git.files(review.worktreePath, compareCommit(review));
       this.replaceFiles(review.worktreePath, compareCommit(review), files);
     } catch (error) {
       this.ctx.logger.warn(`pull review: could not read the files again: ${describeError(error)}`);

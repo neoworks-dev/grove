@@ -134,9 +134,17 @@ function skipCause(dependency: Dependency, state: ApiProcessState): string {
     return `${dependency.name} exited with ${state.exit_code}`;
   }
   if (state.status === "Completed" && !isMet(dependency.condition, state)) {
-    return `${dependency.name} ended before it was ${dependency.condition === "healthy" ? "healthy" : "ready"}`;
+    return `${dependency.name} ended before it was ${readinessWord(dependency.condition)}`;
   }
   return "";
+}
+
+/** The word for the state a dependency was waited for to reach. */
+function readinessWord(condition: Dependency["condition"]): string {
+  if (condition === "healthy") {
+    return "healthy";
+  }
+  return "ready";
 }
 
 /** What a process waits for, why it was skipped, or that the file disables it. */

@@ -330,6 +330,11 @@ export class EditorService extends Service {
   private tabTakers: ((leafId: string) => boolean)[] = [];
   /** Panes whose kept files are being opened again, which are not written back until all are. */
   private reopening = new Set<string>();
+  /** Counts the times kept files were opened again, so that an older run notices a newer one. */
+  private reopenRun = 0;
+  /** The file the app was started with, until the first project's layout is in place. */
+  private startPath: string | null = null;
+  private hasShownProject = false;
   /** The document a pane's tab draws read-only beside its own, by `leafId:tabKey`: the old side of a side-by-side diff. */
   private companions = new Map<string, Companion>();
   private diffTabListeners = new Set<(leafId: string, documentId: number) => void>();
@@ -359,60 +364,98 @@ export class EditorService extends Service {
     ctx.effect(() => panes.onPaneSplit((newLeafId, sourceLeafId) => this.paneSplit(newLeafId, sourceLeafId)), "editor.paneSplit");
     ctx.effect(() => panes.onPaneClosed((leafId) => this.paneClosed(leafId)), "editor.paneClosed");
     void panes.ready().then(() => this.reopenKeptTabs());
-    panes.onProjectShown(() => void this.reopenKeptTabs());
+    panes.onProjectShown(() => void this.projectShown());
+  }
+
+  /** Opens the file the app was started with, and again in the first project's layout, which takes the place of the one shown until then. */
+  openAtStart(path: string): void {
+    if (!this.hasShownProject) {
+      this.startPath = path;
+    }
+    this.open(path);
+  }
+
+  /** Shows the tabs of a project whose layout came in place, and the file the app was started with if this is the first. */
+  private async projectShown(): Promise<void> {
+    this.hasShownProject = true;
+    const startPath = this.startPath;
+    this.startPath = null;
+    await this.reopenKeptTabs();
+    if (startPath !== null) {
+      this.open(startPath);
+    }
   }
 
   /**
    * Opens again the files each editor pane of the layout shown kept, as tabs in the order they
-   * had, once the layout is in place. Tabs of panes that are no longer in the layout are dropped.
+   * had, once the layout is in place. Tabs of another layout are dropped: those of panes that are
+   * gone, and those of panes this layout has too, as layouts share pane ids. A later call
+   * takes over from one that is still opening files.
    */
   private async reopenKeptTabs(): Promise<void> {
+    this.reopenRun += 1;
+    const run = this.reopenRun;
+    this.reopening.clear();
     const shown = new Set(this.panes.leafIds());
     for (const leafId of [...this.paneTabs.keys()]) {
-      if (!shown.has(leafId)) {
+      if (!shown.has(leafId) || !this.showsKeptFiles(leafId)) {
         this.paneTabs.delete(leafId);
       }
     }
     this.changes.notify();
     for (const leafId of shown) {
-      if (this.panes.paneTypeOf(leafId) === EDITOR_PANE_TYPE) {
-        await this.reopenTabsIn(leafId);
+      if (this.panes.paneTypeOf(leafId) === EDITOR_PANE_TYPE && !this.showsKeptFiles(leafId)) {
+        await this.reopenTabsIn(leafId, run);
       }
     }
   }
 
-  /** Opens the files a pane kept as its tabs, unless it already shows some. */
-  private async reopenTabsIn(leafId: string): Promise<void> {
+  /** Whether a pane's file tabs are the ones its state in the layout has, as they are unless the layout was replaced. */
+  private showsKeptFiles(leafId: string): boolean {
     const kept = keptTabsOf(this.panes.paneState(leafId));
+    let tabs: PaneTab[] = [];
     const pane = this.paneTabs.get(leafId);
-    if (kept.files.length === 0 || (pane !== undefined && pane.tabs.length > 0)) {
+    if (pane !== undefined) {
+      tabs = pane.tabs;
+    }
+    return JSON.stringify(this.filePathsOf(tabs)) === JSON.stringify(kept.files);
+  }
+
+  /** Opens the files a pane kept as its tabs, until another run takes over. */
+  private async reopenTabsIn(leafId: string, run: number): Promise<void> {
+    const kept = keptTabsOf(this.panes.paneState(leafId));
+    if (run !== this.reopenRun) {
       return;
     }
     this.reopening.add(leafId);
-    try {
-      for (const path of kept.files) {
-        await this.reopenTab(leafId, path, path === kept.active);
+    for (const path of kept.files) {
+      const documentId = await this.openAgain(path);
+      if (run !== this.reopenRun) {
+        return;
       }
-    } finally {
-      this.reopening.delete(leafId);
+      if (documentId !== null) {
+        this.showIn(leafId, documentId, path === kept.active);
+        this.setPinned(leafId, tabKey(documentId, "file"), kept.pinned.includes(path));
+      }
     }
+    this.reopening.delete(leafId);
     this.keepTabs(leafId);
   }
 
-  /** Opens a kept file as a tab of a pane; a file that is gone is left out. */
-  private async reopenTab(leafId: string, path: string, activate: boolean): Promise<void> {
+  /** Opens a kept file and resolves to its document, or to null for a file that is gone. */
+  private async openAgain(path: string): Promise<number | null> {
     let summary: DocumentSummary;
     try {
       summary = await this.host.open(path);
     } catch (error) {
       this.ctx.logger.warn(`editor: could not open ${path} again: ${describeError(error)}`);
-      return;
+      return null;
     }
     this.adopt(summary);
-    this.showIn(leafId, summary.id, activate);
+    return summary.id;
   }
 
-  /** Writes the files a pane shows, and the one in front, into its state in the layout. Diff tabs are the diff plugin's. */
+  /** Writes the files a pane shows, the pinned ones and the one in front, into its state in the layout. Diff tabs are the diff plugin's. */
   private keepTabs(leafId: string): void {
     if (this.reopening.has(leafId) || this.panes.paneTypeOf(leafId) !== EDITOR_PANE_TYPE) {
       return;
@@ -421,6 +464,7 @@ export class EditorService extends Service {
     const kept: KeptTabs = { files: [], pinned: [], active: null };
     if (pane !== undefined) {
       kept.files = this.filePathsOf(pane.tabs);
+      kept.pinned = this.filePathsOf(pane.tabs.filter((tab) => pane.pinned.has(tabKey(tab.documentId, tab.kind))));
       kept.active = this.activeFilePathOf(pane);
     }
     const before = keptTabsOf(this.panes.paneState(leafId));
@@ -464,7 +508,6 @@ export class EditorService extends Service {
   /**
    * Opens a file and shows it in the focused pane, or in the first editor pane when the focus is
    * on another kind. A file that is already open is shown as it is, with its edits.
-      kept.pinned = this.filePathsOf(pane.tabs.filter((tab) => pane.pinned.has(tabKey(tab.documentId, tab.kind))));
    */
   open(path: string): void {
     this.openPath(path)
@@ -1224,49 +1267,6 @@ export class EditorService extends Service {
     this.keepTabs(this.panes.focusedLeafId);
   }
 
-  /** Whether the focused pane has a tab to close. Reactive. */
-  hasActiveTab(): boolean {
-    return this.active() !== null;
-  }
-
-  /**
-   * Closes a pane's tab of a document. The document stays open while it has another tab, in this
-   * pane or another; closing its last tab closes the document, and asks first when it has unsaved
-   * changes. Resolves to false when the person chose to keep it.
-   */
-  async closeTab(leafId: string, documentId: number, kind: TabKind = "file"): Promise<boolean> {
-    const tab = this.findTab(leafId, { documentId, kind });
-    if (tab === null) {
-      return false;
-    }
-    if (this.hasOtherTab(leafId, tab)) {
-      this.removeTab(leafId, tab);
-      return true;
-    }
-    return this.close(documentId);
-  }
-
-  /** Like `closeTab`, for the tab a key names, as the tab strip has it. */
-  closeKey(leafId: string, key: string): Promise<boolean> {
-    const tab = parseTabKey(key);
-    return this.closeTab(leafId, tab.documentId, tab.kind);
-  }
-
-  /** Closes the focused pane's active tab, as the Close Tab menu item does. */
-  async closeActiveTab(): Promise<boolean> {
-    const active = this.activeTabIn(this.panes.focusedLeafId);
-    if (!active) {
-      return false;
-    }
-    return this.closeTab(this.panes.focusedLeafId, active.id, active.kind);
-  }
-
-  /**
-   * Closes a document in every pane. A document with unsaved changes asks first: saving writes
-   * it and then closes it, discarding throws the changes away. Resolves to false when the
-   * person cancelled or the save failed, and the document stays open.
-   */
-  async close(documentId: number): Promise<boolean> {
   /** Goes back to the tab the focused pane showed before this one, and on the next call returns. */
   showAlternateTab(): void {
     const leafId = this.panes.focusedLeafId;
@@ -1342,6 +1342,49 @@ export class EditorService extends Service {
     }
   }
 
+  /** Whether the focused pane has a tab to close. Reactive. */
+  hasActiveTab(): boolean {
+    return this.active() !== null;
+  }
+
+  /**
+   * Closes a pane's tab of a document. The document stays open while it has another tab, in this
+   * pane or another; closing its last tab closes the document, and asks first when it has unsaved
+   * changes. Resolves to false when the person chose to keep it.
+   */
+  async closeTab(leafId: string, documentId: number, kind: TabKind = "file"): Promise<boolean> {
+    const tab = this.findTab(leafId, { documentId, kind });
+    if (tab === null) {
+      return false;
+    }
+    if (this.hasOtherTab(leafId, tab)) {
+      this.removeTab(leafId, tab);
+      return true;
+    }
+    return this.close(documentId);
+  }
+
+  /** Like `closeTab`, for the tab a key names, as the tab strip has it. */
+  closeKey(leafId: string, key: string): Promise<boolean> {
+    const tab = parseTabKey(key);
+    return this.closeTab(leafId, tab.documentId, tab.kind);
+  }
+
+  /** Closes the focused pane's active tab, as the Close Tab menu item does. */
+  async closeActiveTab(): Promise<boolean> {
+    const active = this.activeTabIn(this.panes.focusedLeafId);
+    if (!active) {
+      return false;
+    }
+    return this.closeTab(this.panes.focusedLeafId, active.id, active.kind);
+  }
+
+  /**
+   * Closes a document in every pane. A document with unsaved changes asks first: saving writes
+   * it and then closes it, discarding throws the changes away. Resolves to false when the
+   * person cancelled or the save failed, and the document stays open.
+   */
+  async close(documentId: number): Promise<boolean> {
     const info = this.documentsById.get(documentId);
     if (!info) {
       return false;
@@ -1509,6 +1552,8 @@ export class EditorService extends Service {
         pane.active = pane.tabs[Math.min(position, pane.tabs.length - 1)];
       }
     }
+    pane.pinned.delete(tabKey(removed.documentId, removed.kind));
+    this.dropPrevious(pane, removed);
     this.hiddenSources.delete(`${leafId}:${tabKey(removed.documentId, removed.kind)}`);
     this.companions.delete(`${leafId}:${tabKey(removed.documentId, removed.kind)}`);
     this.changes.notify();
@@ -1517,6 +1562,17 @@ export class EditorService extends Service {
       for (const listener of [...this.diffTabListeners]) {
         listener(leafId, removed.documentId);
       }
+    }
+  }
+
+  /** Forgets which tab a pane showed before when that tab was removed, or is the one shown now. */
+  private dropPrevious(pane: PaneTabs, removed: PaneTab): void {
+    if (pane.previous === null) {
+      return;
+    }
+    const isShown = pane.active !== null && sameTab(pane.previous, pane.active);
+    if (isShown || sameTab(pane.previous, removed)) {
+      pane.previous = null;
     }
   }
 
@@ -1552,8 +1608,6 @@ export class EditorService extends Service {
       return true;
     }
     return this.save(info.id);
-    pane.pinned.delete(tabKey(removed.documentId, removed.kind));
-    this.dropPrevious(pane, removed);
   }
 
   /** Puts the question about unsaved changes up and waits for its answer. */
@@ -1565,17 +1619,6 @@ export class EditorService extends Service {
       this.changes.notify();
     });
   }
-  /** Forgets which tab a pane showed before when that tab was removed, or is the one shown now. */
-  private dropPrevious(pane: PaneTabs, removed: PaneTab): void {
-    if (pane.previous === null) {
-      return;
-    }
-    const isShown = pane.active !== null && sameTab(pane.previous, pane.active);
-    if (isShown || sameTab(pane.previous, removed)) {
-      pane.previous = null;
-    }
-  }
-
 
   /** The id `save` writes: the one given, else the focused pane's active document. */
   private documentToSave(documentId: number | undefined): number | null {

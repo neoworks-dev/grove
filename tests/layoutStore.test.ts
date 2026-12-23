@@ -182,6 +182,37 @@ describe("the layout between runs", () => {
     expect(secondEditor.activeIn(second.focusedLeafId)?.path).toBe("/work/grove/b.ts");
   });
 
+  test("a project's tabs come back when the layout shown before it has a tab in the same pane", async () => {
+    const files = memoryFiles();
+    const documents = new FakeDocuments();
+    for (const path of ["/tmp/scratch.ts", "/work/grove/a.ts", "/work/grove/b.ts", "/work/grove/README.md"]) {
+      documents.files.set(path, "text");
+    }
+    const layout = await makeLayout();
+    const leaf = { kind: "leaf", id: layout.focusedLeafId, paneTypeId: "editor" };
+    const layoutWith = (paneState: Record<string, unknown>) =>
+      JSON.stringify({ version: 1, root: { ...leaf, paneState }, focusedLeafId: leaf.id, extras: {} });
+    files.written.set(layoutPath("/data"), layoutWith({ files: ["/tmp/scratch.ts"], activeFile: "/tmp/scratch.ts" }));
+    files.written.set(
+      layoutPath("/data", "/work/grove"),
+      layoutWith({ files: ["/work/grove/b.ts", "/work/grove/a.ts"], pinnedFiles: ["/work/grove/b.ts"], activeFile: "/work/grove/a.ts" }),
+    );
+    await layout.restoreFrom(new LayoutStore(files));
+    const editor = await makeEditor(layout, documents);
+    await Bun.sleep(10);
+    expect(editor.tabsIn(leaf.id).map((tab) => tab.path)).toEqual(["/tmp/scratch.ts"]);
+    editor.openAtStart("/work/grove/README.md");
+    await layout.showProject("/work/grove");
+    await Bun.sleep(10);
+    const tabs = editor.tabsIn(leaf.id);
+    expect(tabs.map((tab) => [tab.path, tab.pinned])).toEqual([
+      ["/work/grove/b.ts", true],
+      ["/work/grove/a.ts", false],
+      ["/work/grove/README.md", false],
+    ]);
+    expect(editor.activeIn(leaf.id)?.path).toBe("/work/grove/README.md");
+  });
+
   test("a change to the old layout while the new one loads is not kept in either", async () => {
     const files = memoryFiles();
     const layout = await makeLayout();

@@ -306,7 +306,7 @@ function openStartFile(ctx: Context, service: EditorService): void {
   ctx.effect(() => {
     void invoke<string>("initial_file").then((path) => {
       if (path !== "") {
-        service.open(path);
+        service.openAtStart(path);
       }
     });
     return () => {};

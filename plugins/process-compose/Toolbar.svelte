@@ -42,7 +42,7 @@
     }
     return "Look again";
   });
-  const canStart = $derived(view.status === "down" || view.status === "invalid");
+  const canStart = $derived(view.status === "down");
   const choosable = $derived(!running && view.choices.length > 1);
 
   const action = { height: 24, paddingX: 10, gap: 5, align: "center", radius: radius.sm, shrink: 0, fontSize: fontSize.xs } as const;

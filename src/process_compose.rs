@@ -388,7 +388,9 @@ fn dry_run(program: &Path, directory: &Path, files: &[String]) -> Option<String>
 /// What a failed run says, without colours, timestamps and log levels.
 fn explanation(printed: &str) -> String {
     let lines = strip_escapes(printed);
-    let cleaned: Vec<&str> = lines.lines().map(without_log_prefix).filter(|line| !line.is_empty()).collect();
+    // Before its log is set up, `process-compose` writes debug notes to stderr as JSON.
+    let lines = lines.lines().filter(|line| !line.starts_with("{\"level\":\"debug\""));
+    let cleaned: Vec<&str> = lines.map(without_log_prefix).filter(|line| !line.is_empty()).collect();
     let text = cleaned.join("\n");
     let start = text.chars().count().saturating_sub(MAX_ERROR_CHARS);
     text.chars().skip(start).collect()
@@ -621,6 +623,8 @@ mod tests {
     fn a_failure_is_explained_without_colours_and_timestamps() {
         let printed = "\u{1b}[90m26-12-23 11:38:40.149\u{1b}[0m \u{1b}[31mFTL\u{1b}[0m Failed to load project";
         assert_eq!(explanation(printed), "Failed to load project");
+        let with_note = "{\"level\":\"debug\",\"message\":\"Path not found\"}\n26-12-23 11:38:40.149 FTL broken";
+        assert_eq!(explanation(with_note), "broken");
     }
 
     #[test]

@@ -47,6 +47,8 @@ const LINES_PER_NOTCH: f32 = 3.0;
 pub struct SessionSpec {
     pub id: String,
     pub working_directory: String,
+    /// The program and arguments to run instead of the user's shell; empty for the shell.
+    pub command: Vec<String>,
 }
 
 /// What the left button is doing.
@@ -402,11 +404,17 @@ impl TerminalView {
     }
 }
 
-/// The session a `session` prop names: `{ id, cwd }`.
+/// The session a `session` prop names: `{ id, cwd, command? }`.
 fn session_spec(value: &Value) -> Option<SessionSpec> {
     let id = value.get("id")?.as_str()?;
     let working_directory = value.get("cwd").and_then(Value::as_str).unwrap_or("");
-    Some(SessionSpec { id: id.to_string(), working_directory: working_directory.to_string() })
+    let arguments = value.get("command").and_then(Value::as_array);
+    let command = arguments.map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect());
+    Some(SessionSpec {
+        id: id.to_string(),
+        working_directory: working_directory.to_string(),
+        command: command.unwrap_or_default(),
+    })
 }
 
 /// The bytes that paste `text`: wrapped in the bracketed paste markers, with any escape removed
@@ -990,7 +998,14 @@ mod tests {
     #[test]
     fn a_session_prop_names_the_id_and_the_directory() {
         let spec = session_spec(&json!({ "id": "t1", "cwd": "/tmp" })).expect("a spec");
-        assert_eq!(spec, SessionSpec { id: "t1".to_string(), working_directory: "/tmp".to_string() });
+        let expected = SessionSpec { id: "t1".to_string(), working_directory: "/tmp".to_string(), command: vec![] };
+        assert_eq!(spec, expected);
         assert_eq!(session_spec(&json!({ "cwd": "/tmp" })), None);
+    }
+
+    #[test]
+    fn a_session_prop_may_name_the_command_to_run() {
+        let spec = session_spec(&json!({ "id": "t1", "command": ["docker", "ps"] })).expect("a spec");
+        assert_eq!(spec.command, vec!["docker".to_string(), "ps".to_string()]);
     }
 }

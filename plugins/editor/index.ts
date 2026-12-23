@@ -125,6 +125,7 @@ export const editor = {
     ctx.slots.register("overlay", { id: "editor.confirmClose", order: 10, component: ConfirmClose, props: { service } });
     ctx.slots.register("overlay", { id: "editor.openFile", order: 11, component: OpenFile, props: { service } });
     registerFileCommands(ctx, service);
+    registerTabGroupCommands(ctx, service);
     registerEditCommands(ctx, service);
     registerLanguageCommands(ctx, service);
     registerKeymapCommand(ctx, service);
@@ -148,6 +149,21 @@ function registerFileCommands(ctx: Context, service: EditorService): void {
   ctx.commands.register({ id: "editor.save", title: "Save file", group: "Editor", when: hasTab, run: async () => { await service.save() } });
   ctx.commands.register({ id: "go.nextTab", title: "Next tab", group: "Go", when: hasTab, run: () => service.cycleTabs(1) });
   ctx.commands.register({ id: "go.previousTab", title: "Previous tab", group: "Go", when: hasTab, run: () => service.cycleTabs(-1) });
+  ctx.commands.register({ id: "go.alternateTab", title: "Switch to the last tab", group: "Go", when: hasTab, run: () => service.showAlternateTab() });
+}
+
+/** Registers the commands that close several tabs of the focused pane at once, and the one that pins a tab against them. */
+function registerTabGroupCommands(ctx: Context, service: EditorService): void {
+  const commands: [string, string, () => void][] = [
+    ["file.togglePinTab", "Pin or unpin tab", () => service.togglePinActiveTab()],
+    ["file.closeOtherTabs", "Close other tabs", () => void service.closeTabsBeside("others")],
+    ["file.closeTabsLeft", "Close tabs to the left", () => void service.closeTabsBeside("left")],
+    ["file.closeTabsRight", "Close tabs to the right", () => void service.closeTabsBeside("right")],
+    ["file.closeUnpinnedTabs", "Close tabs that are not pinned", () => void service.closeUnpinnedTabs()],
+  ];
+  for (const [id, title, run] of commands) {
+    ctx.commands.register({ id, title, group: "File", when: () => service.hasActiveTab(), run });
+  }
 }
 
 /** The commands that ask the language server, through the focused editor, about its cursor. */

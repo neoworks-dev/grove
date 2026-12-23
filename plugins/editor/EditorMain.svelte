@@ -66,9 +66,9 @@
   /** A tab as the tab strip draws it: a diff tab has the diff icon in front of its file's name. */
   function entryOf(tab: TabInfo): TabEntry {
     if (tab.kind === "diff") {
-      return { id: tab.key, title: tab.title, icon: gitDiff, dirty: tab.dirty };
+      return { id: tab.key, title: tab.title, icon: gitDiff, dirty: tab.dirty, pinned: tab.pinned };
     }
-    return { id: tab.key, title: tab.title, fileIcon: iconForFile(activeIconSet(), fileNameOf(tab)), dirty: tab.dirty };
+    return { id: tab.key, title: tab.title, fileIcon: iconForFile(activeIconSet(), fileNameOf(tab)), dirty: tab.dirty, pinned: tab.pinned };
   }
 
   /** The tab's file name, which picks its icon: the last part of its path, else its title. */
@@ -162,7 +162,7 @@
 
 <View style={{ flex: 1, minHeight: 0 }}>
   {#if entries.length > 0}
-    <TabStrip tabs={entries} activeId={active ? active.key : ""} onselect={selectTab} onclose={closeTab} />
+    <TabStrip tabs={entries} activeId={active ? active.key : ""} onselect={selectTab} onclose={closeTab} onunpin={(key) => service.togglePin(leafId, key)} />
   {/if}
   {#if active}
     <Slot name="editor.breadcrumbs" props={{ leafId, documentId: active.id, tabKind: active.kind, goto: (line: number, character: number) => void view?.goto(line, character) }} />

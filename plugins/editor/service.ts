@@ -194,31 +194,46 @@ interface PaneTab {
 export interface TabInfo extends BufferInfo {
   kind: TabKind;
   key: string;
+  /** Pinned tabs stand first in their pane, and stay when several tabs are closed at once. */
+  pinned: boolean;
 }
 
-/** The tabs of one pane: in the order they were opened there, and the one shown. */
+/** Which of a pane's tabs to close, seen from the one shown. */
+export type TabSide = "left" | "right" | "others";
+
+/** The tabs of one pane: the pinned ones first, the others in the order they were opened there. */
 interface PaneTabs {
   tabs: PaneTab[];
   active: PaneTab | null;
+  /** The tab shown before the active one, while it is still open. */
+  previous: PaneTab | null;
+  /** The keys of the pinned tabs. */
+  pinned: Set<string>;
 }
 
-/** The files an editor pane keeps in its layout state between runs, and the one shown in front. */
+/** The files an editor pane keeps in its layout state between runs, the pinned ones among them, and the one shown in front. */
 interface KeptTabs {
   files: string[];
+  pinned: string[];
   active: string | null;
 }
 
 /** The pane state fields the open files are kept under. */
 const KEPT_FILES = "files";
+const KEPT_PINNED = "pinnedFiles";
 const KEPT_ACTIVE = "activeFile";
 
-/** The files a pane's layout state keeps, leaving out anything that is not a path. */
-function keptTabsOf(state: Record<string, unknown>): KeptTabs {
-  const kept: KeptTabs = { files: [], active: null };
-  const files = state[KEPT_FILES];
-  if (Array.isArray(files)) {
-    kept.files = files.filter((file): file is string => typeof file === "string" && file !== "");
+/** The paths in a field of a pane's state, leaving out anything that is not one. */
+function keptPaths(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
   }
+  return value.filter((path): path is string => typeof path === "string" && path !== "");
+}
+
+/** The files a pane's layout state keeps. */
+function keptTabsOf(state: Record<string, unknown>): KeptTabs {
+  const kept: KeptTabs = { files: keptPaths(state[KEPT_FILES]), pinned: keptPaths(state[KEPT_PINNED]), active: null };
   const active = state[KEPT_ACTIVE];
   if (typeof active === "string" && kept.files.includes(active)) {
     kept.active = active;
@@ -256,6 +271,25 @@ export function viewIdOf(leafId: string, kind: TabKind): string {
 /** Whether two tabs are the same tab. */
 function sameTab(first: PaneTab, second: PaneTab): boolean {
   return first.documentId === second.documentId && first.kind === second.kind;
+}
+
+/** Whether the tab at `index` is on a side of the one at `position`. */
+function isOnSide(side: TabSide, index: number, position: number): boolean {
+  if (side === "left") {
+    return index < position;
+  }
+  if (side === "right") {
+    return index > position;
+  }
+  return index !== position;
+}
+
+/** Puts a tab in front of its pane, and remembers the one it replaces there. */
+function putInFront(pane: PaneTabs, tab: PaneTab): void {
+  if (pane.active !== null && !sameTab(pane.active, tab)) {
+    pane.previous = pane.active;
+  }
+  pane.active = tab;
 }
 
 /**
@@ -384,7 +418,7 @@ export class EditorService extends Service {
       return;
     }
     const pane = this.paneTabs.get(leafId);
-    const kept: KeptTabs = { files: [], active: null };
+    const kept: KeptTabs = { files: [], pinned: [], active: null };
     if (pane !== undefined) {
       kept.files = this.filePathsOf(pane.tabs);
       kept.active = this.activeFilePathOf(pane);
@@ -393,7 +427,7 @@ export class EditorService extends Service {
     if (JSON.stringify(before) === JSON.stringify(kept)) {
       return;
     }
-    this.panes.setPaneState(leafId, { [KEPT_FILES]: kept.files, [KEPT_ACTIVE]: kept.active });
+    this.panes.setPaneState(leafId, { [KEPT_FILES]: kept.files, [KEPT_PINNED]: kept.pinned, [KEPT_ACTIVE]: kept.active });
   }
 
   /** Writes every pane's files into its state, as after one of them got another path. */
@@ -430,6 +464,7 @@ export class EditorService extends Service {
   /**
    * Opens a file and shows it in the focused pane, or in the first editor pane when the focus is
    * on another kind. A file that is already open is shown as it is, with its edits.
+      kept.pinned = this.filePathsOf(pane.tabs.filter((tab) => pane.pinned.has(tabKey(tab.documentId, tab.kind))));
    */
   open(path: string): void {
     this.openPath(path)
@@ -636,11 +671,11 @@ export class EditorService extends Service {
   /** The tab a pane shows, or null. Reactive. */
   activeTabIn(leafId: string): TabInfo | null {
     this.changes.track();
-    const active = this.paneTabs.get(leafId)?.active;
-    if (active === undefined || active === null) {
+    const pane = this.paneTabs.get(leafId);
+    if (pane === undefined || pane.active === null) {
       return null;
     }
-    return this.tabInfoOf(active);
+    return this.tabInfoOf(pane, pane.active);
   }
 
   /** The tabs of a pane, in order. Reactive. */
@@ -652,7 +687,7 @@ export class EditorService extends Service {
     }
     const tabs: TabInfo[] = [];
     for (const tab of pane.tabs) {
-      const info = this.tabInfoOf(tab);
+      const info = this.tabInfoOf(pane, tab);
       if (info !== null) {
         tabs.push(info);
       }
@@ -660,13 +695,14 @@ export class EditorService extends Service {
     return tabs;
   }
 
-  /** What is known about a tab's document, with the tab's kind and key; null for a document that is gone. */
-  private tabInfoOf(tab: PaneTab): TabInfo | null {
+  /** What is known about a tab's document, with the tab's kind, key and pin; null for a document that is gone. */
+  private tabInfoOf(pane: PaneTabs, tab: PaneTab): TabInfo | null {
     const info = this.documentsById.get(tab.documentId);
     if (!info) {
       return null;
     }
-    return { ...info, kind: tab.kind, key: tabKey(tab.documentId, tab.kind) };
+    const key = tabKey(tab.documentId, tab.kind);
+    return { ...info, kind: tab.kind, key, pinned: pane.pinned.has(key) };
   }
 
   /** Where the newest cursor of a document is, or null before it has moved. Reactive. */
@@ -1162,7 +1198,7 @@ export class EditorService extends Service {
       return;
     }
     const pane = this.paneTabs.get(leafId) as PaneTabs;
-    pane.active = tab;
+    putInFront(pane, tab);
     this.keepTabs(leafId);
     this.panes.focus(leafId);
     this.setMessage("");
@@ -1183,7 +1219,7 @@ export class EditorService extends Service {
     const active = pane.active;
     const position = pane.tabs.findIndex((tab) => sameTab(tab, active));
     const next = (position + step + pane.tabs.length) % pane.tabs.length;
-    pane.active = pane.tabs[next];
+    putInFront(pane, pane.tabs[next]);
     this.changes.notify();
     this.keepTabs(this.panes.focusedLeafId);
   }
@@ -1231,6 +1267,81 @@ export class EditorService extends Service {
    * person cancelled or the save failed, and the document stays open.
    */
   async close(documentId: number): Promise<boolean> {
+  /** Goes back to the tab the focused pane showed before this one, and on the next call returns. */
+  showAlternateTab(): void {
+    const leafId = this.panes.focusedLeafId;
+    const pane = this.paneTabs.get(leafId);
+    if (!pane || pane.previous === null) {
+      return;
+    }
+    this.select(leafId, pane.previous.documentId, pane.previous.kind);
+  }
+
+  /** Pins the tab a key names, or unpins it. */
+  togglePin(leafId: string, key: string): void {
+    const pane = this.paneTabs.get(leafId);
+    if (pane !== undefined) {
+      this.setPinned(leafId, key, !pane.pinned.has(key));
+    }
+  }
+
+  /** Pins a tab, which puts it after the pinned tabs of its pane, or unpins it, which puts it first of the others. */
+  private setPinned(leafId: string, key: string, pinned: boolean): void {
+    const pane = this.paneTabs.get(leafId);
+    const tab = this.findTab(leafId, parseTabKey(key));
+    if (!pane || tab === null || pane.pinned.has(key) === pinned) {
+      return;
+    }
+    if (pinned) {
+      pane.pinned.add(key);
+    } else {
+      pane.pinned.delete(key);
+    }
+    const others = pane.tabs.filter((other) => other !== tab);
+    const pinnedCount = others.filter((other) => pane.pinned.has(tabKey(other.documentId, other.kind))).length;
+    others.splice(pinnedCount, 0, tab);
+    pane.tabs = others;
+    this.changes.notify();
+    this.keepTabs(leafId);
+  }
+
+  /** Pins or unpins the tab the focused pane shows. */
+  togglePinActiveTab(): void {
+    const leafId = this.panes.focusedLeafId;
+    const active = this.activeTabIn(leafId);
+    if (active !== null) {
+      this.togglePin(leafId, active.key);
+    }
+  }
+
+  /** Closes the focused pane's tabs on one side of the shown one, or all the others. Pinned tabs stay. */
+  async closeTabsBeside(side: TabSide): Promise<void> {
+    const leafId = this.panes.focusedLeafId;
+    const active = this.activeTabIn(leafId);
+    if (active === null) {
+      return;
+    }
+    const tabs = this.tabsIn(leafId);
+    const position = tabs.findIndex((tab) => tab.key === active.key);
+    await this.closeTabs(leafId, tabs.filter((tab, index) => !tab.pinned && isOnSide(side, index, position)));
+  }
+
+  /** Closes the focused pane's tabs that are not pinned. */
+  async closeUnpinnedTabs(): Promise<void> {
+    const leafId = this.panes.focusedLeafId;
+    await this.closeTabs(leafId, this.tabsIn(leafId).filter((tab) => !tab.pinned));
+  }
+
+  /** Closes tabs of a pane one after another, asking about each with unsaved changes, and stops at the first that is kept. */
+  private async closeTabs(leafId: string, tabs: TabInfo[]): Promise<void> {
+    for (const tab of tabs) {
+      const isOpen = this.findTab(leafId, parseTabKey(tab.key)) !== null;
+      if (isOpen && !(await this.closeKey(leafId, tab.key))) {
+        return;
+      }
+    }
+  }
+
     const info = this.documentsById.get(documentId);
     if (!info) {
       return false;
@@ -1332,7 +1443,7 @@ export class EditorService extends Service {
   private showIn(leafId: string, documentId: number, activate: boolean, kind: TabKind = "file"): void {
     let pane = this.paneTabs.get(leafId);
     if (!pane) {
-      pane = { tabs: [], active: null };
+      pane = { tabs: [], active: null, previous: null, pinned: new Set() };
       this.paneTabs.set(leafId, pane);
     }
     let tab = this.findTab(leafId, { documentId, kind });
@@ -1341,7 +1452,7 @@ export class EditorService extends Service {
       pane.tabs.push(tab);
     }
     if (activate || pane.active === null) {
-      pane.active = tab;
+      putInFront(pane, tab);
     }
     this.changes.notify();
     this.keepTabs(leafId);
@@ -1441,6 +1552,8 @@ export class EditorService extends Service {
       return true;
     }
     return this.save(info.id);
+    pane.pinned.delete(tabKey(removed.documentId, removed.kind));
+    this.dropPrevious(pane, removed);
   }
 
   /** Puts the question about unsaved changes up and waits for its answer. */
@@ -1452,6 +1565,17 @@ export class EditorService extends Service {
       this.changes.notify();
     });
   }
+  /** Forgets which tab a pane showed before when that tab was removed, or is the one shown now. */
+  private dropPrevious(pane: PaneTabs, removed: PaneTab): void {
+    if (pane.previous === null) {
+      return;
+    }
+    const isShown = pane.active !== null && sameTab(pane.previous, pane.active);
+    if (isShown || sameTab(pane.previous, removed)) {
+      pane.previous = null;
+    }
+  }
+
 
   /** The id `save` writes: the one given, else the focused pane's active document. */
   private documentToSave(documentId: number | undefined): number | null {

@@ -9,6 +9,7 @@
   { "id": "picker", "plugin": "picker" },
   { "id": "ripgrep", "plugin": "ripgrep" },
   { "id": "file-picker", "plugin": "file-picker" },
+  { "id": "buffer-picker", "plugin": "buffer-picker" },
   { "id": "content-search", "plugin": "content-search" },
   { "id": "settings-view", "plugin": "settings-view" },
   { "id": "which-key", "plugin": "which-key" },

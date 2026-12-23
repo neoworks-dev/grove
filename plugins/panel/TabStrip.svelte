@@ -3,7 +3,8 @@
   counted in a button on that edge, which brings the nearest one into view. Tab positions come
   from their measured widths, so they stay right while the row scrolls. Given `onclose`, each tab
   has a close button, which a middle click on the tab presses too, and a tab with unsaved
-  changes shows a dot in its place until the pointer is over it. `leading` and `trailing` draw the
+  changes shows a dot in its place until the pointer is over it. A pinned tab has a pin there
+  instead, which `onunpin` answers. `leading` and `trailing` draw the
   pane's own controls before and after the row.
 -->
 <script module lang="ts">
@@ -18,11 +19,14 @@
     fileIcon?: FileIcon;
     /** The tab has unsaved changes. */
     dirty?: boolean;
+    /** The tab is pinned, which draws a pin where the close button is. */
+    pinned?: boolean;
   }
 </script>
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import pushPin from "@phosphor-icons/core/regular/push-pin.svg";
   import x from "@phosphor-icons/core/regular/x.svg";
   import { Button, Icon, Scroll, Text, View, type Layout, type ScrollPosition } from "@neoworks/svelte-gpui/ui";
   import FileIconView from "../explorer/FileIconView.svelte";
@@ -35,13 +39,15 @@
     onselect: (id: string) => void;
     /** Gives every tab a close button, and a middle click closes it too. */
     onclose?: (id: string) => void;
+    /** The pin of a pinned tab was pressed. */
+    onunpin?: (id: string) => void;
     /** Drawn before the tabs, outside the scrolling row: the pane's controls. */
     leading?: Snippet;
     /** Drawn after the tabs, outside the scrolling row: the pane's controls. */
     trailing?: Snippet;
   }
 
-  let { tabs, activeId, onselect, onclose, leading, trailing }: Props = $props();
+  let { tabs, activeId, onselect, onclose, onunpin, leading, trailing }: Props = $props();
 
   const TAB_GAP = 4;
   /** How far an edge counter reaches into the row, so a revealed tab clears it. */
@@ -85,6 +91,15 @@
     if (hoveredTabId === tabId) {
       hoveredTabId = null;
     }
+  }
+
+  /** The button at a tab's end was pressed: it unpins a pinned tab and closes any other. */
+  function pressTabEnd(tab: TabEntry): void {
+    if (tab.pinned) {
+      onunpin?.(tab.id);
+      return;
+    }
+    onclose?.(tab.id);
   }
 
   /** Follows the row's scroll position. */
@@ -177,10 +192,12 @@
               <Button
                 style={{ size: 18, align: "center", justify: "center", shrink: 0, radius: radius.sm, marginRight: 4, color: colors.dim }}
                 hover={{ background: colors.raised, color: colors.text }}
-                onpress={() => onclose(tab.id)}
+                onpress={() => pressTabEnd(tab)}
               >
                 {#if tab.dirty && hoveredTabId !== tab.id}
                   <Text style={{ color: colors.amber, fontSize: fontSize.xs }}>●</Text>
+                {:else if tab.pinned}
+                  <Icon svg={pushPin} size={12} />
                 {:else}
                   <Icon svg={x} size={12} />
                 {/if}

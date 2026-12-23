@@ -12,6 +12,7 @@ import { explorer } from "./explorer";
 import { extensionsView } from "./extensions";
 import { agents } from "./agents";
 import { breadcrumbs } from "./breadcrumbs";
+import { bufferPicker } from "./buffer-picker";
 import { checkout } from "./checkout";
 import { brokenEntry, failing } from "./failing";
 import { filePicker } from "./file-picker";
@@ -56,6 +57,7 @@ export const corePlugins: PluginCatalog = {
   picker,
   ripgrep,
   "file-picker": filePicker,
+  "buffer-picker": bufferPicker,
   "content-search": contentSearch,
   "settings-view": settingsView,
   "which-key": whichKey,

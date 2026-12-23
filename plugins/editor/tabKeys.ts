@@ -11,4 +11,10 @@ export const TAB_VIM_KEYS = [
   { id: "go.nextTab.leader", keys: "leader tab ]", command: "go.nextTab", description: "Next tab" },
   { id: "file.closeTab.buffer", keys: "leader b d", command: "file.closeTab", description: "Delete buffer" },
   { id: "file.closeTab.leader", keys: "leader tab d", command: "file.closeTab", description: "Close tab" },
+  { id: "file.closeOtherTabs.buffer", keys: "leader b o", command: "file.closeOtherTabs", description: "Delete other buffers" },
+  { id: "file.closeTabsLeft.buffer", keys: "leader b l", command: "file.closeTabsLeft", description: "Delete buffers to the left" },
+  { id: "file.closeTabsRight.buffer", keys: "leader b r", command: "file.closeTabsRight", description: "Delete buffers to the right" },
+  { id: "file.closeUnpinnedTabs.buffer", keys: "leader b P", command: "file.closeUnpinnedTabs", description: "Delete non-pinned buffers" },
+  { id: "file.togglePinTab.buffer", keys: "leader b p", command: "file.togglePinTab", description: "Toggle pin" },
+  { id: "go.alternateTab.leader", keys: "leader `", command: "go.alternateTab", description: "Switch to other buffer" },
 ];

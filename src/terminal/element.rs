@@ -53,8 +53,7 @@ struct Painted {
     /// A thumb on the right edge that shows where the view is in the history while it is scrolled back.
     scrollbar: Option<(Bounds<Pixels>, Hsla)>,
     line_height: Pixels,
-    /// The pointer is a hand while Control is held over a link, else a text cursor, or an arrow
-    /// for a program that listens to the mouse itself.
+    /// The pointer is a hand while Control is held over a link, else a text cursor.
     pointer: CursorStyle,
 }
 
@@ -196,7 +195,6 @@ impl TerminalElement {
         let marked_text = view.marked_text.clone();
         let hovered_link = view.hovered_link.clone();
         let cursor_visible = view.cursor_visible;
-        let mouse_reported = snapshot.mode.intersects(alacritty_terminal::term::TermMode::MOUSE_MODE);
         let cell_box = |row: usize, column: usize, cell_count: usize| {
             let origin = cell_origin(&geometry, row, column);
             Bounds::new(origin, size(geometry.cell_width * cell_count as f32, geometry.line_height))
@@ -243,7 +241,7 @@ impl TerminalElement {
             (underline, hsla(theme.foreground))
         });
         let scrollbar = scrollbar_thumb(snapshot, &geometry, theme);
-        let pointer = pointer_style(link_underline.is_some(), mouse_reported);
+        let pointer = pointer_style(link_underline.is_some());
         Painted {
             backgrounds,
             selection,
@@ -391,13 +389,10 @@ fn scrollbar_thumb(snapshot: &Snapshot, geometry: &Geometry, theme: &TerminalThe
     Some((Bounds::new(point(left, top), size(SCROLLBAR_WIDTH, thumb_height)), color))
 }
 
-/// The pointer over the terminal.
-fn pointer_style(over_link: bool, program_listens: bool) -> CursorStyle {
+/// The pointer over the terminal, whether or not the program in it listens to the mouse.
+fn pointer_style(over_link: bool) -> CursorStyle {
     if over_link {
         return CursorStyle::PointingHand;
-    }
-    if program_listens {
-        return CursorStyle::Arrow;
     }
     CursorStyle::IBeam
 }

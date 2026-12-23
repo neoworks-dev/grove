@@ -80,4 +80,17 @@ task dev       # the same, reloading whenever a source file changes
 task test      # JavaScript and Rust tests
 ```
 
+## Installing it
+
+```bash
+task install:stable    # Grove, from the newest version tag
+task install:nightly   # Grove Nightly, from the newest commit on main
+task install:hook      # rebuild Grove Nightly after every commit on main
+```
+
+The two sit side by side in `~/.local/lib/grove`, each with its own launcher entry and its own
+open projects and layout. They share the settings in `~/.config/grove`. The nightly has the
+inverted logo. A nightly that the hook failed to build stays as it was, and says why in
+`.builds/nightly.log`.
+
 Guidelines for contributors are in [`AGENTS.md`](AGENTS.md).

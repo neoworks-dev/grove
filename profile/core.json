@@ -31,6 +31,7 @@
   { "id": "worktree-files", "plugin": "worktree-files" },
   { "id": "workspace", "plugin": "workspace" },
   { "id": "explorer", "plugin": "explorer" },
+  { "id": "harpoon", "plugin": "harpoon" },
   { "id": "worktrees", "plugin": "worktrees" },
   { "id": "checkout", "plugin": "checkout" },
   { "id": "pull-review", "plugin": "pull-review" },

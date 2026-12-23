@@ -19,6 +19,7 @@ import { filePicker } from "./file-picker";
 import { frame } from "./frame";
 import { gitChanges } from "./git-changes";
 import { github } from "./github";
+import { harpoon } from "./harpoon";
 import { gitGutter } from "./git-gutter";
 import { header } from "./header";
 import { layout } from "./layout";
@@ -81,6 +82,7 @@ export const corePlugins: PluginCatalog = {
   "worktree-files": worktreeFiles,
   workspace,
   explorer,
+  harpoon,
   worktrees,
   checkout,
   "pull-review": pullReview,

@@ -115,7 +115,7 @@
         </View>
         <View style={{ gap: 4 }}>
           <Text style={{ fontSize: fontSize.xxs, color: colors.dim }}>Directory</Text>
-          <Text style={{ fontFamily: "mono", fontSize: fontSize.xs, color: colors.text }}>{details.directory}</Text>
+          <Text style={{ overflowWrap: "anywhere", fontFamily: "mono", fontSize: fontSize.xs, color: colors.text }}>{details.directory}</Text>
         </View>
         <View style={{ gap: 4 }}>
           <Text style={{ fontSize: fontSize.xxs, color: colors.dim }}>Depends on</Text>

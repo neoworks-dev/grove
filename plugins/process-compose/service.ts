@@ -613,6 +613,7 @@ export class ProcessComposeService extends Service {
       return;
     }
     await this.act(project, (address) => this.client.reload(address));
+    this.reopenLogs(directory);
     await this.readFiles(directory, project);
     project.changed = false;
     this.changes.notify();
@@ -785,14 +786,16 @@ export class ProcessComposeService extends Service {
     }
   }
 
-  /** Opens the streams of followed output again, as after a reload replaced the processes' buffers. */
-  reopenLogs(directory: string, name: string): void {
-    const log = this.logs.get(this.logKey(directory, name));
-    if (log === undefined) {
-      return;
+  /** Opens the streams of followed output again, as a reload replaces the buffers of changed processes. */
+  private reopenLogs(directory: string): void {
+    for (const [key, log] of this.logs) {
+      const [logDirectory, name] = key.split("\n");
+      if (logDirectory !== directory) {
+        continue;
+      }
+      this.closeLog(log);
+      void this.openLog(directory, name, log);
     }
-    this.closeLog(log);
-    void this.openLog(directory, name, log);
   }
 
   /** Empties a process's output, here and in the server. */

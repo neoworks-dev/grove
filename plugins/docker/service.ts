@@ -596,6 +596,7 @@ export class DockerService extends Service {
     const record = this.recordOf(leafId);
     this.stopStreams(leafId);
     record.selected = entry.key;
+    record.typing = false;
     record.confirmation = null;
     record.notice = "";
     record.lines.clear();
@@ -1048,6 +1049,10 @@ export class DockerService extends Service {
   /** Acts on a key pressed in the pane, outside its text boxes; true when it was one of the pane's. */
   handleKey(leafId: string, key: string): boolean {
     const record = this.recordOf(leafId);
+    // A box's keys reach the pane too, and are only the box's.
+    if (record.typing) {
+      return false;
+    }
     if (record.confirmation !== null) {
       return this.handleConfirmKey(leafId, key);
     }

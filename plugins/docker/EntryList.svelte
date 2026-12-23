@@ -7,6 +7,7 @@
   import arrowDown from "@phosphor-icons/core/regular/arrow-down.svg";
   import arrowUp from "@phosphor-icons/core/regular/arrow-up.svg";
   import trash from "@phosphor-icons/core/regular/trash.svg";
+  import { untrack } from "svelte";
   import { colors, fontSize } from "../theme/tokens";
   import ContainerRowView from "./ContainerRow.svelte";
   import IconAction from "./IconAction.svelte";
@@ -38,8 +39,9 @@
   // The keyboard's row stays in sight.
   $effect(() => {
     const at = entries.findIndex((entry) => entry.key === selected);
+    // Untracked: scrolling reads the list's own state, which would rerun this for ever.
     if (at >= 0) {
-      list?.scrollToIndex(at, { align: "nearest" });
+      untrack(() => list?.scrollToIndex(at, { align: "nearest" }));
     }
   });
 
@@ -117,8 +119,8 @@
           style={{ direction: "row", align: "center", gap: 8, height: ROW_HEIGHT, paddingX: 8, paddingTop: 8, background: backgroundOf(entry, "transparent"), borderBottomWidth: 1, borderColor: colors.lineFaint }}
           onpress={() => onselect(entry)}
         >
-          <Text style={{ shrink: 1, minWidth: 0, truncate: true, fontSize: fontSize.xs, fontWeight: "bold", color: colors.muted }}>{groupTitle(entry.group)}</Text>
-          <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.xxs, color: colors.dim }}>{groupCount(entry.group)}</Text>
+          <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.xs, fontWeight: "bold", color: colors.muted }}>{groupTitle(entry.group)}</Text>
+          <Text style={{ shrink: 0, fontSize: fontSize.xxs, color: colors.dim }}>{groupCount(entry.group)}</Text>
           {#if entry.group.file !== null}
             <IconAction icon={arrowUp} label="Compose up (u)" onpress={() => oncompose(entry.group, "up")} />
             <IconAction icon={arrowDown} label="Compose down (d)" disabled={entry.group.total === 0} onpress={() => oncompose(entry.group, "down")} />

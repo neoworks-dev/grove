@@ -46,6 +46,47 @@ export function ansiRuns(line: string): Run[] {
   return runs;
 }
 
+/**
+ * A line's runs broken into rows of at most `columns` characters, at a space where one is near
+ * the end. The host's preformatted text never wraps, and the log's font is monospaced, so the
+ * rows are cut here.
+ */
+export function wrapRuns(runs: Run[], columns: number): Run[][] {
+  const text = runs.map((run) => run.text).join("");
+  if (columns < 1 || text.length <= columns) {
+    return [runs];
+  }
+  const rows: Run[][] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = start + columns;
+    if (end < text.length) {
+      const space = text.lastIndexOf(" ", end - 1);
+      // A space too far back would leave most of the row empty.
+      if (space > start + columns / 2) {
+        end = space + 1;
+      }
+    }
+    rows.push(sliceRuns(runs, start, end));
+    start = end;
+  }
+  return rows;
+}
+
+/** The runs covering the characters from `start` up to `end`. */
+function sliceRuns(runs: Run[], start: number, end: number): Run[] {
+  const found: Run[] = [];
+  let at = 0;
+  for (const run of runs) {
+    const text = run.text.slice(Math.max(0, start - at), Math.max(0, end - at));
+    if (text !== "") {
+      found.push({ ...run, text });
+    }
+    at += run.text.length;
+  }
+  return found;
+}
+
 /** Adds the text in the style it is written in, unless nothing is left of it. */
 function addRun(runs: Run[], text: string, style: Style): void {
   const visible = text.replace(CONTROL, "").replace(/\t/g, "    ");

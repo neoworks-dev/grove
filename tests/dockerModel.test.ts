@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ansiRuns, plainText } from "../plugins/docker/ansi";
+import { ansiRuns, plainText, wrapRuns } from "../plugins/docker/ansi";
 import { containerInspect, variablesOf } from "../plugins/docker/inspect";
 import {
   ageText,
@@ -131,6 +131,12 @@ test("a log line splits into coloured runs and loses other sequences", () => {
   expect(runs[0]).toMatchObject({ color: 1, bold: true });
   expect(runs[1]).toMatchObject({ color: null, bold: false });
   expect(runs[2].color).toBe("#ff0000");
+});
+
+test("a long line wraps by column, at a space, keeping each run's colour and indentation", () => {
+  const rows = wrapRuns(ansiRuns("  \x1b[31malpha beta\x1b[0m gamma"), 10);
+  expect(rows.map((row) => row.map((run) => run.text).join(""))).toEqual(["  alpha ", "beta gamma"]);
+  expect(rows[1][0]).toMatchObject({ text: "beta", color: 1 });
 });
 
 test("environment variables are kept apart from the rows of an inspect page", () => {

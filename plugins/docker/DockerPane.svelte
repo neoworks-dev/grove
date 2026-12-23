@@ -67,8 +67,11 @@
       });
     }
   });
+  // A primitive, so the effect runs when the pane gains the focus and not on every layout change,
+  // which would take the keyboard back from a box.
+  const focused = $derived(layout.focusedLeafId === leafId);
   $effect(() => {
-    if (layout.focusedLeafId === leafId && root !== undefined) {
+    if (focused && root !== undefined) {
       untrack(() => docker.requestFocus(leafId, "list"));
     }
   });

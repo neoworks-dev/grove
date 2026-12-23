@@ -101,13 +101,13 @@
   <View style={{ size: 8, radius: 4, shrink: 0, background: dotColor }} />
   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
     <View style={{ direction: "row", align: "center", gap: 6 }}>
-      <Text style={{ shrink: 1, minWidth: 0, truncate: true, fontSize: fontSize.sm, color: colors.text }}>{row.name}</Text>
+      <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.sm, color: colors.text }}>{row.name}</Text>
       {#if row.health !== null}
         <Text style={{ shrink: 0, fontSize: fontSize.xxs, color: healthColor }}>{row.health}</Text>
       {/if}
     </View>
     <View style={{ direction: "row", align: "center", gap: 6 }}>
-      <Text style={{ shrink: 1, minWidth: 0, truncate: true, fontSize: fontSize.xxs, color: colors.dim }}>{detail}</Text>
+      <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.xxs, color: colors.dim }}>{detail}</Text>
       {#if width >= 420}
         {#each published.slice(0, 3) as port (portLabel(port))}
           {#if portUrl(port) !== null}

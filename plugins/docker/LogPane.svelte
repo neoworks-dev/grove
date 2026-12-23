@@ -13,7 +13,7 @@
   import { untrack } from "svelte";
   import { activeTerminalTheme } from "../theme/terminalTheme";
   import { colors, fontSize, radius } from "../theme/tokens";
-  import { ansiRuns, plainText, type AnsiColor, type Run } from "./ansi";
+  import { ansiRuns, plainText, wrapRuns, type AnsiColor, type Run } from "./ansi";
   import IconAction from "./IconAction.svelte";
   import type { LogLine } from "./logs";
   import type { LogView } from "./service";
@@ -95,9 +95,30 @@
     }
   });
 
-  /** Scrolling away from the end stops following, and coming back takes it up again. */
+  /** Where the list was scrolled to last. */
+  let lastOffset = 0;
+
+  /**
+   * Scrolling up stops following, and coming back to the end takes it up again. A position short
+   * of the end alone says nothing: a list that was just built or has grown is there too.
+   */
   function scrolled(position: ScrollPosition): void {
-    onfollow(position.y >= position.maxY - LINE_HEIGHT);
+    if (position.y >= position.maxY - LINE_HEIGHT) {
+      onfollow(true);
+    } else if (position.y < lastOffset) {
+      onfollow(false);
+    }
+    lastOffset = position.y;
+  }
+
+  /** A line as the rows it is drawn in: one, or several when wrapping. */
+  function rowsOf(text: string): Run[][] {
+    const runs = ansiRuns(text);
+    if (!log.wrap) {
+      return [runs];
+    }
+    // The mark, the gap after it and the right padding take 16 pixels.
+    return wrapRuns(runs, Math.floor((width - 16) / CHARACTER_WIDTH));
   }
 
   /** A palette number or a written colour as a colour. */
@@ -151,9 +172,13 @@
 {#snippet logLine(entry: LogLine)}
   <View style={{ direction: "row", gap: 6, paddingRight: 8, background: backgroundOf(entry.number), minHeight: LINE_HEIGHT }}>
     <View style={{ width: 2, shrink: 0, background: markOf(entry) }} />
-    <Text pre style={{ flex: 1, minWidth: 0, fontFamily: "mono", fontSize: fontSize.xxs, lineHeight: LINE_HEIGHT, color: colors.text, nowrap: !log.wrap, overflowWrap: "anywhere" }}>
-      {#each ansiRuns(entry.text) as run, index (index)}<Text style={styleOf(run)}>{run.text}</Text>{/each}
-    </Text>
+    <View style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
+      {#each rowsOf(entry.text) as runs, at (at)}
+        <Text pre style={{ fontFamily: "mono", fontSize: fontSize.xxs, lineHeight: LINE_HEIGHT, color: colors.text }}>
+          {#each runs as run, index (index)}<Text style={styleOf(run)}>{run.text}</Text>{/each}
+        </Text>
+      {/each}
+    </View>
   </View>
 {/snippet}
 
@@ -200,7 +225,7 @@
     </List>
   {:else}
     <Scroll horizontal style={{ flex: 1, minHeight: 0 }}>
-      <View style={{ width: contentWidth }}>
+      <View style={{ width: contentWidth, height: "100%" }}>
         <List bind:this={list} items={lines} key={(entry: LogLine) => entry.number} rowHeight={LINE_HEIGHT} stickToEnd={log.follow} onscroll={scrolled} style={{ flex: 1, minHeight: 0, selectable: true }}>
           {#snippet row(entry: LogLine)}
             {@render logLine(entry)}

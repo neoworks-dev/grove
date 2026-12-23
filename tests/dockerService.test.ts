@@ -213,6 +213,13 @@ describe("doing things", () => {
     expect(host.changes()).toEqual(["POST /containers/old/start"]);
   });
 
+  test("keys typed into a box are not the pane's", async () => {
+    const { service, leaf } = await setUp();
+    service.setTyping(leaf, true);
+    expect(service.handleKey(leaf, "2")).toBe(false);
+    expect(service.view(leaf).tab).toBe("containers");
+  });
+
   test("a shell opens in a terminal for a running container only", async () => {
     const { service, leaf, commands } = await setUp();
     service.shell(leaf, "old");

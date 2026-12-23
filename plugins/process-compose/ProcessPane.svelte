@@ -9,7 +9,7 @@
   import type { LayoutService } from "../layout/service";
   import { colors } from "../theme/tokens";
   import Detail from "./Detail.svelte";
-  import type { ProcessRow } from "./model";
+  import { selectedRow } from "./model";
   import ProcessList from "./ProcessList.svelte";
   import type { ProcessComposeService } from "./service";
   import Toolbar from "./Toolbar.svelte";
@@ -45,16 +45,7 @@
   const running = $derived(view.status === "running");
   const listed = $derived(view.status !== "not-installed" && view.status !== "no-file" && view.status !== "invalid" && view.status !== "loading");
 
-  const row = $derived.by((): ProcessRow | null => {
-    const chosen = view.rows.find((candidate) => candidate.name === service.selected(leafId));
-    if (chosen !== undefined) {
-      return chosen;
-    }
-    if (view.rows.length === 0) {
-      return null;
-    }
-    return view.rows[0];
-  });
+  const row = $derived(selectedRow(view.rows, service.selected(leafId)));
   const name = $derived.by(() => {
     if (row === null) {
       return "";
@@ -78,6 +69,12 @@
       return 1;
     }
     return service.replicas(directory, name);
+  });
+
+  // Another process's output starts at its newest line.
+  $effect(() => {
+    void name;
+    untrack(() => (follow = true));
   });
 
   // The project is watched while the pane is drawn.

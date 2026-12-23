@@ -15,7 +15,7 @@
   let { icon, label, onpress, active = false, disabled = false }: Props = $props();
 
   const look = $derived.by(() => {
-    const base = { width: 24, height: 24, align: "center", justify: "center", radius: radius.sm, shrink: 0, color: colors.dim } as const;
+    const base = { width: 24, height: 24, align: "center", justify: "center", radius: radius.sm, shrink: 0, color: colors.muted } as const;
     if (active) {
       return { ...base, background: colors.elevated, color: colors.text };
     }

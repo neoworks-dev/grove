@@ -93,7 +93,10 @@
     <Text style={{ flex: 1, minWidth: 0, truncate: true, marginLeft: 8, fontSize: fontSize.xxs, color: colors.dim }}>{row.note}</Text>
   </View>
   {#if tab === "output"}
-    <LogView {lines} empty={emptyOutput} {follow} {onfollow} {onclear} {ontyping} />
+    <!-- A list of its own for each process, so it does not keep the place it had in another one. -->
+    {#key row.name}
+      <LogView {lines} empty={emptyOutput} {follow} {onfollow} {onclear} {ontyping} />
+    {/key}
   {:else if details === null}
     <Text style={{ padding: 12, fontSize: fontSize.xs, color: colors.dim }}>Loading…</Text>
   {:else}

@@ -31,7 +31,7 @@ const CUBE_LEVELS = [0, 95, 135, 175, 215, 255];
  * held apart with zero width spaces, which are not white space.
  */
 export function keepSpaces(text: string): string {
-  return text.replace(/^ | {2,}/g, (spaces) => "\u200b ".repeat(spaces.length));
+  return text.replace(/^ +| {2,}/g, (spaces) => "\u200b ".repeat(spaces.length));
 }
 
 /** A line's text without any escape sequence. */

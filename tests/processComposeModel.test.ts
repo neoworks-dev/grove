@@ -7,6 +7,7 @@ import {
   listEntries,
   noteFor,
   rowOf,
+  selectedRow,
   statusLabel,
   type ApiProcessState,
 } from "../plugins/process-compose/model";
@@ -34,6 +35,7 @@ describe("a process's status", () => {
   test("a completed process with another code than zero reads as failed", () => {
     expect(statusLabel(state("a", { status: "Completed", exit_code: 3 }))).toBe("Failed");
     expect(statusLabel(state("a", { status: "Completed" }))).toBe("Completed");
+    expect(statusLabel(state("a", { status: "Completed", exit_code: -1 }))).toBe("Stopped");
   });
 
   test("a waiting process names what it waits for", () => {
@@ -69,6 +71,17 @@ describe("the list", () => {
   test("is filtered by name, namespace or status", () => {
     const names = listEntries(rows, "INFRA").flatMap((entry) => (entry.kind === "process" ? [entry.row.name] : []));
     expect(names).toEqual(["db"]);
+  });
+});
+
+describe("the selected process", () => {
+  const rows = [state("web-1"), state("web-0"), state("db")].map((each) => rowOf(each, [], new Map()));
+
+  test("is followed when scaling renames it", () => {
+    expect(selectedRow(rows, "web")!.name).toBe("web-0");
+    expect(selectedRow(rows, "db")!.name).toBe("db");
+    expect(selectedRow(rows, "gone")!.name).toBe("db");
+    expect(selectedRow([], "db")).toBeNull();
   });
 });
 

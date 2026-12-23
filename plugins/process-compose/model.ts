@@ -80,6 +80,10 @@ const CONDITION_WORDS: Record<DependencyCondition, string> = {
 
 /** The status as words, telling a failed completion from a successful one. */
 export function statusLabel(state: ApiProcessState): string {
+  // A process ended by a signal, as by a stop, has no exit code of its own, which the server sends as -1.
+  if (state.status === "Completed" && state.exit_code === -1) {
+    return "Stopped";
+  }
   if (state.status === "Completed" && state.exit_code !== 0) {
     return "Failed";
   }
@@ -98,7 +102,7 @@ export function toneOf(state: ApiProcessState): Tone {
   if (label === "Running" || label === "Launched" || label === "Foreground") {
     return "good";
   }
-  if (label === "Completed" || label === "Disabled") {
+  if (label === "Completed" || label === "Disabled" || label === "Stopped") {
     return "quiet";
   }
   return "waiting";
@@ -179,7 +183,7 @@ export function rowOf(state: ApiProcessState, dependencies: readonly Dependency[
     }
   }
   let exitCode: number | null = null;
-  if (ENDED.has(state.status) && state.status !== "Skipped") {
+  if (ENDED.has(state.status) && state.status !== "Skipped" && state.exit_code !== -1) {
     exitCode = state.exit_code;
   }
   let uptime = 0;
@@ -281,6 +285,34 @@ function compareRows(first: ProcessRow, second: ProcessRow): number {
     return first.namespace.localeCompare(second.namespace);
   }
   return first.name.localeCompare(second.name, undefined, { numeric: true });
+}
+
+/**
+ * The row a pane shows for the name it selected: that one; else, since scaling renames a process
+ * to `name-0`, `name-1` and back, the one of the same process; else the first of the list.
+ */
+export function selectedRow(rows: readonly ProcessRow[], selected: string): ProcessRow | null {
+  const exact = rows.find((row) => row.name === selected);
+  if (exact !== undefined) {
+    return exact;
+  }
+  const sorted = [...rows].sort(compareRows);
+  if (selected !== "") {
+    const base = baseName(selected);
+    const renamed = sorted.find((row) => baseName(row.name) === base);
+    if (renamed !== undefined) {
+      return renamed;
+    }
+  }
+  if (sorted.length === 0) {
+    return null;
+  }
+  return sorted[0];
+}
+
+/** A replica's name without its number. */
+function baseName(name: string): string {
+  return name.replace(/-\d+$/, "");
 }
 
 /** A time running, in its two largest units. */

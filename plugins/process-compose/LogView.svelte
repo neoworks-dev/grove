@@ -144,13 +144,23 @@
     return { color, fontWeight };
   }
 
-  /** Follows again once the end is reached by scrolling, and stops when the end is left. */
+  /** Where the list was last scrolled to. */
+  let scrolledTo = 0;
+
+  /**
+   * Follows again once the end is reached, and stops when the person scrolls up from it. Only a
+   * move upwards counts: the end also moves away when lines arrive.
+   */
   function scrolled(at: { y: number; maxY: number }): void {
-    if (!follow && at.y >= at.maxY - 1) {
-      onfollow(true);
+    const movedUp = at.y < scrolledTo - 1;
+    scrolledTo = at.y;
+    if (at.y >= at.maxY - 1) {
+      if (!follow) {
+        onfollow(true);
+      }
       return;
     }
-    if (follow && at.y < at.maxY - LINE_HEIGHT * 2) {
+    if (follow && movedUp && at.y < at.maxY - LINE_HEIGHT * 2) {
       onfollow(false);
     }
   }
@@ -166,10 +176,10 @@
   function lineStyle(id: number) {
     const base = { paddingX: 10, minHeight: LINE_HEIGHT } as const;
     if (id === currentId) {
-      return { ...base, background: colors.raised };
+      return { ...base, background: colors.blueGlow };
     }
     if (matchedIds.has(id)) {
-      return { ...base, background: colors.hover };
+      return { ...base, background: colors.elevated };
     }
     return base;
   }

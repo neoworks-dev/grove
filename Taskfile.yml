@@ -1,12 +1,27 @@
 version: "3"
 
-# Grove native: a Svelte bundle (built by bun) that the Rust host (GPUI) runs.
+# Grove: a Svelte bundle (built by bun) that the Rust host (GPUI) runs.
 
 tasks:
   install:
     desc: Install the JS dependencies
     cmds:
       - bun install
+
+  install:nightly:
+    desc: Install the newest commit of main as Grove Nightly, beside the stable Grove
+    cmds:
+      - bun scripts/install.ts nightly
+
+  install:stable:
+    desc: Install the newest version tag as Grove, or the one named after --
+    cmds:
+      - bun scripts/install.ts stable {{.CLI_ARGS}}
+
+  install:hook:
+    desc: Rebuild Grove Nightly in the background after each commit on main
+    cmds:
+      - bun scripts/install.ts hook
 
   bundle:
     desc: Bundle the Svelte side into dist/grove-native.js

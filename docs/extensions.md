@@ -119,7 +119,8 @@ tools directory and puts the directory first on the language server lookup path.
 ## Where extensions live
 
 Grove's data directory is `GROVE_DATA` when it is set, else
-`grove-native` under `XDG_DATA_HOME`, else `~/.local/share/grove-native`. Setting the variable
+a folder under `XDG_DATA_HOME`, else under `~/.local/share`: `grove` for the stable install,
+`grove-nightly` for the nightly and `grove-native` for one run from a checkout. Setting the variable
 moves everything at once, which is how tests keep installs out of a real profile.
 
 ```text

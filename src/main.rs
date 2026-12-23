@@ -20,6 +20,7 @@
 mod background;
 mod branches;
 mod browser;
+mod build_info;
 mod changes;
 mod clipboard;
 mod data;
@@ -58,6 +59,7 @@ fn main() {
     let commands = Commands::new()
         .command("initial_file", move |_| Ok::<_, CommandError>(json!(file)))
         .command("initial_repo", |_| Ok::<_, CommandError>(json!(initial_repo())));
+    let commands = build_info::register(commands);
     let commands = suite::register(commands);
     let commands = data::register(commands);
     let commands = extensions::register(commands);
@@ -125,10 +127,15 @@ fn scratch_path() -> PathBuf {
     std::env::temp_dir().join("grove-native-scratch.rs")
 }
 
-/// The host's options from the command line, which names the bundle to run.
+/// The host's options: the bundle the command line names, or an installed Grove's own.
 fn options() -> Options {
-    Options::from_command_line().unwrap_or_else(|| {
-        eprintln!("usage: grove-native --bundle dist/grove-native.js");
+    let named = Options::from_command_line().or_else(|| build_info::installed_bundle().map(Options::new));
+    let Some(mut options) = named else {
+        eprintln!("usage: grove_native --bundle dist/grove-native.js");
         std::process::exit(2);
-    })
+    };
+    if options.app_id.is_none() {
+        options.app_id = Some(build_info::current().app_id().to_string());
+    }
+    options
 }

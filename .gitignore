@@ -6,6 +6,9 @@ target/
 .workbench
 .worktrees
 
+# Where `task install:nightly` and `task install:stable` build
+.builds/
+
 # The profile, demo repo and screenshots of `bun run qa`
 .grove-qa/
 

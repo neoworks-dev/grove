@@ -76,7 +76,7 @@ const paths = {
   pace: join(QA_ROOT, 'pace.json'),
   reading: join(QA_ROOT, 'reading.png'),
   host: hostBinary(),
-  bundle: join(repoRoot, 'dist', 'grove-native.js')
+  bundle: bundleFor(hostBinary())
 }
 
 /** The host to run: `GROVE_QA_HOST` names another build, such as one with timing in it, else the release build. */
@@ -86,6 +86,15 @@ function hostBinary(): string {
     return chosen
   }
   return join(repoRoot, 'target', 'release', 'grove_native')
+}
+
+/** The bundle a host is run with: its own for an installed Grove (`scripts/install.ts`), else this checkout's. */
+function bundleFor(host: string): string {
+  const installed = join(dirname(host), 'app', 'grove-native.js')
+  if (existsSync(installed)) {
+    return installed
+  }
+  return join(repoRoot, 'dist', 'grove-native.js')
 }
 
 const CHARTER_DIR = join(repoRoot, '.claude', 'skills', 'grove-debug', 'charters')

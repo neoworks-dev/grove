@@ -4,6 +4,7 @@
 import type { PluginCatalog } from "../kernel/profile";
 import { contentSearch } from "./content-search";
 import { diff } from "./diff";
+import { docker } from "./docker";
 import { editor } from "./editor";
 import { editorContextMenu } from "./editor-context-menu";
 import { editorDiskSync } from "./editor-disk-sync";
@@ -86,6 +87,7 @@ export const corePlugins: PluginCatalog = {
   agents,
   github,
   terminal,
+  docker,
   tour,
   "placeholder-panel": placeholderPanel,
   failing,

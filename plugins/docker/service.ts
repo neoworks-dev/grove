@@ -526,8 +526,12 @@ export class DockerService extends Service {
   // ── Moving around ───────────────────────────────────────────────
 
   setTab(leafId: string, tab: Tab): void {
-    this.patchState(leafId, { tab });
     const record = this.recordOf(leafId);
+    // A filter is written for the list it was typed over.
+    if (tab !== this.tabOf(leafId)) {
+      record.filter = "";
+    }
+    this.patchState(leafId, { tab });
     this.closeDetail(leafId);
     record.selected = null;
     record.confirmation = null;
@@ -1044,6 +1048,8 @@ export class DockerService extends Service {
 
   focusServed(leafId: string): void {
     this.recordOf(leafId).focusRequest = null;
+    // Told too, or asking for the same target again would look like nothing changed.
+    this.changes.notify();
   }
 
   /** Acts on a key pressed in the pane, outside its text boxes; true when it was one of the pane's. */

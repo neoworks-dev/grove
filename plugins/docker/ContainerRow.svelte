@@ -36,6 +36,13 @@
 
   let hovered = $state(false);
 
+  /** Room for the five actions of a wide pane, or for the one of a narrow pane and the age. */
+  const slotWidth = $derived.by(() => {
+    if (width >= 520) {
+      return 124;
+    }
+    return 24;
+  });
   const running = $derived(row.state === "running");
   const showActions = $derived(selected || hovered);
   const age = $derived(ageText(row.created, Date.now()));
@@ -125,8 +132,9 @@
       {/if}
     </View>
   </View>
-  {#if showActions}
-    <View style={{ direction: "row", shrink: 0, gap: 1 }}>
+  <!-- A slot of one width, so nothing left of it moves when the actions appear under the pointer. -->
+  <View style={{ direction: "row", justify: "end", align: "center", shrink: 0, gap: 1, width: slotWidth }}>
+    {#if showActions}
       <IconAction icon={toggleIcon} label={toggleLabel} disabled={busy} onpress={ontoggle} />
       {#if width >= 520}
         <IconAction icon={arrowClockwise} label="Restart (r)" disabled={busy} onpress={onrestart} />
@@ -134,8 +142,8 @@
         <IconAction icon={terminalWindow} label="Shell (e)" disabled={!running} onpress={onshell} />
         <IconAction icon={trash} label="Remove (x)" danger disabled={busy} onpress={onremove} />
       {/if}
-    </View>
-  {:else if width >= 360}
-    <Text style={{ shrink: 0, fontSize: fontSize.xxs, color: colors.dim }}>{age}</Text>
-  {/if}
+    {:else if width >= 360}
+      <Text style={{ fontSize: fontSize.xxs, color: colors.dim }}>{age}</Text>
+    {/if}
+  </View>
 </View>

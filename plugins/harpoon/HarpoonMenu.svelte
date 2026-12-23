@@ -2,10 +2,12 @@
   The quick menu: the worktree's marks, numbered, over the window. It holds the keyboard while
   open: j and k or the arrows move, Enter or a digit opens, Ctrl+V and Ctrl+X open in a split,
   d or Delete removes, Shift+J and Shift+K reorder, and Escape, q or space h close it. Rows can
-  also be dragged onto one another.
+  also be dragged up and down. The drag is made of pointer events, since svelte-gpui's
+  `Draggable` panics inside an overlay ("cannot call defer_draw during deferred drawing").
 -->
 <script lang="ts">
-  import { DropTarget, Draggable, List, Text, View, type KeyEvent } from "@neoworks/svelte-gpui/ui";
+  import { untrack } from "svelte";
+  import { List, Text, View, type KeyEvent, type PointerEvent } from "@neoworks/svelte-gpui/ui";
   import { activeIconSet, iconForFile } from "../explorer/fileIcons";
   import FileIconView from "../explorer/FileIconView.svelte";
   import Modal from "../frame/Modal.svelte";
@@ -16,6 +18,8 @@
   const ROW_HEIGHT = 28;
   /** The most rows shown before the list scrolls. */
   const VISIBLE_ROWS = 12;
+  /** Pixels the pointer moves before a press on a row is a drag rather than a click. */
+  const DRAG_THRESHOLD = 4;
 
   let { harpoon }: { harpoon: HarpoonService } = $props();
 
@@ -24,6 +28,8 @@
   let highlighted = $state(0);
   /** Whether space was the last key, so an h after it closes, as the key that opened the menu. */
   let leaderTyped = false;
+  /** The row pressed, where the pointer went down, and the slot it would land in once it has moved. */
+  let drag = $state<{ from: number; startY: number; to: number; moved: boolean } | null>(null);
   let panel: ReturnType<typeof View> | undefined = $state();
   let list: ReturnType<typeof List<Mark>> | undefined = $state();
 
@@ -37,8 +43,10 @@
 
   $effect(() => {
     if (open) {
-      highlighted = Math.max(harpoon.currentSlot(), 0);
+      // Read once: reordering changes the open file's slot and must not take the highlight along.
+      highlighted = untrack(() => Math.max(harpoon.currentSlot(), 0));
       leaderTyped = false;
+      drag = null;
     }
   });
 
@@ -134,6 +142,38 @@
     action();
   }
 
+  /** Starts a press on a row, which the release makes a click or a drop. */
+  function pressRow(slot: number, event: PointerEvent): void {
+    drag = { from: slot, startY: event.windowY, to: slot, moved: false };
+  }
+
+  /** Follows a pressed row to the slot the pointer is over. */
+  function dragRow(event: PointerEvent): void {
+    if (drag === null) {
+      return;
+    }
+    const distance = event.windowY - drag.startY;
+    if (Math.abs(distance) >= DRAG_THRESHOLD) {
+      drag.moved = true;
+    }
+    drag.to = Math.max(0, Math.min(drag.from + Math.round(distance / ROW_HEIGHT), marks.length - 1));
+  }
+
+  /** Ends a press: a row that did not move opens its file, a dragged one lands where it is. */
+  function releaseRow(): void {
+    const released = drag;
+    drag = null;
+    if (released === null) {
+      return;
+    }
+    if (!released.moved) {
+      choose(released.from);
+      return;
+    }
+    harpoon.move(released.from, released.to);
+    highlight(released.to);
+  }
+
   /** The file name of a mark. */
   function nameOf(mark: Mark): string {
     return mark.path.slice(mark.path.lastIndexOf("/") + 1);
@@ -151,6 +191,9 @@
 
   /** The background of a row: raised while it is the highlighted one. */
   function rowBackground(slot: number): string {
+    if (drag !== null && drag.moved && slot === drag.to) {
+      return colors.blueGlow;
+    }
     if (slot === selected) {
       return colors.hover;
     }
@@ -181,24 +224,23 @@
       {:else}
         <List bind:this={list} items={marks} rowHeight={ROW_HEIGHT} key={(mark) => mark.path} style={{ height: Math.min(marks.length, VISIBLE_ROWS) * ROW_HEIGHT, marginY: 4 }}>
           {#snippet row(mark, slot)}
-            <DropTarget accept={(data: { slot: number }) => data.slot !== slot} ondrop={({ data }) => harpoon.move(data.slot, slot)} over={{ background: colors.blueGlow }}>
-              <Draggable data={{ slot }}>
-                <View
-                  style={{ direction: "row", align: "center", gap: 8, height: ROW_HEIGHT, marginX: 4, paddingX: 10, radius: radius.md, background: rowBackground(slot) }}
-                  onpress={() => choose(slot)}
-                >
-                  <Text style={{ width: 16, shrink: 0, fontSize: fontSize.xxs, color: colors.dim }}>{slot + 1}</Text>
-                  <FileIconView icon={iconForFile(activeIconSet(), nameOf(mark))} size={14} fallbackColor={colors.dim} />
-                  <Text style={{ shrink: 1, minWidth: 0, nowrap: true, truncate: true, fontSize: fontSize.sm, color: nameColor(mark) }}>{nameOf(mark)}</Text>
-                  <Text style={{ flex: 1, minWidth: 0, nowrap: true, truncate: true, fontSize: fontSize.xxs, color: colors.dim }}>{folderOf(mark)}</Text>
-                  {#if harpoon.isMissing(mark.path)}
-                    <Text style={{ shrink: 0, fontSize: fontSize.xxs, color: colors.red }}>missing</Text>
-                  {:else}
-                    <Text style={{ shrink: 0, fontSize: fontSize.xxs, color: colors.dim }}>:{mark.line + 1}</Text>
-                  {/if}
-                </View>
-              </Draggable>
-            </DropTarget>
+            <View
+              style={{ direction: "row", align: "center", gap: 8, height: ROW_HEIGHT, marginX: 4, paddingX: 10, radius: radius.md, background: rowBackground(slot) }}
+              buttons={["left"]}
+              ondown={(event: PointerEvent) => pressRow(slot, event)}
+              onmove={dragRow}
+              onup={releaseRow}
+            >
+              <Text style={{ width: 16, shrink: 0, fontSize: fontSize.xxs, color: colors.dim }}>{slot + 1}</Text>
+              <FileIconView icon={iconForFile(activeIconSet(), nameOf(mark))} size={14} fallbackColor={colors.dim} />
+              <Text style={{ shrink: 1, minWidth: 0, nowrap: true, truncate: true, fontSize: fontSize.sm, color: nameColor(mark) }}>{nameOf(mark)}</Text>
+              <Text style={{ flex: 1, minWidth: 0, nowrap: true, truncate: true, fontSize: fontSize.xxs, color: colors.dim }}>{folderOf(mark)}</Text>
+              {#if harpoon.isMissing(mark.path)}
+                <Text style={{ shrink: 0, fontSize: fontSize.xxs, color: colors.red }}>missing</Text>
+              {:else}
+                <Text style={{ shrink: 0, fontSize: fontSize.xxs, color: colors.dim }}>:{mark.line + 1}</Text>
+              {/if}
+            </View>
           {/snippet}
         </List>
       {/if}

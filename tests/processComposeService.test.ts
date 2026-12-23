@@ -183,6 +183,16 @@ describe("a running project", () => {
     expect(fake.requests).not.toContain("POST /project/stop");
   });
 
+  test("restarts the row the pane shows before one was picked", async () => {
+    const fake = fakeHost();
+    fake.server = SERVER;
+    const { service } = setUp(fake);
+    service.watch(FOLDER);
+    await settle();
+    await service.actOnSelected("restart");
+    expect(fake.requests).toContain("POST /process/restart/web");
+  });
+
   test("takes states from the stream and says when the server is gone", async () => {
     const fake = fakeHost();
     fake.server = SERVER;

@@ -15,7 +15,7 @@ import type { SplitDirection } from "../layout/layoutTree";
 import { logStreamPath, ProcessComposeClient, STATES_PATH, type Address, type ApiProcessInfo } from "./client";
 import { candidateNames, composeChoices, composeProcesses, isProjectFile, type ComposeChoice, type ComposeProcess } from "./compose";
 import type { ProcessComposeHost, Server } from "./host";
-import { dependenciesFromGraph, idleRow, linesAfter, rowOf, type ApiProcessState, type Dependency, type ProcessRow } from "./model";
+import { dependenciesFromGraph, idleRow, linesAfter, rowOf, selectedRow,type ApiProcessState, type Dependency, type ProcessRow } from "./model";
 
 declare module "@neoworks/extension-system" {
   interface Context {
@@ -864,12 +864,13 @@ export class ProcessComposeService extends Service {
     if (directory === null || leafId === null) {
       return;
     }
-    const name = this.selected(leafId);
-    if (name === "") {
+    // The pane lights a row before one was picked, so that is the one meant.
+    const row = selectedRow(this.rowsOf(this.project(directory)), this.selected(leafId));
+    if (row === null) {
       return;
     }
     const actions = { start: this.startProcess, stop: this.stopProcess, restart: this.restartProcess };
-    await actions[action].call(this, directory, name);
+    await actions[action].call(this, directory, row.name);
   }
 
   /** Makes the filter box of a process pane take the keyboard. */

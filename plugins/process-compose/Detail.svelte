@@ -53,6 +53,23 @@
     return "No output yet.";
   });
 
+  const headerStatus = $derived.by(() => {
+    if (narrow) {
+      return "";
+    }
+    return row.status;
+  });
+
+  const caption = $derived.by(() => {
+    if (!narrow) {
+      return row.note;
+    }
+    if (row.note === "") {
+      return row.status;
+    }
+    return `${row.status} · ${row.note}`;
+  });
+
   /** The look of a tab, lit when it is shown. */
   function tabStyle(active: boolean) {
     const base = { height: 22, paddingX: 10, align: "center", radius: radius.sm, fontSize: fontSize.xs } as const;
@@ -75,7 +92,8 @@
     {/if}
     <View style={{ width: 8, height: 8, radius: 4, shrink: 0, background: toneColor(row.tone) }}></View>
     <Text style={{ shrink: 0, maxWidth: 180, truncate: true, fontSize: fontSize.sm, color: colors.text }}>{row.name}</Text>
-    <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.xxs, color: toneColor(row.tone) }}>{row.status}</Text>
+    <!-- One column has no room for the word beside the buttons, so it moves under them. -->
+    <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.xxs, color: toneColor(row.tone) }}>{headerStatus}</Text>
     <IconButton icon={play} label="Start process (s)" disabled={!running || row.isRunning} onpress={onstart} />
     <IconButton icon={stop} label="Stop process (x)" disabled={!running || !row.isRunning} onpress={onstop} />
     <IconButton icon={arrowsClockwise} label="Restart process (r)" disabled={!running} onpress={onrestart} />
@@ -90,7 +108,7 @@
     <Button style={tabStyle(tab === "info")} hover={{ background: colors.hover }} onpress={() => ontab("info")}>
       <Text>Info</Text>
     </Button>
-    <Text style={{ flex: 1, minWidth: 0, truncate: true, marginLeft: 8, fontSize: fontSize.xxs, color: colors.dim }}>{row.note}</Text>
+    <Text style={{ flex: 1, minWidth: 0, truncate: true, marginLeft: 8, fontSize: fontSize.xxs, color: colors.dim }}>{caption}</Text>
   </View>
   {#if tab === "output"}
     <!-- A list of its own for each process, so it does not keep the place it had in another one. -->

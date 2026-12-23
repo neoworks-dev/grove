@@ -21,7 +21,7 @@
 
   const HINTS: Record<FailureKind, string> = {
     missing: "Install Docker or Podman, then retry.",
-    stopped: "Start the daemon, for example with `systemctl start docker`. The pane reconnects by itself.",
+    stopped: "Start the daemon, for example with systemctl start docker. The pane reconnects by itself.",
     permission: "Add your user to the docker group and log in again, or use a rootless daemon.",
     unsupported: "Point DOCKER_HOST or the current context at a local Unix socket.",
     failed: "",
@@ -30,7 +30,9 @@
 
 <View style={{ flex: 1, align: "center", justify: "center", gap: 8, padding: 20 }}>
   <Text style={{ fontSize: fontSize.sm, color: colors.text, textAlign: "center" }}>{TITLES[failure.kind]}</Text>
-  <Text style={{ fontSize: fontSize.xs, color: colors.dim, textAlign: "center", overflowWrap: "anywhere" }}>{failure.message}</Text>
+  {#if failure.message !== TITLES[failure.kind]}
+    <Text style={{ fontSize: fontSize.xs, color: colors.dim, textAlign: "center", overflowWrap: "anywhere" }}>{failure.message}</Text>
+  {/if}
   {#if HINTS[failure.kind] !== ""}
     <Text style={{ fontSize: fontSize.xs, color: colors.muted, textAlign: "center" }}>{HINTS[failure.kind]}</Text>
   {/if}

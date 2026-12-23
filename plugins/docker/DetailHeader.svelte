@@ -106,7 +106,10 @@
           <Text>{portLabel(port)} ↗</Text>
         </Button>
       {/each}
-      <Text style={{ flex: 1, minWidth: 0, truncate: true, textAlign: "right", fontFamily: "mono", fontSize: fontSize.xxs, color: colors.muted }}>{usage}</Text>
+      {#if usage !== ""}
+        <!-- The minimum width moves the figures to a row of their own instead of cutting them off. -->
+        <Text style={{ flex: 1, minWidth: 250, truncate: true, textAlign: "right", fontFamily: "mono", fontSize: fontSize.xxs, color: colors.muted }}>{usage}</Text>
+      {/if}
     </View>
   {/if}
 </View>

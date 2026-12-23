@@ -40,6 +40,8 @@ export interface TerminalInfo {
   exited: boolean;
   /** A program rang the bell while the terminal was out of sight. */
   bell: boolean;
+  /** The program and arguments it runs instead of the shell; empty for the shell. */
+  command: string[];
 }
 
 /** Something that happened in a terminal. */
@@ -198,9 +200,23 @@ export class TerminalService extends Service {
     this.activeByWorktree[info.worktreeId] = info.id;
   }
 
-  /** Splits the focused pane and shows a new terminal in the new half. */
-  openInPane(direction: SplitDirection): void {
+  /**
+   * Splits the focused pane and shows a new terminal in the new half, running `command` instead
+   * of the shell when one is given.
+   */
+  openInPane(direction: SplitDirection, command: string[] = []): void {
+    const before = new Set(this.layout.leafIds());
     this.layout.splitFocused(direction, TERMINAL_PANE_TYPE);
+    if (command.length === 0) {
+      return;
+    }
+    // The command has to be named before the new pane asks for a terminal of its own.
+    const leafId = this.layout.leafIds().find((id) => !before.has(id));
+    if (leafId === undefined) {
+      return;
+    }
+    const info = this.create(leafId, command);
+    this.layout.setPaneState(leafId, { terminalId: info.id });
   }
 
   /**
@@ -332,7 +348,7 @@ export class TerminalService extends Service {
   }
 
   /** A new terminal for the selected worktree, in a pane or in the panel. */
-  private create(leafId: string | null): TerminalInfo {
+  private create(leafId: string | null, command: string[] = []): TerminalInfo {
     this.counter += 1;
     const worktree = this.workspace.selectedWorktree();
     let cwd = "";
@@ -353,6 +369,7 @@ export class TerminalService extends Service {
       leafId,
       exited: false,
       bell: false,
+      command,
     };
     this.terminals.set(info.id, info);
     this.changes.notify();

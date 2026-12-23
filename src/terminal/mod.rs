@@ -114,7 +114,8 @@ impl Terminals {
             Lookup::Killed => return Ok(None),
             Lookup::Unknown => {}
         }
-        let options = SpawnOptions { working_directory: start_directory(&spec.working_directory), command: None };
+        let command = spec.command.split_first().map(|(program, rest)| (program.clone(), rest.to_vec()));
+        let options = SpawnOptions { working_directory: start_directory(&spec.working_directory), command };
         let session = Session::spawn(&spec.id, options, grid, cell, theme.clone(), Some(self.emitter.clone()))?;
         self.slots().insert(spec.id.clone(), Slot::Running(session.clone()));
         Ok(Some(session))

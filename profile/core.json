@@ -43,6 +43,7 @@
   { "id": "agent-ask", "plugin": "agent-ask" },
   { "id": "review-threads", "plugin": "review-threads" },
   { "id": "terminal", "plugin": "terminal" },
+  { "id": "docker", "plugin": "docker" },
   { "id": "tour", "plugin": "tour" },
   { "id": "placeholder-panel", "plugin": "placeholder-panel" }
 ]

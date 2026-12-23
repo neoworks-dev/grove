@@ -127,6 +127,14 @@ async function setUp(): Promise<Setup> {
   return { service, host, panel, editor, layout, workspace };
 }
 
+describe("a command in a pane", () => {
+  test("the new pane's terminal runs the command instead of the shell", async () => {
+    const { service, layout } = await setUp();
+    service.openInPane("column", ["docker", "ps"]);
+    expect(service.paneTerminal(layout.focusedLeafId)?.command).toEqual(["docker", "ps"]);
+  });
+});
+
 describe("the panel", () => {
   test("toggling opens the panel on a terminal that starts in the selected worktree", async () => {
     const { service, panel } = await setUp();

@@ -24,6 +24,7 @@ mod changes;
 mod clipboard;
 mod data;
 mod diff;
+mod docker;
 mod extensions;
 mod fonts;
 mod gh;
@@ -73,6 +74,7 @@ fn main() {
     let commands = lsp.register(commands);
     let commands = gh::register(commands);
     let commands = process_compose::register(commands);
+    let commands = docker::register(commands);
     let commands = git::register(commands);
     let commands = changes::register(commands);
     let commands = branches::register(commands);

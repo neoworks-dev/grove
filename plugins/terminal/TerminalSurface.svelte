@@ -40,7 +40,7 @@
   /** The terminal `src/terminal/view.rs` registers. */
   const Terminal = element<
     {
-      session: { id: string; cwd: string };
+      session: { id: string; cwd: string; command: string[] };
       theme: TerminalTheme;
       fontSize: number;
       onfocus: () => void;
@@ -67,7 +67,7 @@
   bind:this={view}
   style={{ flex: 1 }}
   key={`terminal-${terminal.id}`}
-  session={{ id: terminal.id, cwd: terminal.cwd }}
+  session={{ id: terminal.id, cwd: terminal.cwd, command: terminal.command }}
   theme={activeTerminalTheme()}
   fontSize={Math.round(FONT_SIZE * zoom)}
   onfocus={() => {

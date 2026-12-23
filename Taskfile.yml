@@ -49,8 +49,7 @@ tasks:
     desc: Start the app and reload it whenever a source file changes
     deps: [host]
     cmds:
-      - bun build.mjs --watch &
-      - ./target/release/grove_native --bundle dist/grove-native.js --watch {{.CLI_ARGS}}
+      - bun scripts/dev.ts {{.CLI_ARGS}}
 
   test:
     desc: Run the JS tests and the Rust tests

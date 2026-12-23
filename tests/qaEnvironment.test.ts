@@ -57,6 +57,13 @@ describe('appEnvironment', () => {
 
   test('opens the demo repo', () => {
     expect(environment.GROVE_REPO).toBe(paths.demoRepo)
+    expect(environment.GROVE_OPEN).toBe(`${paths.demoRepo}/README.md`)
+  })
+
+  test('names no folder and no file for "last", as when an installed Grove starts', () => {
+    const last = appEnvironment({ ...userEnvironment, GROVE_QA_FOLDER: 'last' }, { paths, display: ':7', suite: 'neo' })
+    expect(last.GROVE_REPO).toBe('')
+    expect(last.GROVE_OPEN).toBe('')
   })
 })
 

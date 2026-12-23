@@ -202,6 +202,7 @@
     <View style={{ flex: 1, align: "center", justify: "center", gap: 4 }}>
       <Text style={{ fontSize: fontSize.sm, color: colors.muted }}>No file open</Text>
       <Text style={{ fontSize: fontSize.xs, color: colors.dim }}>Open one with Ctrl+O.</Text>
+      <Slot name="editor.empty" />
     </View>
   {/if}
 </View>

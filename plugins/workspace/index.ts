@@ -5,6 +5,7 @@
 import type { Context } from "@neoworks/extension-system";
 import { files, invoke } from "@neoworks/svelte-gpui";
 import BranchStatus from "./BranchStatus.svelte";
+import OpenFolderHint from "./OpenFolderHint.svelte";
 import RepoCommandCenter from "./RepoCommandCenter.svelte";
 import { hostLayoutFiles } from "../layout/hostFiles";
 import { gpuiRepositoryHost } from "./repositoryHost";
@@ -43,6 +44,7 @@ export const workspace = {
       props: { workspace: service, fallbackLabel: "grove" },
     });
     ctx.slots.register("statusbar", { id: "workspace.branch", order: 0, component: BranchStatus, props: { workspace: service } });
+    ctx.slots.register("editor.empty", { id: "workspace.openFolder", order: 0, component: OpenFolderHint, props: { workspace: service } });
     ctx.commands.register({
       id: "workspace.openFolder",
       title: "Open Folder…",

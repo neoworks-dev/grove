@@ -103,6 +103,9 @@ const CHARTER_DIR = join(repoRoot, '.claude', 'skills', 'grove-debug', 'charters
 const WINDOW_TIMEOUT_MS = 30_000
 const REPOSITORY_TIMEOUT_MS = 30_000
 
+/** How long the app gets to draw when it opens no repository, which nothing on disk reports. */
+const FIRST_DRAW_MS = 3000
+
 /** How long an action is given to reach the screen before anything looks at it. */
 const SETTLE_MS = 350
 
@@ -210,7 +213,11 @@ async function start(args: string[]): Promise<void> {
 
   const window = await waitForWindow(display.display, appPid)
   writeSession({ ...partial, window })
-  await waitForRepository(environment.GROVE_DATA, launchedAt)
+  if (opensRepository(environment)) {
+    await waitForRepository(environment.GROVE_DATA, launchedAt)
+  } else {
+    await Bun.sleep(FIRST_DRAW_MS)
+  }
   writeFileSync(paths.pace, JSON.stringify(emptyPace()), 'utf8')
 
   console.log(`grove on ${display.display} (headless), pid ${appPid}`)
@@ -304,12 +311,22 @@ async function waitForWindow(display: string, appPid: number): Promise<string> {
   throw new Error(`no window appeared within ${WINDOW_TIMEOUT_MS / 1000}s — see ${paths.appLog}`)
 }
 
+/** Where the app notes which repository it has open. */
+function rememberedRepository(dataDirectory: string): string {
+  return join(dataDirectory, 'workspace', 'workspace.json')
+}
+
+/** Whether the app opens a repository at start: the one it is given, or one it remembers. */
+function opensRepository(environment: Record<string, string>): boolean {
+  return environment.GROVE_REPO !== '' || existsSync(rememberedRepository(environment.GROVE_DATA))
+}
+
 /**
  * Waits for the repository to be open, so the first command finds files listed. The app notes the
  * repository in its data directory each time it opens one.
  */
 async function waitForRepository(dataDirectory: string, launchedAt: number): Promise<void> {
-  const remembered = join(dataDirectory, 'workspace', 'workspace.json')
+  const remembered = rememberedRepository(dataDirectory)
   const deadline = Date.now() + REPOSITORY_TIMEOUT_MS
   while (Date.now() < deadline) {
     const file = statSync(remembered, { throwIfNoEntry: false })

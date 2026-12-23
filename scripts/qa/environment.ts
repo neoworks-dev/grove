@@ -59,6 +59,17 @@ export function startingFolder(environment: Record<string, string | undefined>, 
   return resolve(demoRepo, folder)
 }
 
+/**
+ * The file the app opens at start: the demo repo's README, or none when `GROVE_QA_FOLDER` is
+ * `last`, so that session starts the way an installed Grove does.
+ */
+function startingFile(environment: Record<string, string | undefined>, demoRepo: string): string {
+  if (environment.GROVE_QA_FOLDER === 'last') {
+    return ''
+  }
+  return join(demoRepo, 'README.md')
+}
+
 export interface AppEnvironmentOptions {
   paths: SessionPaths
   display: string
@@ -104,7 +115,7 @@ export function appEnvironment(
     NEO_SOCKET: join(paths.runtime, 'neo', 'bus.sock'),
     NEO_DATA_DIR: join(paths.profile, 'data', 'neo'),
     GROVE_REPO: startingFolder(base, paths.demoRepo),
-    GROVE_OPEN: join(paths.demoRepo, 'README.md'),
+    GROVE_OPEN: startingFile(base, paths.demoRepo),
     // `gh` keeps its login under XDG_CONFIG_HOME, which has just moved; without
     // this every GitHub surface reads as logged out. The demo repo's remote is a
     // sandbox for exactly this reason.

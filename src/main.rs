@@ -7,8 +7,7 @@
 //! cargo run --release -- --bundle dist/grove-native.js
 //! ```
 //!
-//! `GROVE_OPEN=/path/to/file` opens that file; without it the editor opens a scratch copy of
-//! `samples/scratch.rs` in the temp directory, so trying it out never edits real source.
+//! `GROVE_OPEN=/path/to/file` opens that file at start; without it no file is open.
 //!
 //! Terminals are registered as `element("terminal")`: shells run in pseudo-terminals the host
 //! owns and `TerminalElement` draws them (see `terminal/mod.rs`), so their output never passes
@@ -41,7 +40,6 @@ mod tools;
 mod watch;
 mod worktrees;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use lsp::LspStore;
@@ -50,9 +48,6 @@ use svelte_gpui::gpui::AppContext as _;
 use svelte_gpui::{CommandError, Commands, Elements, Options};
 use svelte_gpui_editor::{Editor, SharedDocuments, Signals};
 use terminal::{TerminalView, Terminals};
-
-/// The sample code the scratch file starts from.
-const SCRATCH_SAMPLE: &str = include_str!("../samples/scratch.rs");
 
 fn main() {
     let file = initial_file();
@@ -104,27 +99,15 @@ fn main() {
     lsp.shutdown();
 }
 
-/// The file to open at start: `GROVE_OPEN` when it is set, else a fresh scratch copy of the sample.
+/// The file to open at start: `GROVE_OPEN` when it is set, else empty, and no file is opened.
 fn initial_file() -> String {
-    if let Ok(path) = std::env::var("GROVE_OPEN") {
-        return path;
-    }
-    let scratch = scratch_path();
-    if let Err(error) = std::fs::write(&scratch, SCRATCH_SAMPLE) {
-        eprintln!("could not write {}: {error}", scratch.display());
-    }
-    scratch.display().to_string()
+    std::env::var("GROVE_OPEN").unwrap_or_default()
 }
 
 /// The repository to open at start: `GROVE_REPO` when it is set, else empty, and the app then
 /// reopens the last repository it had.
 fn initial_repo() -> String {
     std::env::var("GROVE_REPO").unwrap_or_default()
-}
-
-/// Where the scratch copy lives in the system temp directory.
-fn scratch_path() -> PathBuf {
-    std::env::temp_dir().join("grove-native-scratch.rs")
 }
 
 /// The host's options: the bundle the command line names, or an installed Grove's own.

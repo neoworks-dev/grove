@@ -105,6 +105,8 @@ export const editor = {
     ctx.slots.declare("editor.breadcrumbs", "list");
     // Drawn over the text of a pane's editor; entries position themselves where the editor says its keyed blocks are.
     ctx.slots.declare("editor.overlay", "list");
+    // Drawn under "No file open" in a pane without tabs.
+    ctx.slots.declare("editor.empty", "list");
     ctx.slots.register("main", {
       id: "editor",
       key: "editor",
@@ -283,10 +285,14 @@ function registerKeys(ctx: Context, service: EditorService): void {
   ctx.keymap.subscribe(KeyPriority.overlay, () => service.prompt() !== null);
 }
 
-/** Opens the file the host was started with, `GROVE_OPEN` or the scratch copy of a sample. */
+/** Opens the file `GROVE_OPEN` named for the host, if any. */
 function openStartFile(ctx: Context, service: EditorService): void {
   ctx.effect(() => {
-    void invoke<string>("initial_file").then((path) => service.open(path));
+    void invoke<string>("initial_file").then((path) => {
+      if (path !== "") {
+        service.open(path);
+      }
+    });
     return () => {};
   }, "editor.startFile");
 }

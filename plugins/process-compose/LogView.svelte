@@ -15,7 +15,7 @@
   import { activeScheme } from "../theme/active";
   import { DARK_ANSI, LIGHT_ANSI } from "../theme/terminalTheme";
   import { colors, fontSize, radius } from "../theme/tokens";
-  import { plainText, segmentsOf, type Segment } from "./ansi";
+  import { keepSpaces, plainText, segmentsOf, type Segment } from "./ansi";
   import IconButton from "./IconButton.svelte";
   import type { LogLine } from "./service";
 
@@ -121,6 +121,14 @@
     return LINE_HEIGHT;
   });
 
+  /** A run of a line as it is put in the paragraph. */
+  function shownText(segment: Segment): string {
+    if (wrap) {
+      return keepSpaces(segment.text);
+    }
+    return segment.text;
+  }
+
   /** How a run of a line is drawn. */
   function segmentStyle(segment: Segment) {
     let color = colors.text;
@@ -210,7 +218,7 @@
       >
         {#snippet row(line: LogLine)}
           <View style={lineStyle(line.id)}>
-            <Text pre style={{ truncate: !wrap, color: colors.text }}>{#each segmentsOf(line.text, palette) as segment, index (index)}<Text style={segmentStyle(segment)}>{segment.text}</Text>{/each}</Text>
+            <Text pre={!wrap} style={{ truncate: !wrap, overflowWrap: "anywhere", color: colors.text }}>{#each segmentsOf(line.text, palette) as segment, index (index)}<Text style={segmentStyle(segment)}>{shownText(segment)}</Text>{/each}</Text>
           </View>
         {/snippet}
       </List>

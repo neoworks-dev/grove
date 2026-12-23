@@ -23,7 +23,7 @@
   });
 </script>
 
-<Tooltip text={label}>
+<Tooltip text={label} anchorStyle={{ alignSelf: "center", shrink: 0 }}>
   <Button style={look} hover={{ background: colors.hover, color: colors.text }} {disabled} disabledStyle={{ color: colors.faint }} {onpress}>
     <Icon svg={icon} size={14} />
   </Button>

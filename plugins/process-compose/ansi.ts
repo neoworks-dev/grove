@@ -25,6 +25,15 @@ const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/g;
 /** The colour levels of the 256 colour cube. */
 const CUBE_LEVELS = [0, 95, 135, 175, 215, 255];
 
+/**
+ * A text whose indentation and runs of spaces survive in a paragraph that wraps. The app's text
+ * collapses white space unless it is told to keep it, and then does not wrap, so the spaces are
+ * held apart with zero width spaces, which are not white space.
+ */
+export function keepSpaces(text: string): string {
+  return text.replace(/^ | {2,}/g, (spaces) => "\u200b ".repeat(spaces.length));
+}
+
 /** A line's text without any escape sequence. */
 export function plainText(line: string): string {
   return segmentsOf(line, [])

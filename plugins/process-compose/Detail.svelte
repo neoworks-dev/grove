@@ -11,6 +11,7 @@
   import plus from "@phosphor-icons/core/regular/plus.svg";
   import stop from "@phosphor-icons/core/regular/stop.svg";
   import { colors, fontSize, radius } from "../theme/tokens";
+  import { keepSpaces } from "./ansi";
   import IconButton from "./IconButton.svelte";
   import LogView from "./LogView.svelte";
   import type { ProcessRow } from "./model";
@@ -73,7 +74,7 @@
       <IconButton icon={arrowLeft} label="Back to the list" onpress={onback} />
     {/if}
     <View style={{ width: 8, height: 8, radius: 4, shrink: 0, background: toneColor(row.tone) }}></View>
-    <Text style={{ minWidth: 0, truncate: true, fontSize: fontSize.sm, color: colors.text }}>{row.name}</Text>
+    <Text style={{ shrink: 0, maxWidth: 180, truncate: true, fontSize: fontSize.sm, color: colors.text }}>{row.name}</Text>
     <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.xxs, color: toneColor(row.tone) }}>{row.status}</Text>
     <IconButton icon={play} label="Start process (s)" disabled={!running || row.isRunning} onpress={onstart} />
     <IconButton icon={stop} label="Stop process (x)" disabled={!running || !row.isRunning} onpress={onstop} />
@@ -103,7 +104,11 @@
         {/if}
         <View style={{ gap: 4 }}>
           <Text style={{ fontSize: fontSize.xxs, color: colors.dim }}>Command</Text>
-          <Text pre style={{ fontFamily: "mono", fontSize: fontSize.xs, color: colors.text, padding: 8, radius: radius.sm, background: colors.input }}>{details.command.trimEnd()}</Text>
+          <View style={{ padding: 8, radius: radius.sm, background: colors.input, fontFamily: "mono", fontSize: fontSize.xs, color: colors.text }}>
+            {#each details.command.trimEnd().split("\n") as commandLine, index (index)}
+              <Text style={{ overflowWrap: "anywhere" }}>{keepSpaces(commandLine)}</Text>
+            {/each}
+          </View>
         </View>
         <View style={{ gap: 4 }}>
           <Text style={{ fontSize: fontSize.xxs, color: colors.dim }}>Directory</Text>

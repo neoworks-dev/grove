@@ -59,8 +59,12 @@
 
 <View style={{ shrink: 0, borderBottomWidth: 1, borderColor: colors.lineFaint }}>
   <View style={{ direction: "row", align: "center", gap: 8, height: 36, paddingX: 8 }}>
-    <Text style={{ minWidth: 0, truncate: true, fontFamily: "mono", fontSize: fontSize.xs, color: colors.text }}>{view.file}</Text>
-    <Text style={{ flex: 1, minWidth: 0, truncate: true, fontSize: fontSize.xxs, color: colors.dim }}>{summary}</Text>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      {#if view.file !== ""}
+        <Text style={{ truncate: true, fontFamily: "mono", fontSize: fontSize.xs, color: colors.text }}>{view.file}</Text>
+      {/if}
+      <Text style={{ truncate: true, fontSize: fontSize.xxs, color: colors.dim }}>{summary}</Text>
+    </View>
     {#if running}
       <Button style={{ ...action, background: colors.hover, color: colors.text }} hover={{ background: colors.raised }} disabled={view.status === "stopping"} onpress={onstop}>
         <Icon svg={stop} size={12} />

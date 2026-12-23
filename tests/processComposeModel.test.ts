@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { plainText, segmentsOf } from "../plugins/process-compose/ansi";
+import { keepSpaces, plainText, segmentsOf } from "../plugins/process-compose/ansi";
 import { candidateNames, composeChoices, composeProcesses, isProjectFile } from "../plugins/process-compose/compose";
 import {
   dependenciesFromGraph,
@@ -122,6 +122,11 @@ describe("terminal output", () => {
       { text: "a", color: "#ff0000", bold: false, dim: false },
       { text: "b", color: "#010203", bold: true, dim: false },
     ]);
+  });
+
+  test("indentation is held apart for a wrapping paragraph, single spaces are not", () => {
+    expect(keepSpaces("  a b")).toBe("\u200b \u200b a b");
+    expect(keepSpaces(" a")).toBe("\u200b a");
   });
 
   test("a carriage return overwrites the line", () => {

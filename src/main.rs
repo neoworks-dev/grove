@@ -37,6 +37,7 @@ mod suite;
 mod agent_tools;
 mod terminal;
 mod tools;
+mod updates;
 mod watch;
 mod worktrees;
 
@@ -55,6 +56,7 @@ fn main() {
         .command("initial_file", move |_| Ok::<_, CommandError>(json!(file)))
         .command("initial_repo", |_| Ok::<_, CommandError>(json!(initial_repo())));
     let commands = build_info::register(commands);
+    let commands = updates::register(commands);
     let commands = suite::register(commands);
     let commands = data::register(commands);
     let commands = extensions::register(commands);

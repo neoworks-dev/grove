@@ -7,7 +7,8 @@
 //
 // A channel is one folder, `~/.local/lib/grove/<channel>`: the executable, the bundle and its
 // images in `app/`, and `build.json`, which tells the executable what it is (`src/build_info.rs`).
-// It runs without this checkout. `~/.local/bin` gets a link to it and the desktop a launcher.
+// It runs without this checkout, which `build.json` names only so that Grove can ask its remote for
+// updates (`src/updates.rs`). `~/.local/bin` gets a link to it and the desktop a launcher.
 //
 // Builds are made from the commit, never from the working tree, in `.builds/`. That folder keeps
 // its `target/` and `node_modules/`, so a rebuild compiles only what changed.
@@ -27,7 +28,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 type Channel = "stable" | "nightly";
@@ -121,7 +122,7 @@ function place(channel: Channel, commit: string): string {
   copyFileSync(join(sourceDirectory, "target", "release", "grove_native"), join(next, "grove"));
   chmodSync(join(next, "grove"), 0o755);
   cpSync(join(sourceDirectory, "dist"), join(next, "app"), { recursive: true });
-  writeFileSync(join(next, "build.json"), `${JSON.stringify({ channel, commit }, null, 2)}\n`);
+  writeFileSync(join(next, "build.json"), `${JSON.stringify({ channel, commit, source: resolve(checkout) }, null, 2)}\n`);
 
   const previous = `${target}.old`;
   rmSync(previous, { recursive: true, force: true });

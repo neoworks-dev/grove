@@ -21,16 +21,24 @@ pub struct BuildInfo {
     channel: String,
     /// The commit it was built from; empty for a development build.
     commit: String,
+    /// The checkout it was built from, when the file names it.
+    source: Option<String>,
 }
 
 impl BuildInfo {
     /// A build that was not installed.
     fn development() -> Self {
-        BuildInfo { channel: DEVELOPMENT.to_string(), commit: String::new() }
+        BuildInfo { channel: DEVELOPMENT.to_string(), commit: String::new(), source: None }
+    }
+
+    /// Reads the `build.json` of an install's folder.
+    fn read(directory: Option<&Path>) -> Self {
+        let text = directory.and_then(|directory| std::fs::read_to_string(directory.join("build.json")).ok());
+        text.map_or_else(Self::development, |text| Self::parse(&text))
     }
 
     /// Reads the text of a `build.json`; one without a channel is no install.
-    fn parse(text: &str) -> Self {
+    pub fn parse(text: &str) -> Self {
         let Ok(file) = serde_json::from_str::<Value>(text) else {
             return Self::development();
         };
@@ -38,7 +46,23 @@ impl BuildInfo {
             return Self::development();
         };
         let commit = file["commit"].as_str().unwrap_or_default();
-        BuildInfo { channel: channel.to_string(), commit: commit.to_string() }
+        let source = file["source"].as_str().map(str::to_string);
+        BuildInfo { channel: channel.to_string(), commit: commit.to_string(), source }
+    }
+
+    /// `stable`, `nightly`, or `dev` for a build that was not installed.
+    pub fn channel(&self) -> &str {
+        &self.channel
+    }
+
+    /// The commit it was built from; empty for a development build.
+    pub fn commit(&self) -> &str {
+        &self.commit
+    }
+
+    /// The checkout it was built from, or `None` for a development build and an install that does not say.
+    pub fn source(&self) -> Option<&str> {
+        self.source.as_deref()
     }
 
     /// What the desktop knows the app by, which is also the name of its launcher entry.
@@ -73,15 +97,17 @@ pub fn register(commands: Commands) -> Commands {
 /// The build that is running, read once.
 pub fn current() -> &'static BuildInfo {
     static CURRENT: OnceLock<BuildInfo> = OnceLock::new();
-    CURRENT.get_or_init(|| {
-        let text = install_directory().and_then(|directory| std::fs::read_to_string(directory.join("build.json")).ok());
-        text.map_or_else(BuildInfo::development, |text| BuildInfo::parse(&text))
-    })
+    CURRENT.get_or_init(|| BuildInfo::read(install_directory()))
+}
+
+/// The build that is in the place of the running one now, which another install may have taken.
+pub fn installed() -> BuildInfo {
+    BuildInfo::read(install_directory())
 }
 
 /// The bundle an installed Grove runs, or `None` for a development build, which is told its own.
 pub fn installed_bundle() -> Option<PathBuf> {
-    bundle_in(&install_directory()?)
+    bundle_in(install_directory()?)
 }
 
 /// The bundle inside an install's folder, when there is one.
@@ -90,10 +116,15 @@ fn bundle_in(directory: &Path) -> Option<PathBuf> {
     bundle.exists().then_some(bundle)
 }
 
-/// The folder the executable is in, with links to it resolved.
-fn install_directory() -> Option<PathBuf> {
-    let executable = std::env::current_exe().ok()?.canonicalize().ok()?;
-    executable.parent().map(Path::to_path_buf)
+/// The folder the executable was started from, with links to it resolved. It is looked up once, at
+/// the start: a new install replaces the folder, and the running executable then has no path.
+fn install_directory() -> Option<&'static Path> {
+    static DIRECTORY: OnceLock<Option<PathBuf>> = OnceLock::new();
+    let directory = DIRECTORY.get_or_init(|| {
+        let executable = std::env::current_exe().ok()?.canonicalize().ok()?;
+        executable.parent().map(Path::to_path_buf)
+    });
+    directory.as_deref()
 }
 
 #[cfg(test)]

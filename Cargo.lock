@@ -2605,6 +2605,7 @@ dependencies = [
  "svelte-gpui-editor",
  "svelte_gpui_host",
  "tar",
+ "tungstenite",
  "ureq",
  "zip",
 ]

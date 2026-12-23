@@ -38,6 +38,7 @@
   { "id": "extensions-view", "plugin": "extensions-view" },
   { "id": "agents", "plugin": "agents" },
   { "id": "github", "plugin": "github" },
+  { "id": "process-compose", "plugin": "process-compose" },
   { "id": "review-comments", "plugin": "review-comments" },
   { "id": "agent-ask", "plugin": "agent-ask" },
   { "id": "review-threads", "plugin": "review-threads" },

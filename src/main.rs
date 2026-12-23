@@ -30,6 +30,7 @@ mod gh;
 mod git;
 mod highlight;
 mod lsp;
+mod process_compose;
 mod pull_review;
 mod ripgrep;
 mod setup;
@@ -71,6 +72,7 @@ fn main() {
     lsp.attach_tools(tools);
     let commands = lsp.register(commands);
     let commands = gh::register(commands);
+    let commands = process_compose::register(commands);
     let commands = git::register(commands);
     let commands = changes::register(commands);
     let commands = branches::register(commands);

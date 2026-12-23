@@ -33,6 +33,7 @@ import { reviewThreads } from "./review-threads";
 import { picker } from "./picker";
 import { placeholderPanel } from "./placeholders";
 import { palette } from "./palette";
+import { processCompose } from "./process-compose";
 import { rails } from "./rails";
 import { ripgrep } from "./ripgrep";
 import { settingsView } from "./settings";
@@ -89,6 +90,7 @@ export const corePlugins: PluginCatalog = {
   "extensions-view": extensionsView,
   agents,
   github,
+  "process-compose": processCompose,
   terminal,
   tour,
   "placeholder-panel": placeholderPanel,

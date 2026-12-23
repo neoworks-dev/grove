@@ -20,6 +20,8 @@ flate2 = "1"
 tar = { version = "0.4", default-features = false }
 sha1 = "0.10"
 sha2 = "0.10"
+# The log and state streams of a process-compose server, over its Unix socket.
+tungstenite = "0.27"
 base64 = "0.22"
 # The tool installer downloads release assets and unpacks zip archives.
 ureq = "2"

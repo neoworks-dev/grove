@@ -15,6 +15,7 @@ export const LEADER_GROUPS: LeaderGroup[] = [
   { keys: "leader f", name: "file/find" },
   { keys: "leader g", name: "git" },
   { keys: "leader g h", name: "hunks" },
+  { keys: "leader p", name: "processes" },
   { keys: "leader q", name: "quit/session" },
   { keys: "leader s", name: "search" },
   { keys: "leader t", name: "terminal" },

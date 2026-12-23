@@ -6,7 +6,7 @@
   import type { Snippet } from "svelte";
   import { Button, Icon, Menu, Popover, Text } from "@neoworks/svelte-gpui/ui";
   import caretDown from "@phosphor-icons/core/regular/caret-down.svg";
-  import { menuItemStyle, overlayPanel } from "../theme/tokens";
+  import { menuHighlightStyle, menuItemStyle, overlayPanel } from "../theme/tokens";
   import { palette } from "./palette";
   import SearchList from "./SearchList.svelte";
 
@@ -85,7 +85,7 @@
         }}
       />
     {:else}
-      <Menu items={rows} onclose={() => close("select")} style={{ background: "transparent" }} itemStyle={menuItemStyle()} />
+      <Menu items={rows} onclose={() => close("select")} style={{ background: "transparent" }} itemStyle={menuItemStyle()} highlightStyle={menuHighlightStyle()} />
     {/if}
   {/snippet}
 </Popover>

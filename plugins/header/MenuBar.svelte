@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
   import { Button, Menu, Popover, Text, View } from "@neoworks/svelte-gpui/ui";
-  import { colors, fontSize, menuItemStyle, overlayPanel, radius } from "../theme/tokens";
+  import { colors, fontSize, menuHighlightStyle, menuItemStyle, overlayPanel, radius } from "../theme/tokens";
   import { itemsForMenu, menuRows, type MenuBarItem, type RowOptions, type TopMenu } from "../menus/menuModel";
 
   interface Props {
@@ -86,6 +86,7 @@
           onclose={() => close("select")}
           style={{ background: "transparent" }}
           itemStyle={menuItemStyle()}
+          highlightStyle={menuHighlightStyle()}
         />
       {/snippet}
     </Popover>

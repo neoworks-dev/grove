@@ -4,6 +4,7 @@
   import { Button, Icon, Menu, Popover, Text } from "@neoworks/svelte-gpui/ui";
   import type { KeyEvent, MenuItem } from "@neoworks/svelte-gpui/ui";
   import caret from "@phosphor-icons/core/regular/caret-down.svg";
+  import { menuHighlightStyle, menuItemStyle } from "../../../theme/tokens";
   import { fieldLook, neouiPalette } from "./look";
   import { useDoc } from "./context";
   import FieldError from "./FieldError.svelte";
@@ -95,7 +96,8 @@
       maxHeight={240}
       onselect={(item: MenuItem) => choose(typeof item.value === "string" ? item.value : undefined)}
       onclose={() => close("select")}
-      itemStyle={{ radius: 6, paddingX: 10 }}
+      itemStyle={{ ...menuItemStyle(), radius: 6, paddingX: 10 }}
+      highlightStyle={menuHighlightStyle()}
     />
   {/snippet}
 </Popover>

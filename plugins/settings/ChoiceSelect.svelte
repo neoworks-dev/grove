@@ -6,7 +6,7 @@
   import { Button, Icon, Menu, Popover, Text } from "@neoworks/svelte-gpui/ui";
   import caretUpDown from "@phosphor-icons/core/regular/caret-up-down.svg";
   import HiddenLabel from "./HiddenLabel.svelte";
-  import { colors, fontSize, menuItemStyle, overlayPanel, radius } from "../theme/tokens";
+  import { colors, fontSize, menuHighlightStyle, menuItemStyle, overlayPanel, radius } from "../theme/tokens";
 
   interface Props {
     value: string;
@@ -20,7 +20,13 @@
 
   let { value, label, options, onchange, width = 264 }: Props = $props();
 
+  /** Ten rows. A longer list scrolls, so it fits above or below its button instead of covering it. */
+  const LIST_HEIGHT = 280;
+
   let open = $state(false);
+
+  /** The row of the chosen option, which the list starts at; the first one when no option has the value. */
+  const chosenRow = $derived(Math.max(0, options.findIndex((option) => option.value === value)));
 
   /** The label of the chosen option; the raw value when no option has it. */
   function labelOf(chosen: string): string {
@@ -69,6 +75,14 @@
     </Button>
   {/snippet}
   {#snippet children({ close })}
-    <Menu items={rows} onclose={() => close("select")} style={{ background: "transparent" }} itemStyle={menuItemStyle()} />
+    <Menu
+      items={rows}
+      initial={chosenRow}
+      maxHeight={LIST_HEIGHT}
+      onclose={() => close("select")}
+      style={{ background: "transparent" }}
+      itemStyle={menuItemStyle()}
+      highlightStyle={menuHighlightStyle()}
+    />
   {/snippet}
 </Popover>

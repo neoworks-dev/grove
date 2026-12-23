@@ -126,3 +126,14 @@ export function menuItemStyle(): Style | undefined {
   }
   return { color: colors.text };
 }
+
+/**
+ * What to lay over the highlighted row of a svelte-gpui `Menu`. Its own highlight is a translucent
+ * white, which a light card swallows. A dark theme keeps it.
+ */
+export function menuHighlightStyle(): Style | undefined {
+  if (activeScheme() === "dark") {
+    return undefined;
+  }
+  return { background: colors.hover };
+}

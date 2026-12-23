@@ -6,6 +6,7 @@
   import { Icon, Input, List, Text, View, type KeyEvent } from "@neoworks/svelte-gpui/ui";
   import magnifyingGlass from "@phosphor-icons/core/regular/magnifying-glass.svg";
   import { untrack } from "svelte";
+  import type { KeymapService } from "../../kernel/keymap/service";
   import { colors, fontSize, radius } from "../theme/tokens";
   import { formatMemory, formatUptime, listEntries, type ListEntry, type ProcessRow } from "./model";
   import { toneColor } from "./tone";
@@ -19,12 +20,13 @@
     onselect: (name: string) => void;
     /** Enter on a row, or a press on it: shows its detail. */
     onopen: (name: string) => void;
-    /** A key the list does not use itself. */
-    onaction: (key: string) => void;
+    /** A key the list does not use itself. Answers whether it was used. */
+    onaction: (key: string) => boolean;
     ontyping: (typing: boolean) => void;
+    keymap: KeymapService;
   }
 
-  let { rows, selected, filterRequested, onfilterfocused, onselect, onopen, onaction, ontyping }: Props = $props();
+  let { keymap, rows, selected, filterRequested, onfilterfocused, onselect, onopen, onaction, ontyping }: Props = $props();
 
   const ROW_HEIGHT = 44;
   const HEADING_HEIGHT = 24;
@@ -79,29 +81,36 @@
     list?.scrollToIndex(index, { align: "nearest" });
   }
 
-  /** The keys of the list. */
+  /** Takes the keys the list uses. The rest, and those of a begun key sequence, go to the keymap. */
   function keyed(event: KeyEvent): void {
-    if (event.ctrl || event.alt || event.meta) {
+    if (event.ctrl || event.alt || event.meta || keymap.isPending()) {
       return;
     }
-    event.preventDefault();
-    if (event.key === "j" || event.key === "ArrowDown") {
+    if (handled(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
+  /** Does what a key means in the list and says whether it means something. */
+  function handled(key: string): boolean {
+    if (key === "j" || key === "ArrowDown") {
       move(1);
-      return;
+      return true;
     }
-    if (event.key === "k" || event.key === "ArrowUp") {
+    if (key === "k" || key === "ArrowUp") {
       move(-1);
-      return;
+      return true;
     }
-    if (event.key === "/") {
+    if (key === "/") {
       field?.focus();
-      return;
+      return true;
     }
-    if (event.key === "Enter" && selected !== "") {
+    if (key === "Enter" && selected !== "") {
       onopen(selected);
-      return;
+      return true;
     }
-    onaction(event.key);
+    return onaction(key);
   }
 
   /** The keys of the filter box: Enter and the arrows leave it for the list. */

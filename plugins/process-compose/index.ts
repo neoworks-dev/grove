@@ -30,11 +30,13 @@ export const processCompose = {
         title: () => "Processes",
         icon: stack,
         service,
+        keymap: ctx.keymap,
         layout: ctx.layout,
         openFile: (path: string) => void ctx.editor.openPath(path),
       },
     });
     registerCommands(ctx, service);
+    ctx.keymap.allowBareKeys(() => service.acceptsLeaderKey());
     registerKeys(ctx);
   },
 };

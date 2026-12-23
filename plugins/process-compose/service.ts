@@ -189,6 +189,8 @@ export class ProcessComposeService extends Service {
   private client: ProcessComposeClient;
   /** The pane whose filter box was asked to take the keyboard. */
   private filterRequest: string | null = null;
+  /** The panes with a text box that has the keyboard. */
+  private typingPanes = new Set<string>();
 
   constructor(
     ctx: Context,
@@ -893,6 +895,26 @@ export class ProcessComposeService extends Service {
   filterServed(): void {
     this.filterRequest = null;
     this.changes.notify();
+  }
+
+  /** Says whether a text box of a pane has the keyboard. */
+  setTyping(leafId: string, typing: boolean): void {
+    if (typing) {
+      this.typingPanes.add(leafId);
+      return;
+    }
+    this.typingPanes.delete(leafId);
+  }
+
+  /** Whether a text box of a pane has the keyboard. */
+  isTyping(leafId: string): boolean {
+    return this.typingPanes.has(leafId);
+  }
+
+  /** Whether space should start a leader sequence: a process pane has the focus and no box is typed in. */
+  acceptsLeaderKey(): boolean {
+    const leafId = this.deps.layout.focusedLeafId;
+    return this.deps.layout.paneTypeOf(leafId) === PROCESS_PANE_TYPE && !this.isTyping(leafId);
   }
 
   /** The record of a directory's project. */

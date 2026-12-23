@@ -6,6 +6,7 @@
 <script lang="ts">
   import { View } from "@neoworks/svelte-gpui/ui";
   import { untrack } from "svelte";
+  import type { KeymapService } from "../../kernel/keymap/service";
   import type { LayoutService } from "../layout/service";
   import { colors } from "../theme/tokens";
   import Detail from "./Detail.svelte";
@@ -17,6 +18,7 @@
 
   interface Props {
     service: ProcessComposeService;
+    keymap: KeymapService;
     layout: LayoutService;
     /** Opens a file in an editor. */
     openFile: (path: string) => void;
@@ -24,7 +26,7 @@
     leafId?: string;
   }
 
-  let { service, layout, openFile, leafId = "main" }: Props = $props();
+  let { service, keymap, layout, openFile, leafId = "main" }: Props = $props();
 
   /** The width under which the pane shows one column. */
   const NARROW_WIDTH = 620;
@@ -35,8 +37,6 @@
   let detailShown = $state(false);
   let tab = $state<"output" | "info">("output");
   let follow = $state(true);
-  /** Whether a text box of the pane has the keyboard, which the pane then leaves it. */
-  let typing = false;
   let list: ProcessList | undefined = $state();
 
   const directory = $derived(service.directory());
@@ -102,11 +102,17 @@
   $effect(() => {
     if (focused && list !== undefined) {
       untrack(() => {
-        if (!typing) {
+        if (!service.isTyping(leafId)) {
           list?.focus();
         }
       });
     }
+  });
+
+  // A box that goes away with the pane does not say that it lost the keyboard.
+  $effect(() => {
+    const drawnIn = leafId;
+    return () => service.setTyping(drawnIn, false);
   });
 
   /** The list takes the whole of a narrow pane, else a column beside the detail. */
@@ -124,10 +130,10 @@
     follow = true;
   }
 
-  /** The keys of the list that act on the selected process. */
-  function keyed(key: string): void {
+  /** The keys of the list that act on the selected process. Answers whether the key is one. */
+  function keyed(key: string): boolean {
     if (directory === null || name === "") {
-      return;
+      return false;
     }
     if (key === "s") {
       void service.startProcess(directory, name);
@@ -155,7 +161,10 @@
       void service.startProject(directory);
     } else if (key === "X") {
       void service.stopProject(directory);
+    } else {
+      return false;
     }
+    return true;
   }
 
   /** Runs an action of the project, if a worktree is open. */
@@ -211,7 +220,8 @@
             onselect={(chosen: string) => service.select(leafId, chosen)}
             onopen={open}
             onaction={keyed}
-            ontyping={(value: boolean) => (typing = value)}
+            ontyping={(value: boolean) => service.setTyping(leafId, value)}
+            {keymap}
           />
         </View>
       {/if}
@@ -233,7 +243,7 @@
           onrestart={() => keyed("r")}
           onscale={(count: number) => withDirectory((path) => void service.scaleProcess(path, name, count))}
           onclear={() => keyed("c")}
-          ontyping={(value: boolean) => (typing = value)}
+          ontyping={(value: boolean) => service.setTyping(leafId, value)}
         />
       {/if}
     </View>

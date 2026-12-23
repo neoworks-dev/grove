@@ -124,6 +124,17 @@ function setUp(fake: Fake) {
   return { service, ticks, fileChanged: (relPath: string) => changed?.({ worktreeId: FOLDER, relPath }) };
 }
 
+describe("the keyboard of a process pane", () => {
+  test("starts a leader sequence unless a box is typed in", () => {
+    const { service } = setUp(fakeHost());
+    expect(service.acceptsLeaderKey()).toBe(true);
+    service.setTyping("one", true);
+    expect(service.acceptsLeaderKey()).toBe(false);
+    service.setTyping("one", false);
+    expect(service.acceptsLeaderKey()).toBe(true);
+  });
+});
+
 describe("a project that is not running", () => {
   test("lists what the file has, the disabled one marked", async () => {
     const { service } = setUp(fakeHost());

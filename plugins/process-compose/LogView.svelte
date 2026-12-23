@@ -106,13 +106,6 @@
     list?.scrollToIndex(lines.length - 1, { align: "end" });
   }
 
-  // Follow mode that was just switched on starts at the end.
-  $effect(() => {
-    if (follow && list !== undefined && lines.length > 0) {
-      list.scrollToIndex(lines.length - 1, { align: "end" });
-    }
-  });
-
   /** The height every row has while lines are not wrapped, so the list need not measure them. */
   const rowHeight = $derived.by(() => {
     if (wrap) {
